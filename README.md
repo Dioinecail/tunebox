@@ -1,0 +1,76 @@
+# Tunebox
+
+Windows 10/11 desktop music player built with Tauri 2, Rust and Svelte 5.
+Phase 0 provides a persistent startup volume control and a separate audio probe.
+The control saves a preference for the future player; it does not change Windows volume.
+
+## Run
+
+Use PowerShell from the project root. Install Visual Studio C++ build tools with
+the Windows SDK, stable Rust (MSVC), WebView2 and Node 24 LTS.
+
+```powershell
+npm ci
+npm start
+```
+
+If your global Node version is unsupported, use this local setup instead of
+`npm ci` above. The frontend scripts pick up the local runtime automatically.
+
+```powershell
+npm install --prefix .tools node@24
+.\.tools\node_modules\node\bin\node.exe "$(Split-Path (Get-Command npm.cmd).Source)\node_modules\npm\bin\npm-cli.js" ci
+npm start
+```
+
+Change the slider, select **Save volume**, then reopen Tunebox. The value is
+stored in `%APPDATA%\com.cptcrabhands.tunebox\tunebox.sqlite3`. Migrations run
+in order; existing databases are backed up alongside the original before upgrades.
+
+## Development
+
+```powershell
+npm run bindings   # regenerate src/lib/bindings.ts after changing commands
+npm run check
+cargo fmt --manifest-path src-tauri/Cargo.toml --check
+cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
+cargo test --manifest-path src-tauri/Cargo.toml --locked
+npm run tauri -- build --debug --no-bundle
+```
+
+Run the resulting `src-tauri\target\debug\tunebox.exe` without a dev server.
+Windows CI checks the generated bindings, tests, formatting, Clippy, Svelte types
+and a release build. Keep both lockfiles and the generated bindings in Git.
+
+## Audio probe
+
+FFmpeg is only needed to generate the test tones. The probe predecodes two
+half-second excerpts, one at the start and one after seeking to one second.
+Use the fixtures below, which have a pitch change at the seek point.
+
+```powershell
+.\scripts\audio-fixtures.ps1
+$files = (Get-ChildItem src-tauri/target/fixtures).FullName
+npm run probe -- --offline @files
+npm run probe -- src-tauri/target/fixtures/tone.wav
+```
+
+Offline mode checks for finite, non-silent stereo output at 48 kHz using
+Rubato. The last command plays a low 440 Hz tone, reopens the default WASAPI
+device, then plays a higher 660 Hz tone. Listen for both pitches.
+
+| Fixture | Symphonia 0.5 features | 44.1 → 48 kHz decode and seek, Windows 10 |
+|---|---|---|
+| MP3 | `mp3` | Passed |
+| FLAC | `flac` | Passed |
+| AAC in M4A | `aac`, `isomp4` | Passed |
+| Ogg Vorbis | `ogg`, `vorbis` | Passed |
+| PCM WAV | `wav`, `pcm` | Passed |
+| ALAC in M4A | `alac`, `isomp4` | Passed |
+
+WAV output was exercised on Windows 10 with a stereo 48 kHz F32 Voicemeeter
+endpoint. Both callbacks delivered the expected frame count. Physical listening
+and Windows 11 coverage are separate checks.
+
+See the [implementation roadmap](implementation-roadmap.md) and
+[architecture plan](music-player-plan.md).

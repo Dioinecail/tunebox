@@ -1,0 +1,49 @@
+use crate::error::AppError;
+use rusqlite::Connection;
+use std::sync::Mutex;
+
+pub struct Settings(pub Mutex<Connection>);
+
+impl Settings {
+    pub fn startup_volume(&self) -> Result<u8, AppError> {
+        let db = self.0.lock().map_err(|_| AppError::Unavailable)?;
+        let value: String = db.query_row(
+            "SELECT value FROM settings WHERE key = 'startup_volume'",
+            [],
+            |row| row.get(0),
+        )?;
+        value
+            .parse::<u8>()
+            .ok()
+            .filter(|v| *v <= 100)
+            .ok_or(AppError::InvalidVolume)
+    }
+
+    pub fn save_startup_volume(&self, volume: u8) -> Result<u8, AppError> {
+        if volume > 100 {
+            return Err(AppError::InvalidVolume);
+        }
+        let db = self.0.lock().map_err(|_| AppError::Unavailable)?;
+        db.execute(
+            "UPDATE settings SET value = ?1 WHERE key = 'startup_volume'",
+            [volume.to_string()],
+        )?;
+        Ok(volume)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn valid_volume_survives_invalid_edit_and_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let load = || Settings(Mutex::new(crate::db::open(dir.path()).unwrap()));
+        let settings = load();
+        settings.save_startup_volume(73).unwrap();
+        assert!(settings.save_startup_volume(101).is_err());
+        drop(settings);
+        assert_eq!(load().startup_volume().unwrap(), 73);
+    }
+}
