@@ -35,9 +35,12 @@ pub fn run() {
                         Event::Position => "player://position",
                         Event::TrackChanged => "player://track_changed",
                         Event::Error => "player://error",
-                        Event::State => "player://state",
+                        Event::State | Event::Equalizer | Event::Profiles => "player://state",
                     };
                     let _ = handle.emit(name, state);
+                    if matches!(event, Event::Profiles) {
+                        let _ = handle.emit("eq://profiles_changed", ());
+                    }
                     if state.queue_version() != last_queue {
                         last_queue = state.queue_version();
                         let _ = handle.emit("queue://changed", state);

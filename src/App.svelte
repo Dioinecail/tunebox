@@ -2,6 +2,7 @@
   import StartupVolume from "./lib/components/StartupVolume.svelte";
   import Library from "./lib/components/Library.svelte";
   import NowPlaying from "./lib/components/NowPlaying.svelte";
+  import Equalizer from "./lib/components/Equalizer.svelte";
   import Icon from "./lib/components/Icon.svelte";
   let settings: HTMLDialogElement;
 </script>
@@ -12,6 +13,7 @@
     <path d="M6 12v8m5-11v14m5-17v20m5-16v12m5-9v6" stroke="#13231e" stroke-width="3" stroke-linecap="round" />
   </svg>
   Tunebox
+  <Equalizer />
   <button onclick={() => settings.showModal()}><Icon name="settings" />Settings</button>
 </header>
 <Library />
@@ -69,7 +71,6 @@
   }
   :global(button.primary:hover:enabled) { background: #dcffaf; color: #13231e; }
   :global(:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
-  header button { margin-left: auto; }
   :global(dialog) {
     width: min(520px, 75vw);
     max-height: 75vh;

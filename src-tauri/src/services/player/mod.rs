@@ -4,6 +4,7 @@ mod persistence;
 #[cfg(test)]
 mod tests;
 
+use super::eq::{Edit, EqError, EqState, Equalizer};
 use super::library::Library;
 use super::queue::{Entry, Queue, Repeat, TrackRef};
 use decoder::Source;
@@ -31,6 +32,10 @@ pub enum Context {
     Album(u32),
 }
 pub enum Command {
+    Eq(
+        Edit,
+        tokio::sync::oneshot::Sender<std::result::Result<(), EqError>>,
+    ),
     Play(TrackRef),
     Context(Context),
     Next,
@@ -66,6 +71,8 @@ pub struct CurrentTrack {
 
 #[derive(Clone, Serialize, Type)]
 pub struct PlayerState {
+    eq: EqState,
+    eq_clipping: bool,
     revision: u32,
     status: Status,
     track: Option<CurrentTrack>,
@@ -86,6 +93,8 @@ impl PlayerState {
 }
 
 pub enum Event {
+    Equalizer,
+    Profiles,
     State,
     Position,
     TrackChanged,
@@ -114,6 +123,11 @@ impl Player {
         let shared_entries = entries.clone();
         let track = queue.current().and_then(|e| metadata(&library, e.track));
         let state = PlayerState {
+            eq: EqState::restore(&library).unwrap_or_else(|error| {
+                tracing::warn!(?error, "Could not restore equalizer");
+                EqState::default()
+            }),
+            eq_clipping: false,
             revision: 0,
             status: if track.is_some() {
                 Status::Paused
@@ -161,6 +175,13 @@ impl Player {
     pub fn send(&self, cmd: Command) -> bool {
         self.tx.send(cmd).is_ok()
     }
+    pub async fn edit_eq(&self, edit: Edit) -> std::result::Result<(), EqError> {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        if !self.send(Command::Eq(edit, tx)) {
+            return Err(EqError::Unavailable);
+        }
+        rx.await.map_err(|_| EqError::Unavailable)?
+    }
     pub fn snapshot(&self) -> PlayerState {
         self.snapshot.lock().unwrap().clone()
     }
@@ -200,6 +221,8 @@ struct Engine {
 }
 
 struct Session {
+    eq: Equalizer,
+    clipped_at: Option<Instant>,
     source: Source,
     output: Output,
     base_ms: u32,
@@ -212,9 +235,11 @@ impl Session {
             .saturating_add((self.output.consumed() * 1000 / self.output.rate as u64) as u32)
     }
 
-    fn seek(&mut self, ms: u32) -> Result<()> {
+    fn seek(&mut self, ms: u32, settings: &EqState) -> Result<()> {
         self.output.reset();
         self.source.seek(ms)?;
+        self.eq = Equalizer::new(self.output.rate, settings);
+        self.clipped_at = None;
         self.base_ms = ms;
         self.draining = None;
         Ok(())
@@ -222,7 +247,7 @@ impl Session {
 
     // Decode at most one packet per turn so transport commands can interrupt
     // preroll and buffering. Gain is applied when frames leave the ring.
-    fn pump(&mut self, playing: bool) -> Result<bool> {
+    fn pump(&mut self, playing: bool, settings: &EqState) -> Result<bool> {
         if self.output.failed() {
             return Err("Audio device disconnected".into());
         }
@@ -234,8 +259,19 @@ impl Session {
                 self.source.decode_packet()?;
             }
             let n = self.output.free().min(self.source.pending.len());
-            // Phase 3A: process these output-rate stereo frames through the EQ here.
-            self.output.write(self.source.pending.drain(..n));
+            if n > 0 {
+                self.eq.update(settings);
+                let mut peak = 0f32;
+                self.output
+                    .write(self.source.pending.drain(..n).map(|input| {
+                        let frame = self.eq.process(input);
+                        peak = peak.max(frame[0].abs()).max(frame[1].abs());
+                        frame
+                    }));
+                if peak > 1.0 {
+                    self.clipped_at = Some(Instant::now());
+                }
+            }
         }
         if self.source.eof || self.output.queued() >= self.output.rate as usize / 20 {
             self.output.pause(false);
@@ -253,10 +289,24 @@ impl Session {
 }
 
 impl Engine {
+    fn save_eq(&mut self) -> bool {
+        let result = self
+            .library
+            .write()
+            .map_err(|_| EqError::Storage)
+            .and_then(|db| self.state.eq.persist(&db));
+        if let Err(ref error) = result {
+            tracing::error!(?error, "Could not persist equalizer");
+            self.state.error = Some("Couldn’t save live EQ settings.".into());
+        }
+        result.is_ok()
+    }
+
     fn run(&mut self, rx: Receiver<Command>, mut publish: impl FnMut(Event, &PlayerState, &Queue)) {
         let mut last = Instant::now();
         let mut checkpoint = last;
         let mut saved_revision = None;
+        let mut save_eq_at: Option<Instant> = None;
         loop {
             let timeout = match &self.session {
                 None => Duration::from_secs(60),
@@ -268,8 +318,36 @@ impl Engine {
                 }
                 Some(_) => Duration::from_millis(5),
             };
+            let timeout = save_eq_at.map_or(timeout, |at| {
+                timeout.min(at.saturating_duration_since(Instant::now()))
+            });
             let mut event = match rx.recv_timeout(timeout) {
+                Ok(Command::Eq(edit, reply)) => {
+                    let live = matches!(&edit, Edit::Curve(_) | Edit::Enabled(_));
+                    let profiles =
+                        matches!(&edit, Edit::Save(_) | Edit::Delete(_) | Edit::Rename(..));
+                    let result = self.state.eq.apply(&self.library, edit);
+                    let success = result.is_ok();
+                    let _ = reply.send(result);
+                    if success {
+                        save_eq_at = live.then(|| Instant::now() + Duration::from_millis(350));
+                        if profiles {
+                            // End-of-track and device events below can supersede
+                            // a state update, but must never hide a profile edit.
+                            self.state.revision = self.state.revision.wrapping_add(1);
+                            publish(Event::Profiles, &self.state, &self.queue);
+                            None
+                        } else {
+                            Some(Event::Equalizer)
+                        }
+                    } else {
+                        None
+                    }
+                }
                 Ok(Command::Flush(done)) => {
+                    if save_eq_at.take().is_some() {
+                        self.save_eq();
+                    }
                     if let Some(session) = &self.session {
                         self.state.position_ms = session.position();
                     }
@@ -281,11 +359,23 @@ impl Engine {
                 }
                 Ok(cmd) => Some(self.apply(cmd)),
                 Err(RecvTimeoutError::Timeout) => None,
-                Err(RecvTimeoutError::Disconnected) => return,
+                Err(RecvTimeoutError::Disconnected) => {
+                    if save_eq_at.is_some() {
+                        self.save_eq();
+                    }
+                    return;
+                }
             };
+            if save_eq_at.is_some_and(|at| Instant::now() >= at) {
+                save_eq_at = None;
+                if !self.save_eq() {
+                    save_eq_at = Some(Instant::now() + Duration::from_secs(5));
+                    event = Some(Event::Error);
+                }
+            }
             if let Some(session) = &mut self.session {
                 let playing = self.state.status == Status::Playing;
-                let result = session.pump(playing);
+                let result = session.pump(playing, &self.state.eq);
                 let position = session.position();
                 self.state.position_ms = self
                     .state
@@ -310,12 +400,23 @@ impl Engine {
                     _ => {}
                 }
             }
+            let clipping = self.state.eq.enabled
+                && self.state.status == Status::Playing
+                && self
+                    .session
+                    .as_ref()
+                    .and_then(|s| s.clipped_at)
+                    .is_some_and(|at| at.elapsed() < Duration::from_millis(850));
+            if clipping != self.state.eq_clipping {
+                self.state.eq_clipping = clipping;
+                event.get_or_insert(Event::Equalizer);
+            }
             if let Some(event) = event {
                 self.state.queue_len = self.queue.entries().len() as u32;
                 self.state.queue_index = self.queue.cursor as u32;
                 self.state.shuffle = self.queue.shuffled();
                 self.state.repeat = self.queue.repeat;
-                if !matches!(event, Event::Position)
+                if !matches!(event, Event::Position | Event::Equalizer | Event::Profiles)
                     || checkpoint.elapsed() >= Duration::from_secs(5)
                 {
                     if let Err(e) = self.save(saved_revision != Some(self.state.queue_revision)) {
@@ -434,7 +535,7 @@ impl Engine {
                     }
                 }
             }
-            Command::Flush(_) => unreachable!(),
+            Command::Flush(_) | Command::Eq(..) => unreachable!(),
             Command::Pause => {
                 if let Some(s) = &self.session {
                     s.output.pause(true);
@@ -477,7 +578,7 @@ impl Engine {
                         self.session = None;
                         self.state.status = Status::Stopped;
                         self.state.position_ms = duration.unwrap_or(ms);
-                    } else if let Err(e) = s.seek(ms) {
+                    } else if let Err(e) = s.seek(ms, &self.state.eq) {
                         return self.fail("Couldn’t seek", e);
                     }
                 }
@@ -557,6 +658,8 @@ impl Engine {
                     self.state.position_ms = offset;
                     self.state.status = Status::Playing;
                     self.session = Some(Session {
+                        eq: Equalizer::new(device.rate, &self.state.eq),
+                        clipped_at: None,
                         source,
                         output: device,
                         base_ms: offset,

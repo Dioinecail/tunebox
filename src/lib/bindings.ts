@@ -6,6 +6,13 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
+	setEqEnabled: (enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_eq_enabled", { enabled }, options),
+	setEqSettings: (curve: EqCurve, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_eq_settings", { curve }, options),
+	listEqProfiles: (options?: InvokeOptions) => __TAURI_INVOKE<EqProfile[]>("list_eq_profiles", undefined, options),
+	saveEqProfile: (name: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_eq_profile", { name }, options),
+	loadEqProfile: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("load_eq_profile", { id }, options),
+	renameEqProfile: (id: number, name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("rename_eq_profile", { id, name }, options),
+	deleteEqProfile: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_eq_profile", { id }, options),
 	getStartupVolume: (options?: InvokeOptions) => __TAURI_INVOKE<number>("get_startup_volume", undefined, options),
 	saveStartupVolume: (volume: number, options?: InvokeOptions) => __TAURI_INVOKE<number>("save_startup_volume", { volume }, options),
 	addFolder: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("add_folder", undefined, options),
@@ -105,6 +112,34 @@ export type CurrentTrack_Serialize = {
 	duration_ms: number | null,
 };
 
+export type EqCurve = {
+	preamp: number | null,
+	bands: [(number | null), (number | null), (number | null), (number | null), (number | null), (number | null), (number | null), (number | null), (number | null), (number | null)],
+};
+
+export type EqError = "InvalidName" | "DuplicateName" | "InvalidGain" | "MissingProfile" | "UnsupportedLayout" | "Storage" | "Unavailable";
+
+export type EqProfile = {
+	id: number,
+	name: string,
+};
+
+export type EqState = EqState_Serialize | EqState_Deserialize;
+
+export type EqState_Deserialize = {
+	enabled: boolean,
+	curve: EqCurve,
+	profile_id?: number | null,
+	dirty: boolean,
+};
+
+export type EqState_Serialize = {
+	enabled: boolean,
+	curve: EqCurve,
+	profile_id: number | null,
+	dirty: boolean,
+};
+
 export type Folder = {
 	id: number,
 	path: string,
@@ -113,6 +148,8 @@ export type Folder = {
 export type PlayerState = PlayerState_Serialize | PlayerState_Deserialize;
 
 export type PlayerState_Deserialize = {
+	eq: EqState_Deserialize,
+	eq_clipping: boolean,
 	revision: number,
 	status: Status,
 	track?: CurrentTrack_Deserialize | null,
@@ -127,6 +164,8 @@ export type PlayerState_Deserialize = {
 };
 
 export type PlayerState_Serialize = {
+	eq: EqState_Serialize,
+	eq_clipping: boolean,
 	revision: number,
 	status: Status,
 	track: CurrentTrack_Serialize | null,

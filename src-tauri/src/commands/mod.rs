@@ -1,3 +1,4 @@
+mod eq;
 use crate::services::library::QueueRow;
 use crate::services::library::{Folder, Library as LibraryService, Progress, Track, TrackDetail};
 use crate::services::player::{Command, Context, Player, PlayerState};
@@ -187,6 +188,13 @@ fn save_startup_volume(settings: State<'_, Settings>, volume: u8) -> Result<u8, 
 
 pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
     tauri_specta::Builder::new().commands(tauri_specta::collect_commands![
+        eq::set_eq_enabled,
+        eq::set_eq_settings,
+        eq::list_eq_profiles,
+        eq::save_eq_profile,
+        eq::load_eq_profile,
+        eq::rename_eq_profile,
+        eq::delete_eq_profile,
         get_startup_volume,
         save_startup_volume,
         add_folder,

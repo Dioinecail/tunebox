@@ -1,7 +1,7 @@
 # Tunebox
 
 Windows 10/11 desktop music player built with Tauri 2, Rust and Svelte 5.
-Phase 3 adds a persistent playback queue, shuffle, repeat and automatic advance.
+Phase 3A adds a live stereo equalizer and saved sound profiles.
 
 ## Run
 
@@ -67,6 +67,22 @@ to the default device rate with Rubato. A lock-free ring holds up to 200 ms
 of audio. Seeks invalidate old frames and reset the converter. The WASAPI
 callback applies the current gain as frames leave the ring so volume changes
 do not wait behind buffered audio. Playback continues across WebView reloads.
+
+## Equalizer
+
+Open **Equalizer** in the header. It starts flat and bypassed. Turn it on
+to hear the ten bands (±12 dB) and preamp (−24 to +12 dB). Double-click
+a slider to zero it, or choose **Reset to flat** to zero all eleven.
+If the peak indicator lights up, lower the preamp. It measures the signal
+before master volume.
+
+Use **Save as…** for a new profile, **Save** to overwrite the selected one,
+or **Revert** to restore its saved curve. Switching profiles replaces the
+live curve without changing bypass or master volume. Deleting the current
+profile keeps the live sound. Unsaved edits and bypass survive restart.
+
+The player applies EQ after resampling, before the audio ring. Changes
+crossfade over 20 ms. Seeks reset filter histories.
 
 ## Development
 

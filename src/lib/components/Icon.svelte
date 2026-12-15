@@ -1,5 +1,6 @@
 <script lang="ts">
   const paths = {
+    eq: "M4 8v8M9 4v16M14 10v4M19 6v12",
     next: "M5 5v14l11-7ZM19 5v14",
     prev: "M19 5v14L8 12ZM5 5v14",
     shuffle: "M3 6h2c6 0 7 12 13 12h3m-3-3 3 3-3 3M3 18h2q3 0 5-3M14 9q2-3 4-3h3m-3-3 3 3-3 3",
