@@ -8,6 +8,15 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 export const commands = {
 	getStartupVolume: (options?: InvokeOptions) => __TAURI_INVOKE<number>("get_startup_volume", undefined, options),
 	saveStartupVolume: (volume: number, options?: InvokeOptions) => __TAURI_INVOKE<number>("save_startup_volume", { volume }, options),
+	addFolder: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("add_folder", undefined, options),
+	removeFolder: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_folder", { id }, options),
+	getFolders: (options?: InvokeOptions) => __TAURI_INVOKE<Folder[]>("get_folders", undefined, options),
+	rescan: (options?: InvokeOptions) => __TAURI_INVOKE<null>("rescan", undefined, options),
+	cancelScan: (options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_scan", undefined, options),
+	scanProgress: (options?: InvokeOptions) => __TAURI_INVOKE<Progress>("scan_progress", undefined, options),
+	getTracks: (folder: number | null, query: string, offset: number, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<Track_Serialize[]>("get_tracks", { folder, query, offset, limit }, options),
+	countTracks: (folder: number | null, query: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("count_tracks", { folder, query }, options),
+	getTrackDetail: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<TrackDetail_Serialize | null>("get_track_detail", { id }, options),
 };
 
 /** Built-in Tauri events */
@@ -47,7 +56,73 @@ export const tauriEvents = {
 };
 
 /* Types */
-export type CommandError = "InvalidVolume" | "StorageUnavailable";
+export type CommandError = "InvalidVolume" | "StorageUnavailable" | "ScanBusy" | "InvalidFolder";
+
+export type Folder = {
+	id: number,
+	path: string,
+};
+
+export type Progress = {
+	running: boolean,
+	cancelled: boolean,
+	hashing: boolean,
+	scanned: number,
+	updated: number,
+	hashed: number,
+	warnings: number,
+	issues: string[],
+};
+
+export type Track = Track_Serialize | Track_Deserialize;
+
+export type TrackDetail = TrackDetail_Serialize | TrackDetail_Deserialize;
+
+export type TrackDetail_Deserialize = {
+	track: Track_Deserialize,
+	path: string,
+	genre?: string | null,
+	year?: number | null,
+	album_artist?: string | null,
+	track_no?: number | null,
+	disc_no?: number | null,
+	date_added: number | null,
+	modified: number | null,
+	size: number | null,
+};
+
+export type TrackDetail_Serialize = {
+	track: Track_Serialize,
+	path: string,
+	genre: string | null,
+	year: number | null,
+	album_artist: string | null,
+	track_no: number | null,
+	disc_no: number | null,
+	date_added: number | null,
+	modified: number | null,
+	size: number | null,
+};
+
+export type Track_Deserialize = {
+	id: number,
+	title: string,
+	artist: string,
+	album?: string | null,
+	duration_ms?: number | null,
+	missing: boolean,
+	tag_error?: string | null,
+};
+
+export type Track_Serialize = {
+	id: number,
+	title: string,
+	artist: string,
+	album: string | null,
+	duration_ms: number | null,
+	missing: boolean,
+	tag_error: string | null,
+};
 
 /* Tauri Specta runtime */
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;

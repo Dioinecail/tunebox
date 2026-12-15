@@ -1,8 +1,8 @@
 use crate::error::AppError;
 use rusqlite::Connection;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
-pub struct Settings(pub Mutex<Connection>);
+pub struct Settings(pub Arc<Mutex<Connection>>);
 
 impl Settings {
     pub fn startup_volume(&self) -> Result<u8, AppError> {
@@ -39,7 +39,7 @@ mod tests {
     #[test]
     fn valid_volume_survives_invalid_edit_and_restart() {
         let dir = tempfile::tempdir().unwrap();
-        let load = || Settings(Mutex::new(crate::db::open(dir.path()).unwrap()));
+        let load = || Settings(Arc::new(Mutex::new(crate::db::open(dir.path()).unwrap())));
         let settings = load();
         settings.save_startup_volume(73).unwrap();
         assert!(settings.save_startup_volume(101).is_err());

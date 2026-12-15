@@ -2,7 +2,10 @@ use crate::error::AppError;
 use rusqlite::Connection;
 use std::{fs, path::Path};
 
-const MIGRATIONS: &[&str] = &[include_str!("001_settings.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("001_settings.sql"),
+    include_str!("002_library.sql"),
+];
 
 pub fn open(dir: &Path) -> Result<Connection, AppError> {
     fs::create_dir_all(dir)?;

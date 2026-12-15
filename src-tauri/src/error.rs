@@ -13,19 +13,27 @@ pub enum AppError {
     InvalidVolume,
     #[error("Database lock unavailable")]
     Unavailable,
+    #[error("A library scan is already running")]
+    ScanBusy,
+    #[error("Choose an accessible folder with a valid Unicode path")]
+    InvalidFolder,
 }
 
 #[derive(Serialize, Type)]
 pub enum CommandError {
     InvalidVolume,
     StorageUnavailable,
+    ScanBusy,
+    InvalidFolder,
 }
 
 impl From<AppError> for CommandError {
     fn from(error: AppError) -> Self {
-        tracing::error!(%error, "Settings request failed");
+        tracing::error!(%error, "Desktop command failed");
         match error {
             AppError::InvalidVolume => Self::InvalidVolume,
+            AppError::ScanBusy => Self::ScanBusy,
+            AppError::InvalidFolder => Self::InvalidFolder,
             _ => Self::StorageUnavailable,
         }
     }

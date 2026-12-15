@@ -1,5 +1,8 @@
 <script lang="ts">
   import StartupVolume from "./lib/components/StartupVolume.svelte";
+  import Library from "./lib/components/Library.svelte";
+  import Icon from "./lib/components/Icon.svelte";
+  let settings: HTMLDialogElement;
 </script>
 
 <header>
@@ -8,10 +11,13 @@
     <path d="M6 12v8m5-11v14m5-17v20m5-16v12m5-9v6" stroke="#13231e" stroke-width="3" stroke-linecap="round" />
   </svg>
   Tunebox
+  <button onclick={() => settings.showModal()}><Icon name="settings" />Settings</button>
 </header>
-<main>
+<Library />
+<dialog bind:this={settings} aria-label="Settings">
+  <button class="close" aria-label="Close settings" onclick={() => settings.close()}><Icon name="close" /></button>
   <StartupVolume />
-</main>
+</dialog>
 
 <style>
   :global(body) {
@@ -24,22 +30,60 @@
   }
   :global(#app) {
     display: grid;
-    grid-template-rows: auto 1fr;
-    min-height: 100vh;
+    grid-template-rows: auto minmax(0,1fr);
+    height: 100vh;
   }
   header {
     display: flex;
     align-items: center;
     gap: 11px;
-    padding: 20px 30px;
+    padding: 16px 24px;
     border-bottom: 1px solid #292c2b;
     font-size: 21px;
     font-weight: 650;
     letter-spacing: -0.8px;
   }
-  main {
-    display: grid;
-    place-items: center;
-    padding: 28px;
+  :global(button) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: 0;
+    border-radius: 8px;
+    padding: 9px 12px;
+    font: 500 14px "Segoe UI", sans-serif;
+    background: transparent;
+    color: #bac2bd;
+    cursor: pointer;
+  }
+  :global(button:hover:enabled) { background: #252b28; color: white; }
+  :global(button:disabled) { cursor: default; opacity: .55; }
+  :global(button.primary) {
+    background: var(--accent);
+    color: #13231e;
+    font-weight: 650;
+    padding: 11px 18px;
+    border-radius: 24px;
+  }
+  :global(button.primary:hover:enabled) { background: #dcffaf; color: #13231e; }
+  :global(:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+  header button { margin-left: auto; }
+  :global(dialog) {
+    width: min(520px, 75vw);
+    max-height: 75vh;
+    overflow-wrap: anywhere;
+    padding: 32px;
+    border: 1px solid #383f3a;
+    border-radius: 18px;
+    background: #181c1a;
+    color: inherit;
+  }
+  :global(dialog::backdrop) { background: #050806b8; }
+  :global(dialog .close) { display: flex; margin: -16px -16px 12px auto; }
+  :global(h1), :global(h2) { margin: 0; letter-spacing: -.7px; }
+  :global(p) { color: #a6b0ac; line-height: 1.55; }
+  :global(*) {
+    scrollbar-width: thin;
+    scrollbar-color: #414944 transparent;
   }
 </style>

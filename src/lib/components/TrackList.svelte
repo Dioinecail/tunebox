@@ -1,0 +1,165 @@
+<script lang="ts">
+  import { commands, type Track_Serialize as Track, type TrackDetail_Serialize as Detail } from "../bindings";
+  import Icon from "./Icon.svelte";
+
+  let { folder, revision, scanning }: { folder: number | null; revision: number; scanning: boolean } = $props();
+  const rowHeight = 52;
+  const page = 50;
+  let search = $state("");
+  let query = $state("");
+  let retry = $state(0);
+  let total = $state<number>();
+  let scroll = $state(0);
+  let height = $state(0);
+  let list: HTMLDivElement;
+  let start = $derived(Math.max(0, Math.floor(scroll / rowHeight / page) * page - page));
+  let limit = $derived(Math.min(250, 3 * page + Math.ceil(height / rowHeight)));
+  let rows = $state.raw<Track[]>([]);
+  let offset = $state(0);
+  let failure = $state("");
+  let dialog: HTMLDialogElement;
+  let detail = $state<Detail | null>();
+
+  $effect(() => {
+    const value = search.trim();
+    if (value === query) return;
+    const timer = setTimeout(() => {
+      query = value;
+      list.scrollTop = 0;
+    }, 180);
+    return () => clearTimeout(timer);
+  });
+
+  $effect(() => {
+    // Count and window requests share the same filter. Ignore stale replies.
+    void revision;
+    void retry;
+    let current = true;
+    failure = "";
+    commands.countTracks(folder, query).then(count => {
+      if (current) total = count;
+    }).catch(() => { if (current) failure = "Couldn’t count songs."; });
+    return () => { current = false; };
+  });
+
+  $effect(() => {
+    void revision;
+    void retry;
+    const from = start;
+    let current = true;
+    commands.getTracks(folder, query, from, limit).then(tracks => {
+      if (!current) return;
+      rows = tracks;
+      offset = from;
+    }).catch(() => { if (current) failure = "Couldn’t load songs."; });
+    return () => { current = false; };
+  });
+
+  async function inspect(id: number) {
+    detail = undefined;
+    dialog.showModal();
+    try {
+      detail = await commands.getTrackDetail(id);
+    } catch {
+      detail = null;
+    }
+  }
+
+  function duration(ms: number | null) {
+    if (!ms) return "—";
+    const seconds = Math.round(ms / 1000);
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  }
+</script>
+
+<div class="tools">
+  <label>
+    <Icon name="search" />
+    <input type="search" placeholder="Filter songs" aria-label="Filter by title, artist or album" bind:value={search} />
+  </label>
+  {#if total !== undefined}<span>{total.toLocaleString()} {total === 1 ? "song" : "songs"}</span>{/if}
+</div>
+<div class="grid columns" aria-hidden="true">
+  <span>Title</span><span>Artist</span><span class="album">Album</span><Icon name="clock" />
+</div>
+<!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to scroll the virtual viewport independently of individual rows.) -->
+<div class="list" role="region" aria-label="Songs" tabindex="0"
+  bind:this={list} bind:clientHeight={height} onscroll={() => scroll = list.scrollTop}>
+  {#if failure}
+    <p>{failure} <button onclick={() => retry++}>Retry</button></p>
+  {:else if total === undefined}
+    <p>Loading songs…</p>
+  {:else if !total}
+    <p>{query ? "No songs match this filter." : scanning ? "Looking for music…" : "No audio files found. Add music to the folder and rescan."}</p>
+  {:else}
+    <div class="space" style:height="{total * rowHeight}px">
+      <div class="window" style:top="{offset * rowHeight}px">
+        {#each rows as track (track.id)}
+          <button class="grid row" class:missing={track.missing} style:height="{rowHeight}px" onclick={() => inspect(track.id)}>
+            <span class="title" title={track.title}>
+              {#if track.missing}<em>Missing</em>{:else if track.tag_error}<em>Tag error</em>{/if}
+              {track.title}
+            </span>
+            <span title={track.artist}>{track.artist}</span>
+            <span class="album" title={track.album ?? ""}>{track.album || "—"}</span>
+            <span class="duration">{duration(track.duration_ms)}</span>
+          </button>
+        {/each}
+      </div>
+    </div>
+  {/if}
+</div>
+
+<dialog bind:this={dialog} aria-label="Song details">
+  <button class="close" aria-label="Close details" onclick={() => dialog.close()}><Icon name="close" /></button>
+  {#if detail}
+    <h2>{detail.track.title}</h2>
+    <p>{detail.track.artist}</p>
+    {#if detail.track.missing}<p>This file is missing.</p>{/if}
+    {#if detail.track.tag_error}<p>Couldn’t read tags: {detail.track.tag_error}</p>{/if}
+    <dl>
+      <dt>Album</dt><dd>{detail.track.album || "—"}</dd>
+      <dt>Album artist</dt><dd>{detail.album_artist || "—"}</dd>
+      <dt>Track / disc</dt><dd>{detail.track_no ?? "—"} / {detail.disc_no ?? "—"}</dd>
+      <dt>Genre</dt><dd>{detail.genre || "—"}</dd>
+      <dt>Release year</dt><dd>{detail.year ?? "—"}</dd>
+      <dt>Duration</dt><dd>{duration(detail.track.duration_ms)}</dd>
+      <dt>Added</dt><dd>{new Date((detail.date_added ?? 0) * 1000).toLocaleString()}</dd>
+      <dt>Modified</dt><dd>{new Date((detail.modified ?? 0) * 1000).toLocaleString()}</dd>
+      <dt>Size</dt><dd>{detail.size?.toLocaleString()} bytes</dd>
+      <dt>File</dt><dd>{detail.path}</dd>
+    </dl>
+  {:else}
+    <p>{detail === null ? "Couldn’t load this song." : "Loading…"}</p>
+  {/if}
+</dialog>
+
+<style>
+  .tools, label { display: flex; align-items: center; gap: 10px; color: #9aa59e; font-size: 13px; }
+  .tools { margin: 14px 0; justify-content: space-between; flex-wrap: wrap; }
+  label { min-width: 0; background: #1c211e; border-radius: 9px; border: 1px solid #323933; padding: 8px 12px; }
+  label:focus-within { border-color: var(--accent); }
+  input { background: transparent; min-width: 0; border: none; font: 14px "Segoe UI", sans-serif; outline: none; }
+  .list { overflow: auto; flex: 1; min-height: 0; }
+  .space { position: relative; overflow: hidden; }
+  .window { position: absolute; width: 100%; left: 0; }
+  .grid {
+    display: grid; grid-template-columns: minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr) 55px;
+    gap: 16px; align-items: center; padding: 0 12px; text-align: left;
+  }
+  .columns { font-size: 12px; color: #94a198; height: 38px; border-bottom: 1px solid #343a36; }
+  .columns :global(svg) { justify-self: end; margin-right: 8px; }
+  .row { border-radius: 0; width: 100%; border-bottom: 1px solid #232824; font-weight: 400; }
+  span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .title { color: #eef4ee; font-weight: 500; }
+  .duration { text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; }
+  .missing { opacity: .65; }
+  em { font-style: normal; font-size: 12px; margin-right: 5px; color: #ffcb82; }
+  dl { display: grid; grid-template-columns: 105px minmax(0,1fr); gap: 12px; font-size: 14px; }
+  dt { color: #a6b0ac; }
+  dd { margin: 0; }
+  @media(max-width: 810px) {
+    .grid { grid-template-columns: minmax(0,1.3fr) minmax(0,1fr) 45px; gap: 8px; padding-inline: 4px; }
+    .album { display: none; }
+  }
+</style>

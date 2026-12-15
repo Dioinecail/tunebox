@@ -46,7 +46,7 @@
     <div role="status">
       {error || (busy ? "Working…" : saved === volume ? "Saved on this device" : "Unsaved changes")}
     </div>
-    <button onclick={syncVolume} disabled={busy || saved === volume}>
+    <button class="primary" onclick={syncVolume} disabled={busy || saved === volume}>
       {error ? "Retry" : "Save volume"}
     </button>
   </footer>

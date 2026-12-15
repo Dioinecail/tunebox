@@ -17,9 +17,12 @@ pub fn export_bindings() {
 pub fn run() {
     tracing_subscriber::fmt::init();
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            let db = db::open(&app.path().app_data_dir()?)?;
-            app.manage(services::settings::Settings(db.into()));
+            let dir = app.path().app_data_dir()?;
+            let db = std::sync::Arc::new(std::sync::Mutex::new(db::open(&dir)?));
+            app.manage(services::library::Library::new(&dir, db.clone())?);
+            app.manage(services::settings::Settings(db));
             Ok(())
         })
         .invoke_handler(commands::builder().invoke_handler())

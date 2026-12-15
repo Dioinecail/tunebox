@@ -1,8 +1,8 @@
 # Tunebox
 
 Windows 10/11 desktop music player built with Tauri 2, Rust and Svelte 5.
-Phase 0 provides a persistent startup volume control and a separate audio probe.
-The control saves a preference for the future player; it does not change Windows volume.
+Phase 1 provides a persistent local library, a startup volume preference and
+a separate audio probe. In-app playback is planned for Phase 2.
 
 ## Run
 
@@ -23,8 +23,23 @@ npm install --prefix .tools node@24
 npm start
 ```
 
-Change the slider, select **Save volume**, then reopen Tunebox. The value is
-stored in `%APPDATA%\com.cptcrabhands.tunebox\tunebox.sqlite3`. Migrations run
+## Using the library
+
+- **Add folder** indexes audio files in the selected folder and its subfolders.
+  Overlapping folders share entries. Songs appear in batches before background
+  hashing finishes. Hashing reads the full files once to support future relinking.
+- Filter by title, artist or album. Select a song to inspect its tags, path,
+  duration, dates and any metadata error. Select a folder to narrow the list.
+- **Rescan** updates changed files. An unchanged library loads from SQLite on
+  startup. **Cancel scan** keeps committed batches; rescan to finish later.
+  Offline folders retain their cached tracks. Missing files are marked after
+  a successful scan, and files with unreadable tags fall back to their names.
+- Select a folder and choose **Remove folder** to hide its tracks without
+  touching files. Tracks covered by another selected folder stay visible.
+- **Settings** saves the startup volume preference for the future player.
+
+The library and preferences live in
+`%APPDATA%\com.cptcrabhands.tunebox\tunebox.sqlite3`. Migrations run
 in order; existing databases are backed up alongside the original before upgrades.
 
 ## Development
@@ -35,6 +50,8 @@ npm run check
 cargo fmt --manifest-path src-tauri/Cargo.toml --check
 cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
 cargo test --manifest-path src-tauri/Cargo.toml --locked
+# Optional: generate, import, reopen and rescan 10,000 temporary WAV files
+cargo test --manifest-path src-tauri/Cargo.toml --locked large_library -- --ignored --nocapture
 npm run tauri -- build --debug --no-bundle
 ```
 

@@ -1,0 +1,182 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { listen } from "@tauri-apps/api/event";
+  import { commands, type Folder, type Progress } from "../bindings";
+  import Icon from "./Icon.svelte";
+  import TrackList from "./TrackList.svelte";
+
+  let folders = $state<Folder[]>([]);
+  let selected = $state<number | null>(null);
+  let active = $derived(folders.find(f => f.id === selected));
+  let progress = $state<Progress>();
+  let pending = $state(false);
+  let busy = $derived(pending || !!progress?.running);
+  let error = $state("");
+  let revision = $state(0);
+  let removeDialog: HTMLDialogElement;
+  let issuesDialog: HTMLDialogElement;
+  let lastRefresh = 0;
+  let lastUpdated = 0;
+  const name = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() || path;
+
+  function update(next: Progress) {
+    progress = next;
+    if (!next.running || (next.updated !== lastUpdated && performance.now() - lastRefresh > 500)) {
+      revision++;
+      lastRefresh = performance.now();
+      lastUpdated = next.updated;
+    }
+  }
+
+  async function refresh() {
+    folders = await commands.getFolders();
+    if (!folders.some(f => f.id === selected)) selected = null;
+    update(await commands.scanProgress());
+  }
+
+  async function run(action: "load" | "add" | "remove" | "scan") {
+    error = "";
+    pending = true;
+    try {
+      if (action === "remove" && selected !== null) await commands.removeFolder(selected);
+      if (action === "add") {
+        if (!await commands.addFolder()) return;
+        selected = null;
+        await refresh();
+      }
+      if (action === "scan" || action === "add") await commands.rescan();
+      await refresh();
+    } catch (e) {
+      error = e === "InvalidFolder" ? "Choose an accessible music folder."
+        : e === "ScanBusy" ? "A scan is already running." : "Couldn’t update the library.";
+    } finally {
+      pending = false;
+    }
+  }
+
+  onMount(() => {
+    const listener = listen<Progress>("library://scan_progress", event => update(event.payload));
+    listener.then(() => run("load")).catch(() => { error = "Couldn’t connect to the library."; });
+    return () => { void listener.then(stop => stop()); };
+  });
+</script>
+
+<div class="workspace">
+  <aside>
+    <button class:active={selected === null} onclick={() => selected = null}>
+      <Icon name="music" />All songs
+    </button>
+    <div class="label">
+      Folders
+      <button title="Add folder" aria-label="Add music folder" disabled={busy} onclick={() => run("add")}><Icon name="add" /></button>
+    </div>
+    <nav aria-label="Music folders">
+      {#each folders as folder (folder.id)}
+        <button title={folder.path} class:active={selected === folder.id} onclick={() => selected = folder.id}>
+          <Icon name="folder" /><span>{name(folder.path)}</span>
+        </button>
+      {:else}
+        <small>No folders yet</small>
+      {/each}
+    </nav>
+    {#if progress?.running}
+      <button onclick={() => commands.cancelScan().catch(() => error = "Couldn’t stop the scan.")}>
+        <Icon name="close" />Cancel scan
+      </button>
+    {:else}
+      <button disabled={busy || !folders.length} onclick={() => run("scan")}><Icon name="refresh" />Rescan</button>
+    {/if}
+  </aside>
+  <main>
+    {#if error}
+      <div class="status" role="alert">{error}<button onclick={() => run("load")}>Reload</button></div>
+    {/if}
+    {#if !progress}
+      <div class="empty">Loading library…</div>
+    {:else if !folders.length}
+      <div class="empty">
+        <div class="record" aria-hidden="true"></div>
+        <h1>Bring your music in</h1>
+        <p>Choose a folder to start your library.<br />Tunebox includes songs in subfolders, too.</p>
+        <button class="primary" disabled={busy} onclick={() => run("add")}><Icon name="add" />Add folder</button>
+      </div>
+    {:else}
+      <div class="heading">
+        <h1 title={active?.path}>{active ? name(active.path) : "All songs"}</h1>
+        {#if active}
+          <button disabled={busy} onclick={() => removeDialog.showModal()}>Remove folder</button>
+        {:else}
+          <button class="primary" disabled={busy} onclick={() => run("add")}><Icon name="add" />Add folder</button>
+        {/if}
+      </div>
+      {#if active}<small title={active.path}>{active.path}</small>{/if}
+      {#key selected}
+        <TrackList folder={selected} {revision} scanning={progress.running} />
+      {/key}
+      {#if progress.running || progress.cancelled || progress.warnings || progress.scanned}
+        <div class="status" role="status">
+          {#if progress.running}
+            <span class="pulse"></span>
+            {progress.hashing ? `Hashing files · ${progress.hashed} done` : `Scanning · ${progress.scanned} files checked`}
+          {:else if progress.cancelled}
+            Scan cancelled
+          {:else}
+            {progress.scanned.toLocaleString()} checked · {progress.updated.toLocaleString()} updated
+          {/if}
+          {#if progress.warnings}
+            <button onclick={() => issuesDialog.showModal()}>{progress.warnings} warnings</button>
+          {/if}
+        </div>
+      {/if}
+    {/if}
+  </main>
+</div>
+
+<dialog bind:this={removeDialog} aria-label="Remove music folder">
+  <h2>Remove folder?</h2>
+  <p>{active?.path}</p>
+  <p>Files stay on disk. Songs in other selected folders will remain in the library.</p>
+  <button onclick={() => removeDialog.close()}>Cancel</button>
+  <button class="primary" onclick={() => { removeDialog.close(); void run("remove"); }}>Remove</button>
+</dialog>
+<dialog bind:this={issuesDialog} aria-label="Scan warnings">
+  <button class="close" aria-label="Close warnings" onclick={() => issuesDialog.close()}><Icon name="close" /></button>
+  <h2>Scan warnings</h2>
+  {#each progress?.issues ?? [] as issue}<p>{issue}</p>{/each}
+  {#if progress && progress.warnings > 10}<small>Showing the first 10 warnings.</small>{/if}
+</dialog>
+
+<style>
+  .workspace { display: grid; grid-template-columns: clamp(165px, 23vw, 250px) minmax(0,1fr); min-height: 0; }
+  aside, main { min-height: 0; display: flex; flex-direction: column; }
+  aside { border-right: 1px solid #292e2b; background: #161917; padding: 22px 14px 14px; }
+  aside > button, nav button { width: 100%; justify-content: start; padding: 12px; gap: 12px; }
+  aside button.active { color: var(--accent); background: #293322; }
+  .label { display: flex; align-items: center; justify-content: space-between; margin: 22px 0 4px 12px; text-transform: uppercase; font-size: 11px; letter-spacing: 1.5px; color: #99a39c; font-weight: 600; }
+  nav { overflow-y: auto; flex: 1; }
+  nav small { margin: 8px 12px; display: block; }
+  nav span, small, h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  small { color: #97a29b; flex: none; }
+  main { padding: 26px clamp(16px,3vw,44px) 0; }
+  .heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 5px; }
+  .heading button { flex: none; }
+  .empty { margin: auto; text-align: center; padding-bottom: 32px; }
+  .empty p { margin: 10px auto 24px; font-size: 15px; }
+  .record {
+    width: 134px; aspect-ratio: 1; border-radius: 50%; margin: 0 auto 28px;
+    background: radial-gradient(circle,#151815 4%,var(--accent) 4.5% 22%,#161917 23% 26%,transparent 27%),
+      conic-gradient(from 45deg, #bfdbbc29, transparent 15% 35%, #bfdbbc29 50%, transparent 65% 85%, #bfdbbc29),
+      repeating-radial-gradient(circle,#202521 0 2px,#141815 3px 4px);
+    box-shadow: 0 0 0 1px #404843, 0 10px 24px #0006;
+  }
+  .status { display: flex; align-items: center; gap: 8px; min-height: 42px; font-size: 13px; color: #adb7af; border-top: 1px solid #29302b; }
+  .status button { color: #ffcb82; margin-left: auto; }
+  .pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+  @media(max-width: 660px) {
+    .heading { align-items: start; flex-direction: column; }
+    h1 { font-size: 22px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+    aside { padding-inline: 6px; }
+    .status { flex-wrap: wrap; }
+    .record { width: 90px; }
+  }
+</style>
