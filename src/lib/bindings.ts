@@ -17,6 +17,13 @@ export const commands = {
 	getTracks: (folder: number | null, query: string, offset: number, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<Track_Serialize[]>("get_tracks", { folder, query, offset, limit }, options),
 	countTracks: (folder: number | null, query: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("count_tracks", { folder, query }, options),
 	getTrackDetail: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<TrackDetail_Serialize | null>("get_track_detail", { id }, options),
+	playTrack: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("play_track", { id }, options),
+	pause: (options?: InvokeOptions) => __TAURI_INVOKE<null>("pause", undefined, options),
+	resume: (options?: InvokeOptions) => __TAURI_INVOKE<null>("resume", undefined, options),
+	stop: (options?: InvokeOptions) => __TAURI_INVOKE<null>("stop", undefined, options),
+	seek: (positionMs: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("seek", { positionMs }, options),
+	setVolume: (volume: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_volume", { volume }, options),
+	playerSnapshot: (options?: InvokeOptions) => __TAURI_INVOKE<PlayerState_Serialize>("player_snapshot", undefined, options),
 };
 
 /** Built-in Tauri events */
@@ -56,11 +63,47 @@ export const tauriEvents = {
 };
 
 /* Types */
-export type CommandError = "InvalidVolume" | "StorageUnavailable" | "ScanBusy" | "InvalidFolder";
+export type CommandError = "PlayerUnavailable" | "InvalidVolume" | "StorageUnavailable" | "ScanBusy" | "InvalidFolder";
+
+export type CurrentTrack = CurrentTrack_Serialize | CurrentTrack_Deserialize;
+
+export type CurrentTrack_Deserialize = {
+	id: number,
+	title: string,
+	artist: string,
+	duration_ms?: number | null,
+};
+
+export type CurrentTrack_Serialize = {
+	id: number,
+	title: string,
+	artist: string,
+	duration_ms: number | null,
+};
 
 export type Folder = {
 	id: number,
 	path: string,
+};
+
+export type PlayerState = PlayerState_Serialize | PlayerState_Deserialize;
+
+export type PlayerState_Deserialize = {
+	revision: number,
+	status: Status,
+	track?: CurrentTrack_Deserialize | null,
+	position_ms: number,
+	volume: number,
+	error?: string | null,
+};
+
+export type PlayerState_Serialize = {
+	revision: number,
+	status: Status,
+	track: CurrentTrack_Serialize | null,
+	position_ms: number,
+	volume: number,
+	error: string | null,
 };
 
 export type Progress = {
@@ -73,6 +116,8 @@ export type Progress = {
 	warnings: number,
 	issues: string[],
 };
+
+export type Status = "Stopped" | "Playing" | "Paused";
 
 export type Track = Track_Serialize | Track_Deserialize;
 

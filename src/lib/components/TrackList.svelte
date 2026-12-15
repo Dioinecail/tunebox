@@ -1,6 +1,16 @@
 <script lang="ts">
   import { commands, type Track_Serialize as Track, type TrackDetail_Serialize as Detail } from "../bindings";
   import Icon from "./Icon.svelte";
+  import { player, send } from "../stores/player";
+
+  let activeId = $derived($player?.track?.id);
+  let playing = $derived($player?.status === "Playing");
+  let selected = $state<number>();
+
+  function play(id: number) {
+    selected = id;
+    void send(commands.playTrack(id));
+  }
 
   let { folder, revision, scanning }: { folder: number | null; revision: number; scanning: boolean } = $props();
   const rowHeight = 52;
@@ -95,15 +105,31 @@
     <div class="space" style:height="{total * rowHeight}px">
       <div class="window" style:top="{offset * rowHeight}px">
         {#each rows as track (track.id)}
-          <button class="grid row" class:missing={track.missing} style:height="{rowHeight}px" onclick={() => inspect(track.id)}>
-            <span class="title" title={track.title}>
-              {#if track.missing}<em>Missing</em>{:else if track.tag_error}<em>Tag error</em>{/if}
-              {track.title}
-            </span>
-            <span title={track.artist}>{track.artist}</span>
-            <span class="album" title={track.album ?? ""}>{track.album || "—"}</span>
-            <span class="duration">{duration(track.duration_ms)}</span>
-          </button>
+          {@const current = activeId === track.id}
+          <div class="row" class:missing={track.missing} class:current class:selected={selected === track.id} style:height="{rowHeight}px">
+            <button class="action" disabled={track.missing}
+              aria-label="{current && playing ? 'Pause' : 'Play'} {track.title}"
+              onclick={() => current ? send(playing ? commands.pause() : commands.resume()) : play(track.id)}>
+              <Icon name={current && playing ? "pause" : "play"} />
+            </button>
+            <button class="grid song" aria-pressed={selected === track.id}
+              onclick={e => {
+                selected = track.id;
+                if (e.detail === 0) track.missing ? inspect(track.id) : play(track.id);
+              }}
+              ondblclick={() => track.missing ? inspect(track.id) : play(track.id)}>
+              <span class="title" title={track.title}>
+                {#if track.missing}<em>Missing</em>{:else if track.tag_error}<em>Tag error</em>{/if}
+                {track.title}
+              </span>
+              <span title={track.artist}>{track.artist}</span>
+              <span class="album" title={track.album ?? ""}>{track.album || "—"}</span>
+              <span class="duration">{duration(track.duration_ms)}</span>
+            </button>
+            <button class="action" title="Song details" aria-label="Details for {track.title}" onclick={() => inspect(track.id)}>
+              <Icon name="info" />
+            </button>
+          </div>
         {/each}
       </div>
     </div>
@@ -147,9 +173,17 @@
     display: grid; grid-template-columns: minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr) 55px;
     gap: 16px; align-items: center; padding: 0 12px; text-align: left;
   }
-  .columns { font-size: 12px; color: #94a198; height: 38px; border-bottom: 1px solid #343a36; }
+  .columns { font-size: 12px; color: #94a198; height: 38px; border-bottom: 1px solid #343a36; margin-inline: 34px 42px; }
   .columns :global(svg) { justify-self: end; margin-right: 8px; }
-  .row { border-radius: 0; width: 100%; border-bottom: 1px solid #232824; font-weight: 400; }
+  .row { display: flex; align-items: center; box-sizing: border-box; border-bottom: 1px solid #232824; }
+  .row:hover, .row.selected { background: #1e2520; }
+  .row.current { background: #263022; }
+  .current .title, .current .action:first-child { color: var(--accent); }
+  .song { height: 100%; flex: 1; min-width: 0; font-weight: 400; border-radius: 0; }
+  .song:hover:enabled { background: transparent; }
+  .action { width: 34px; padding: 8px; color: #96a29a; }
+  .action :global(svg) { width: 15px; }
+  .action:hover:enabled { color: var(--accent); }
   span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .title { color: #eef4ee; font-weight: 500; }
   .duration { text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; }

@@ -1,8 +1,7 @@
 # Tunebox
 
 Windows 10/11 desktop music player built with Tauri 2, Rust and Svelte 5.
-Phase 1 provides a persistent local library, a startup volume preference and
-a separate audio probe. In-app playback is planned for Phase 2.
+Phase 2 adds single-song playback from the local library using Rust and WASAPI.
 
 ## Run
 
@@ -28,19 +27,31 @@ npm start
 - **Add folder** indexes audio files in the selected folder and its subfolders.
   Overlapping folders share entries. Songs appear in batches before background
   hashing finishes. Hashing reads the full files once to support future relinking.
-- Filter by title, artist or album. Select a song to inspect its tags, path,
-  duration, dates and any metadata error. Select a folder to narrow the list.
+- Filter by title, artist or album. Use the **ⓘ** button to inspect a song's tags,
+  path, duration, dates and metadata errors. Select a folder to narrow the list.
 - **Rescan** updates changed files. An unchanged library loads from SQLite on
   startup. **Cancel scan** keeps committed batches; rescan to finish later.
   Offline folders retain their cached tracks. Missing files are marked after
   a successful scan, and files with unreadable tags fall back to their names.
 - Select a folder and choose **Remove folder** to hide its tracks without
   touching files. Tracks covered by another selected folder stay visible.
-- **Settings** saves the startup volume preference for the future player.
 
 The library and preferences live in
 `%APPDATA%\com.cptcrabhands.tunebox\tunebox.sqlite3`. Migrations run
 in order; existing databases are backed up alongside the original before upgrades.
+
+## Playback
+
+Double-click a song or use its play button. Use the bottom bar to pause,
+resume, stop, seek, mute or change playback volume. **Settings** sets the
+volume for the next launch. Playback stops at the end of the song. Press
+play again to restart it. Queue and automatic advance are planned for Phase 3.
+
+The player thread decodes with Symphonia, converts to stereo and resamples
+to the default device rate with Rubato. A lock-free ring holds up to 200 ms
+of audio. Seeks invalidate old frames and reset the converter. The WASAPI
+callback applies the current gain as frames leave the ring so volume changes
+do not wait behind buffered audio. Playback continues across WebView reloads.
 
 ## Development
 
@@ -59,7 +70,19 @@ Run the resulting `src-tauri\target\debug\tunebox.exe` without a dev server.
 Windows CI checks the generated bindings, tests, formatting, Clippy, Svelte types
 and a release build. Keep both lockfiles and the generated bindings in Git.
 
-## Audio probe
+## Audio checks
+
+Generate short two-tone fixtures with FFmpeg. The first test checks repeated
+seeks offline. The second uses the default audio device at low volume to test
+the actual player, including error recovery, pause, resume, seeking and stop.
+
+```powershell
+.\scripts\audio-fixtures.ps1
+cargo test --manifest-path src-tauri/Cargo.toml --locked --lib seek_fixtures -- --ignored --nocapture
+cargo test --manifest-path src-tauri/Cargo.toml --locked --lib windows_playback -- --ignored --nocapture
+```
+
+### Standalone audio probe
 
 FFmpeg is only needed to generate the test tones. The probe predecodes two
 half-second excerpts, one at the start and one after seeking to one second.
@@ -85,9 +108,8 @@ device, then plays a higher 660 Hz tone. Listen for both pitches.
 | PCM WAV | `wav`, `pcm` | Passed |
 | ALAC in M4A | `alac`, `isomp4` | Passed |
 
-WAV output was exercised on Windows 10 with a stereo 48 kHz F32 Voicemeeter
-endpoint. Both callbacks delivered the expected frame count. Physical listening
-and Windows 11 coverage are separate checks.
+The Phase 2 player also passed the Windows 10 device test for all six fixtures.
+Physical listening and Windows 11 coverage are separate checks.
 
 See the [implementation roadmap](implementation-roadmap.md) and
 [architecture plan](music-player-plan.md).

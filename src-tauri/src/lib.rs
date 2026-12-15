@@ -3,7 +3,9 @@ mod db;
 mod error;
 mod services;
 
-use tauri::Manager;
+use services::player::{Event, Player};
+use std::sync::{Arc, Mutex};
+use tauri::{Emitter, Manager};
 
 pub fn export_bindings() {
     commands::builder()
@@ -20,9 +22,29 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
-            let db = std::sync::Arc::new(std::sync::Mutex::new(db::open(&dir)?));
-            app.manage(services::library::Library::new(&dir, db.clone())?);
-            app.manage(services::settings::Settings(db));
+            let db = Arc::new(Mutex::new(db::open(&dir)?));
+            let library = Arc::new(services::library::Library::new(&dir, db.clone())?);
+            let settings = services::settings::Settings(db);
+            let handle = app.handle().clone();
+            let player = Player::start(
+                library.clone(),
+                settings.startup_volume()?,
+                move |event, state| {
+                    let name = match event {
+                        Event::Position => "player://position",
+                        Event::TrackChanged => "player://track_changed",
+                        Event::Error => "player://error",
+                        Event::State => "player://state",
+                    };
+                    let _ = handle.emit(name, state);
+                    if matches!(event, Event::TrackChanged | Event::Error) {
+                        let _ = handle.emit("player://state", state);
+                    }
+                },
+            )?;
+            app.manage(player);
+            app.manage(library);
+            app.manage(settings);
             Ok(())
         })
         .invoke_handler(commands::builder().invoke_handler())

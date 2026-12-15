@@ -1,7 +1,48 @@
-use crate::services::library::{Folder, Library, Progress, Track, TrackDetail};
+use crate::services::library::{Folder, Library as LibraryService, Progress, Track, TrackDetail};
+use crate::services::player::{Command, Player, PlayerState, TrackRef};
+type Library = std::sync::Arc<LibraryService>;
 use crate::{error::CommandError, services::settings::Settings};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
+
+fn dispatch(player: &Player, command: Command) -> Result<(), CommandError> {
+    player
+        .send(command)
+        .then_some(())
+        .ok_or(CommandError::PlayerUnavailable)
+}
+
+#[tauri::command]
+fn play_track(player: State<'_, Player>, id: u32) -> Result<(), CommandError> {
+    dispatch(&player, Command::Play(TrackRef::Local(id)))
+}
+#[tauri::command]
+fn pause(player: State<'_, Player>) -> Result<(), CommandError> {
+    dispatch(&player, Command::Pause)
+}
+#[tauri::command]
+fn resume(player: State<'_, Player>) -> Result<(), CommandError> {
+    dispatch(&player, Command::Resume)
+}
+#[tauri::command]
+fn stop(player: State<'_, Player>) -> Result<(), CommandError> {
+    dispatch(&player, Command::Stop)
+}
+#[tauri::command]
+fn seek(player: State<'_, Player>, position_ms: u32) -> Result<(), CommandError> {
+    dispatch(&player, Command::Seek(position_ms))
+}
+#[tauri::command]
+fn set_volume(player: State<'_, Player>, volume: u8) -> Result<(), CommandError> {
+    if volume > 100 {
+        return Err(CommandError::InvalidVolume);
+    }
+    dispatch(&player, Command::Volume(volume))
+}
+#[tauri::command]
+fn player_snapshot(player: State<'_, Player>) -> PlayerState {
+    player.snapshot()
+}
 
 #[tauri::command]
 async fn add_folder(app: AppHandle) -> Result<bool, CommandError> {
@@ -109,6 +150,13 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
         scan_progress,
         get_tracks,
         count_tracks,
-        get_track_detail
+        get_track_detail,
+        play_track,
+        pause,
+        resume,
+        stop,
+        seek,
+        set_volume,
+        player_snapshot
     ])
 }

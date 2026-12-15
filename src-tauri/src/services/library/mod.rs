@@ -34,18 +34,18 @@ pub struct Folder {
 #[derive(Serialize, Type)]
 pub struct Track {
     id: u32,
-    title: String,
-    artist: String,
+    pub(super) title: String,
+    pub(super) artist: String,
     album: Option<String>,
-    duration_ms: Option<u32>,
-    missing: bool,
+    pub(super) duration_ms: Option<u32>,
+    pub(super) missing: bool,
     tag_error: Option<String>,
 }
 
 #[derive(Serialize, Type)]
 pub struct TrackDetail {
-    track: Track,
-    path: String,
+    pub(super) track: Track,
+    pub(super) path: String,
     genre: Option<String>,
     year: Option<u32>,
     album_artist: Option<String>,

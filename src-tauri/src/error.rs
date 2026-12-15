@@ -21,6 +21,7 @@ pub enum AppError {
 
 #[derive(Serialize, Type)]
 pub enum CommandError {
+    PlayerUnavailable,
     InvalidVolume,
     StorageUnavailable,
     ScanBusy,

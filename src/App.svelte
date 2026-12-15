@@ -1,6 +1,7 @@
 <script lang="ts">
   import StartupVolume from "./lib/components/StartupVolume.svelte";
   import Library from "./lib/components/Library.svelte";
+  import NowPlaying from "./lib/components/NowPlaying.svelte";
   import Icon from "./lib/components/Icon.svelte";
   let settings: HTMLDialogElement;
 </script>
@@ -14,6 +15,7 @@
   <button onclick={() => settings.showModal()}><Icon name="settings" />Settings</button>
 </header>
 <Library />
+<NowPlaying />
 <dialog bind:this={settings} aria-label="Settings">
   <button class="close" aria-label="Close settings" onclick={() => settings.close()}><Icon name="close" /></button>
   <StartupVolume />
@@ -30,7 +32,7 @@
   }
   :global(#app) {
     display: grid;
-    grid-template-rows: auto minmax(0,1fr);
+    grid-template-rows: auto minmax(0,1fr) auto;
     height: 100vh;
   }
   header {
