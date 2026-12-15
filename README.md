@@ -1,7 +1,7 @@
 # Tunebox
 
 Windows 10/11 desktop music player built with Tauri 2, Rust and Svelte 5.
-Phase 2 adds single-song playback from the local library using Rust and WASAPI.
+Phase 3 adds a persistent playback queue, shuffle, repeat and automatic advance.
 
 ## Run
 
@@ -27,7 +27,7 @@ npm start
 - **Add folder** indexes audio files in the selected folder and its subfolders.
   Overlapping folders share entries. Songs appear in batches before background
   hashing finishes. Hashing reads the full files once to support future relinking.
-- Filter by title, artist or album. Use the **ⓘ** button to inspect a song's tags,
+- Filter by title, artist or album. Use **••• → Song details** to inspect a song's tags,
   path, duration, dates and metadata errors. Select a folder to narrow the list.
 - **Rescan** updates changed files. An unchanged library loads from SQLite on
   startup. **Cancel scan** keeps committed batches; rescan to finish later.
@@ -42,10 +42,25 @@ in order; existing databases are backed up alongside the original before upgrade
 
 ## Playback
 
-Double-click a song or use its play button. Use the bottom bar to pause,
-resume, stop, seek, mute or change playback volume. **Settings** sets the
-volume for the next launch. Playback stops at the end of the song. Press
-play again to restart it. Queue and automatic advance are planned for Phase 3.
+Double-click a song to start there in the current list. **Play all**, **Play folder**
+and **Play results** capture the entire selection, including songs beyond the
+visible page. Changing the filter afterwards does not change the queue.
+
+- Right-click a song or use **•••** for **Play only this song**, **Play album**,
+  **Play next** or **Add to queue**. Albums are grouped by album name and album
+  artist (falling back to artist) and played in disc and track order.
+- Open **Queue** at the right of the player bar to jump to a song, move an
+  entry up or down, or remove it. Click the position counter to find the
+  current entry. Each occurrence of a song is independent.
+- **Previous** restarts the current song after three seconds. **Shuffle**
+  keeps the current song and randomizes the rest. Turning shuffle off restores
+  the original order. Reordering while shuffled edits only the shuffled order.
+- **Repeat** cycles through Off, All and One. Automatic advance respects
+  repeat-one; manual Next skips to the following song. Missing files are skipped.
+- The session saves on changes, every five seconds during playback and on
+  normal window close. Tunebox reopens paused with the same queue, position,
+  shuffle order, repeat mode and volume. Saving a startup volume in **Settings**
+  overrides the restored volume on the next launch.
 
 The player thread decodes with Symphonia, converts to stereo and resamples
 to the default device rate with Rubato. A lock-free ring holds up to 200 ms
@@ -75,11 +90,14 @@ and a release build. Keep both lockfiles and the generated bindings in Git.
 Generate short two-tone fixtures with FFmpeg. The first test checks repeated
 seeks offline. The second uses the default audio device at low volume to test
 the actual player, including error recovery, pause, resume, seeking and stop.
+The third checks automatic advance, unavailable files, repeat modes, queue
+edits and resuming a duplicated song from a saved position.
 
 ```powershell
 .\scripts\audio-fixtures.ps1
 cargo test --manifest-path src-tauri/Cargo.toml --locked --lib seek_fixtures -- --ignored --nocapture
 cargo test --manifest-path src-tauri/Cargo.toml --locked --lib windows_playback -- --ignored --nocapture
+cargo test --manifest-path src-tauri/Cargo.toml --locked --lib queue_playback -- --ignored --nocapture
 ```
 
 ### Standalone audio probe

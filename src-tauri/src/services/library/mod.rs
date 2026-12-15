@@ -3,6 +3,7 @@ mod scan;
 #[cfg(test)]
 mod tests;
 
+use super::queue::{Entry, TrackRef};
 use crate::error::AppError;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Row};
 use serde::Serialize;
@@ -100,7 +101,7 @@ impl Library {
         self.reader.lock().map_err(|_| AppError::Unavailable)
     }
 
-    fn write(&self) -> Result<MutexGuard<'_, Connection>> {
+    pub(super) fn write(&self) -> Result<MutexGuard<'_, Connection>> {
         self.writer.lock().map_err(|_| AppError::Unavailable)
     }
 
@@ -168,6 +169,49 @@ impl Library {
             })?)
     }
 
+    pub fn selection(&self, folder: Option<u32>, query: &str) -> Result<Vec<TrackRef>> {
+        let db = self.read()?;
+        let mut stmt = db.prepare(&format!(
+            "SELECT id {FILTER} ORDER BY title COLLATE NOCASE,id"
+        ))?;
+        Ok(stmt
+            .query_map((folder, query), |r| Ok(TrackRef::Local(r.get(0)?)))?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn album(&self, id: u32) -> Result<Vec<TrackRef>> {
+        let db = self.read()?;
+        let mut stmt=db.prepare("SELECT t.id FROM library_tracks t JOIN library_tracks seed ON seed.id=?1
+            WHERE t.album=seed.album COLLATE NOCASE AND seed.album<>''
+            AND coalesce(nullif(t.album_artist,''),t.artist)=coalesce(nullif(seed.album_artist,''),seed.artist) COLLATE NOCASE
+            ORDER BY coalesce(t.disc_no,1), t.track_no NULLS LAST,t.title COLLATE NOCASE,t.id")?;
+        Ok(stmt
+            .query_map([id], |r| Ok(TrackRef::Local(r.get(0)?)))?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn queue_rows(&self, entries: &[Entry]) -> Result<Vec<QueueRow>> {
+        let db = self.read()?;
+        let mut stmt =
+            db.prepare_cached("SELECT title,artist,missing FROM library_tracks WHERE id=?")?;
+        entries
+            .iter()
+            .map(|entry| {
+                let TrackRef::Local(id) = entry.track;
+                let (title, artist, missing) = stmt
+                    .query_row([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                    .optional()?
+                    .unwrap_or_else(|| ("Unavailable song".into(), String::new(), true));
+                Ok(QueueRow {
+                    key: entry.key,
+                    title,
+                    artist,
+                    missing,
+                })
+            })
+            .collect()
+    }
+
     pub fn tracks(
         &self,
         folder: Option<u32>,
@@ -204,4 +248,12 @@ impl Library {
             })
             .optional()?)
     }
+}
+
+#[derive(Serialize, Type)]
+pub struct QueueRow {
+    key: u32,
+    title: String,
+    artist: String,
+    missing: bool,
 }

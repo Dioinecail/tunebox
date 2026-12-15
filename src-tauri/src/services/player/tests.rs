@@ -1,6 +1,147 @@
 use super::*;
 use std::{fs, path::Path};
 
+#[test]
+fn full_context_album_and_session_restore() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Arc::new(Mutex::new(crate::db::open(dir.path()).unwrap()));
+    let library = Arc::new(Library::new(dir.path(), db.clone()).unwrap());
+    library.add(dir.path()).unwrap();
+    {
+        let mut connection = db.lock().unwrap();
+        let tx = connection.transaction().unwrap();
+        tx.execute("WITH RECURSIVE ids(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM ids WHERE n<305)
+            INSERT INTO tracks(id,path,path_key,title,artist,album,album_artist,disc_no,track_no,duration_ms,size,mtime)
+            SELECT n,'gone',prefix || n,printf('Song %03d',n),'Artist',
+            CASE WHEN n<=3 THEN 'Album' END,CASE WHEN n=3 THEN 'Other' ELSE 'Artist' END,
+            1,306-n,60000,42,42 FROM ids,folders",[]).unwrap();
+        tx.commit().unwrap();
+    }
+    let folder = library.folders().unwrap()[0].id;
+    let ids = library.selection(Some(folder), "Song").unwrap();
+    assert_eq!(ids.len(), 305);
+    assert_eq!(ids[300], TrackRef::Local(301));
+    assert_eq!(
+        library.selection(None, "Song 305").unwrap(),
+        [TrackRef::Local(305)]
+    );
+    assert_eq!(
+        library.album(1).unwrap(),
+        [TrackRef::Local(2), TrackRef::Local(1)]
+    );
+
+    let player = Player::start(library.clone(), 30, |_, _| {}).unwrap();
+    for id in [1, 2, 1, 3] {
+        player.send(Command::Add(TrackRef::Local(id), false));
+    }
+    player.send(Command::Shuffle(true));
+    player.send(Command::Repeat(Repeat::All));
+    player.send(Command::Volume(12));
+    player.flush();
+    let shuffled = player.entries(0, 10);
+    let duplicate = shuffled.iter().position(|e| e.key == 3).unwrap();
+    assert_ne!(duplicate, 0);
+    drop(player);
+    // Simulate the persisted checkpoint of the second occurrence.
+    db.lock()
+        .unwrap()
+        .execute(
+            "UPDATE queue_state SET cursor=?,position_ms=21500",
+            [duplicate],
+        )
+        .unwrap();
+    let player = Player::start(library, 30, |_, _| {}).unwrap();
+    let state = player.snapshot();
+    assert!(state.status == Status::Paused && state.shuffle);
+    assert_eq!(state.volume, 12);
+    assert_eq!(state.position_ms, 21500);
+    assert_eq!(state.repeat, Repeat::All);
+    assert_eq!(player.entries(0, 10), shuffled);
+    assert_eq!(state.queue_index, duplicate as u32);
+    player.send(Command::Shuffle(false));
+    player.flush();
+    assert_eq!(player.snapshot().queue_index, 2);
+    player.send(Command::Resume);
+    player.flush();
+    assert!(player.snapshot().error.is_some());
+    assert!(player.snapshot().status == Status::Stopped);
+}
+
+#[test]
+#[ignore = "Requires the WAV fixture and a Windows output device"]
+fn queue_playback() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = Arc::new(
+        Library::new(
+            dir.path(),
+            Arc::new(Mutex::new(crate::db::open(dir.path()).unwrap())),
+        )
+        .unwrap(),
+    );
+    for name in ["a", "b", "c"] {
+        fs::copy(
+            "target/fixtures/tone.wav",
+            dir.path().join(format!("{name}.wav")),
+        )
+        .unwrap();
+    }
+    library.add(dir.path()).unwrap();
+    library.scan(|_| {}).unwrap();
+    fs::remove_file(dir.path().join("b.wav")).unwrap();
+    let (tx, rx) = mpsc::channel();
+    let player = Player::start(library.clone(), 2, move |event, state| {
+        if matches!(event, Event::TrackChanged | Event::Error) {
+            let _ = tx.send(state.clone());
+        }
+    })
+    .unwrap();
+    let expect = |index| {
+        let s = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(s.error.is_none(), "{:?}", s.error);
+        assert_eq!(s.queue_index, index);
+    };
+    player.send(Command::Context(Context::View {
+        folder: None,
+        query: String::new(),
+        start: None,
+    }));
+    expect(0);
+    player.send(Command::Seek(2600));
+    expect(2);
+    player.send(Command::Repeat(Repeat::One));
+    player.send(Command::Seek(2600));
+    expect(2);
+    player.send(Command::Repeat(Repeat::All));
+    player.send(Command::Seek(2600));
+    expect(0);
+    let track = player.entries(0, 1)[0].track;
+    player.send(Command::Add(track, true));
+    player.send(Command::Next);
+    expect(1);
+    player.send(Command::Pause);
+    player.send(Command::Seek(1000));
+    player.send(Command::Shuffle(true));
+    player.flush();
+    let before = player.entries(0, 4);
+    drop(player);
+    let restored = Player::start(library, 20, |_, _| {}).unwrap();
+    assert_eq!(restored.entries(0, 4), before);
+    assert_eq!(restored.snapshot().position_ms, 1000);
+    assert!(restored.snapshot().status == Status::Paused);
+    restored.send(Command::Shuffle(false));
+    restored.send(Command::Resume);
+    restored.flush();
+    let state = restored.snapshot();
+    assert_eq!(state.queue_index, 1);
+    assert!(state.status == Status::Playing);
+    assert!(state.position_ms >= 1000);
+    restored.send(Command::Remove(restored.entries(1, 1)[0].key));
+    restored.flush();
+    assert_eq!(restored.snapshot().queue_index, 2);
+    restored.send(Command::Stop);
+    restored.flush();
+}
+
 fn render(source: &mut Source) -> Vec<Frame> {
     let mut result = Vec::new();
     while !source.eof {

@@ -4271,6 +4271,7 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "cpal",
+ "fastrand",
  "jwalk",
  "lofty",
  "rayon",
@@ -4278,6 +4279,7 @@ dependencies = [
  "rubato",
  "rusqlite",
  "serde",
+ "serde_json",
  "specta",
  "specta-typescript",
  "symphonia",

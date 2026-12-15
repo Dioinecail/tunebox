@@ -23,11 +23,18 @@ impl Settings {
         if volume > 100 {
             return Err(AppError::InvalidVolume);
         }
-        let db = self.0.lock().map_err(|_| AppError::Unavailable)?;
-        db.execute(
+        let mut db = self.0.lock().map_err(|_| AppError::Unavailable)?;
+        let tx = db.transaction()?;
+        tx.execute(
             "UPDATE settings SET value = ?1 WHERE key = 'startup_volume'",
             [volume.to_string()],
         )?;
+        // An explicit preference change takes priority over the next session restore.
+        tx.execute(
+            "INSERT OR REPLACE INTO settings(key,value) VALUES ('next_volume',?1)",
+            [volume.to_string()],
+        )?;
+        tx.commit()?;
         Ok(volume)
     }
 }

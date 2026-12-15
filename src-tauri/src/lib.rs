@@ -26,6 +26,7 @@ pub fn run() {
             let library = Arc::new(services::library::Library::new(&dir, db.clone())?);
             let settings = services::settings::Settings(db);
             let handle = app.handle().clone();
+            let mut last_queue = (0, 0);
             let player = Player::start(
                 library.clone(),
                 settings.startup_volume()?,
@@ -37,6 +38,10 @@ pub fn run() {
                         Event::State => "player://state",
                     };
                     let _ = handle.emit(name, state);
+                    if state.queue_version() != last_queue {
+                        last_queue = state.queue_version();
+                        let _ = handle.emit("queue://changed", state);
+                    }
                     if matches!(event, Event::TrackChanged | Event::Error) {
                         let _ = handle.emit("player://state", state);
                     }
@@ -46,6 +51,11 @@ pub fn run() {
             app.manage(library);
             app.manage(settings);
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
+                window.state::<Player>().flush();
+            }
         })
         .invoke_handler(commands::builder().invoke_handler())
         .run(tauri::generate_context!())

@@ -5,6 +5,7 @@ use std::{fs, path::Path};
 const MIGRATIONS: &[&str] = &[
     include_str!("001_settings.sql"),
     include_str!("002_library.sql"),
+    include_str!("003_queue.sql"),
 ];
 
 pub fn open(dir: &Path) -> Result<Connection, AppError> {

@@ -18,6 +18,16 @@ export const commands = {
 	countTracks: (folder: number | null, query: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("count_tracks", { folder, query }, options),
 	getTrackDetail: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<TrackDetail_Serialize | null>("get_track_detail", { id }, options),
 	playTrack: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("play_track", { id }, options),
+	playContext: (context: Context_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("play_context", { context }, options),
+	next: (options?: InvokeOptions) => __TAURI_INVOKE<null>("next", undefined, options),
+	prev: (options?: InvokeOptions) => __TAURI_INVOKE<null>("prev", undefined, options),
+	setShuffle: (enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_shuffle", { enabled }, options),
+	setRepeat: (mode: Repeat, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_repeat", { mode }, options),
+	queueAdd: (id: number, next: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("queue_add", { id, next }, options),
+	queueRemove: (key: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("queue_remove", { key }, options),
+	queueMove: (key: number, to: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("queue_move", { key, to }, options),
+	queuePlay: (key: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("queue_play", { key }, options),
+	getQueue: (offset: number, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<QueueRow[]>("get_queue", { offset, limit }, options),
 	pause: (options?: InvokeOptions) => __TAURI_INVOKE<null>("pause", undefined, options),
 	resume: (options?: InvokeOptions) => __TAURI_INVOKE<null>("resume", undefined, options),
 	stop: (options?: InvokeOptions) => __TAURI_INVOKE<null>("stop", undefined, options),
@@ -65,6 +75,20 @@ export const tauriEvents = {
 /* Types */
 export type CommandError = "PlayerUnavailable" | "InvalidVolume" | "StorageUnavailable" | "ScanBusy" | "InvalidFolder";
 
+export type Context = Context_Serialize | Context_Deserialize;
+
+export type Context_Deserialize = ({ View: {
+	folder?: number | null,
+	query: string,
+	start?: number | null,
+} }) & { Album?: never } | ({ Album: number }) & { View?: never };
+
+export type Context_Serialize = ({ View: {
+	folder: number | null,
+	query: string,
+	start: number | null,
+} }) & { Album?: never } | ({ Album: number }) & { View?: never };
+
 export type CurrentTrack = CurrentTrack_Serialize | CurrentTrack_Deserialize;
 
 export type CurrentTrack_Deserialize = {
@@ -94,6 +118,11 @@ export type PlayerState_Deserialize = {
 	track?: CurrentTrack_Deserialize | null,
 	position_ms: number,
 	volume: number,
+	queue_len: number,
+	queue_index: number,
+	queue_revision: number,
+	shuffle: boolean,
+	repeat: Repeat,
 	error?: string | null,
 };
 
@@ -103,6 +132,11 @@ export type PlayerState_Serialize = {
 	track: CurrentTrack_Serialize | null,
 	position_ms: number,
 	volume: number,
+	queue_len: number,
+	queue_index: number,
+	queue_revision: number,
+	shuffle: boolean,
+	repeat: Repeat,
 	error: string | null,
 };
 
@@ -116,6 +150,15 @@ export type Progress = {
 	warnings: number,
 	issues: string[],
 };
+
+export type QueueRow = {
+	key: number,
+	title: string,
+	artist: string,
+	missing: boolean,
+};
+
+export type Repeat = "Off" | "One" | "All";
 
 export type Status = "Stopped" | "Playing" | "Paused";
 

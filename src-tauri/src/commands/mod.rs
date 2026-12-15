@@ -1,5 +1,7 @@
+use crate::services::library::QueueRow;
 use crate::services::library::{Folder, Library as LibraryService, Progress, Track, TrackDetail};
-use crate::services::player::{Command, Player, PlayerState, TrackRef};
+use crate::services::player::{Command, Context, Player, PlayerState};
+use crate::services::queue::{Repeat, TrackRef};
 type Library = std::sync::Arc<LibraryService>;
 use crate::{error::CommandError, services::settings::Settings};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -15,6 +17,51 @@ fn dispatch(player: &Player, command: Command) -> Result<(), CommandError> {
 #[tauri::command]
 fn play_track(player: State<'_, Player>, id: u32) -> Result<(), CommandError> {
     dispatch(&player, Command::Play(TrackRef::Local(id)))
+}
+#[tauri::command]
+fn play_context(player: State<'_, Player>, context: Context) -> Result<(), CommandError> {
+    dispatch(&player, Command::Context(context))
+}
+#[tauri::command]
+fn next(player: State<'_, Player>) -> Result<(), CommandError> {
+    dispatch(&player, Command::Next)
+}
+#[tauri::command]
+fn prev(player: State<'_, Player>) -> Result<(), CommandError> {
+    dispatch(&player, Command::Previous)
+}
+#[tauri::command]
+fn set_shuffle(player: State<'_, Player>, enabled: bool) -> Result<(), CommandError> {
+    dispatch(&player, Command::Shuffle(enabled))
+}
+#[tauri::command]
+fn set_repeat(player: State<'_, Player>, mode: Repeat) -> Result<(), CommandError> {
+    dispatch(&player, Command::Repeat(mode))
+}
+#[tauri::command]
+fn queue_add(player: State<'_, Player>, id: u32, next: bool) -> Result<(), CommandError> {
+    dispatch(&player, Command::Add(TrackRef::Local(id), next))
+}
+#[tauri::command]
+fn queue_remove(player: State<'_, Player>, key: u32) -> Result<(), CommandError> {
+    dispatch(&player, Command::Remove(key))
+}
+#[tauri::command]
+fn queue_move(player: State<'_, Player>, key: u32, to: u32) -> Result<(), CommandError> {
+    dispatch(&player, Command::Move(key, to as usize))
+}
+#[tauri::command]
+fn queue_play(player: State<'_, Player>, key: u32) -> Result<(), CommandError> {
+    dispatch(&player, Command::Select(key))
+}
+#[tauri::command]
+async fn get_queue(
+    player: State<'_, Player>,
+    library: State<'_, Library>,
+    offset: u32,
+    limit: u32,
+) -> Result<Vec<QueueRow>, CommandError> {
+    Ok(library.queue_rows(&player.entries(offset, limit))?)
 }
 #[tauri::command]
 fn pause(player: State<'_, Player>) -> Result<(), CommandError> {
@@ -152,6 +199,16 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
         count_tracks,
         get_track_detail,
         play_track,
+        play_context,
+        next,
+        prev,
+        set_shuffle,
+        set_repeat,
+        queue_add,
+        queue_remove,
+        queue_move,
+        queue_play,
+        get_queue,
         pause,
         resume,
         stop,

@@ -1,5 +1,13 @@
 <script lang="ts">
   const paths = {
+    next: "M5 5v14l11-7ZM19 5v14",
+    prev: "M19 5v14L8 12ZM5 5v14",
+    shuffle: "M3 6h2c6 0 7 12 13 12h3m-3-3 3 3-3 3M3 18h2q3 0 5-3M14 9q2-3 4-3h3m-3-3 3 3-3 3",
+    repeat: "M17 2l3 3-3 3M20 5H7a4 4 0 0 0-4 4v3m4 10-3-3 3-3m-3 3h13a4 4 0 0 0 4-4v-3",
+    queue: "M3 5h18M3 11h11M3 17h8m5-3v7l6-3.5Z",
+    up: "M6 15l6-6 6 6",
+    down: "M6 9l6 6 6-6",
+    more: "M4 12h1m6 0h1m6 0h1",
     play: "M6 4v16l14-8Z",
     pause: "M6 4v16h4V4ZM14 4v16h4V4Z",
     stop: "M5 5h14v14H5Z",

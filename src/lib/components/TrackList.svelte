@@ -6,10 +6,17 @@
   let activeId = $derived($player?.track?.id);
   let playing = $derived($player?.status === "Playing");
   let selected = $state<number>();
+  let menu: HTMLDialogElement;
+  let target = $state<Track>();
 
   function play(id: number) {
     selected = id;
-    void send(commands.playTrack(id));
+    void send(commands.playContext({ View: { folder, query, start: id } }));
+  }
+
+  function actions(track: Track) {
+    target = track;
+    menu.showModal();
   }
 
   let { folder, revision, scanning }: { folder: number | null; revision: number; scanning: boolean } = $props();
@@ -88,6 +95,9 @@
     <input type="search" placeholder="Filter songs" aria-label="Filter by title, artist or album" bind:value={search} />
   </label>
   {#if total !== undefined}<span>{total.toLocaleString()} {total === 1 ? "song" : "songs"}</span>{/if}
+  <button class="play-all" disabled={!total} onclick={() => send(commands.playContext({ View: { folder, query, start: null } }))}>
+    <Icon name="play" />{query ? "Play results" : folder ? "Play folder" : "Play all"}
+  </button>
 </div>
 <div class="grid columns" aria-hidden="true">
   <span>Title</span><span>Artist</span><span class="album">Album</span><Icon name="clock" />
@@ -113,6 +123,7 @@
               <Icon name={current && playing ? "pause" : "play"} />
             </button>
             <button class="grid song" aria-pressed={selected === track.id}
+              oncontextmenu={e => { e.preventDefault(); actions(track); }}
               onclick={e => {
                 selected = track.id;
                 if (e.detail === 0) track.missing ? inspect(track.id) : play(track.id);
@@ -126,8 +137,8 @@
               <span class="album" title={track.album ?? ""}>{track.album || "—"}</span>
               <span class="duration">{duration(track.duration_ms)}</span>
             </button>
-            <button class="action" title="Song details" aria-label="Details for {track.title}" onclick={() => inspect(track.id)}>
-              <Icon name="info" />
+            <button class="action" title="Song actions" aria-label="Actions for {track.title}" onclick={() => actions(track)}>
+              <Icon name="more" />
             </button>
           </div>
         {/each}
@@ -135,6 +146,22 @@
     </div>
   {/if}
 </div>
+
+<dialog bind:this={menu} class="actions" aria-label="Song actions">
+  <button class="close" aria-label="Close actions" onclick={() => menu.close()}><Icon name="close" /></button>
+  {#if target}
+    {@const song = target}
+    <h2>{song.title}</h2>
+    <p>{song.artist}</p>
+    <button disabled={song.missing} onclick={() => { menu.close(); void send(commands.playTrack(song.id)); }}><Icon name="play" />Play only this song</button>
+    {#if song.album}
+      <button onclick={() => { menu.close(); void send(commands.playContext({ Album: song.id })); }}><Icon name="music" />Play album</button>
+    {/if}
+    <button disabled={song.missing} onclick={() => { menu.close(); void send(commands.queueAdd(song.id, true)); }}><Icon name="next" />Play next</button>
+    <button disabled={song.missing} onclick={() => { menu.close(); void send(commands.queueAdd(song.id, false)); }}><Icon name="add" />Add to queue</button>
+    <button onclick={() => { menu.close(); void inspect(song.id); }}><Icon name="info" />Song details</button>
+  {/if}
+</dialog>
 
 <dialog bind:this={dialog} aria-label="Song details">
   <button class="close" aria-label="Close details" onclick={() => dialog.close()}><Icon name="close" /></button>
@@ -161,6 +188,9 @@
 </dialog>
 
 <style>
+  .actions { width: min(320px, 75vw); }
+  .actions button:not(.close) { display: flex; width: 100%; justify-content: start; gap: 14px; }
+  .play-all { color: var(--accent); margin-left: auto; }
   .tools, label { display: flex; align-items: center; gap: 10px; color: #9aa59e; font-size: 13px; }
   .tools { margin: 14px 0; justify-content: space-between; flex-wrap: wrap; }
   label { min-width: 0; background: #1c211e; border-radius: 9px; border: 1px solid #323933; padding: 8px 12px; }
