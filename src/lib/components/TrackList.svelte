@@ -2,6 +2,22 @@
   import { untrack } from "svelte";
   import { commands, type Group, type Sort, type Track_Serialize as Track, type TrackDetail_Serialize as Detail } from "../bindings";
   import Icon from "./Icon.svelte";
+  import PlaylistDialog from "./PlaylistDialog.svelte";
+  import { SvelteMap } from "svelte/reactivity";
+  const checked = new SvelteMap<number,number>();
+  let destination: PlaylistDialog;
+  let message = $state("");
+
+  function addSelection() {
+    void destination.open([...checked].sort((a,b) => a[1]-b[1]).map(([id]) => id));
+  }
+
+  async function relink(id: number) {
+    menu.close();
+    try {
+      if (await commands.relinkTrack(id)) { refresh(); message = "Song relinked."; }
+    } catch { message = "Couldn’t relink this file. Rescan and try again."; }
+  }
   import { player, send } from "../stores/player";
 
   let activeId = $derived($player?.track?.id);
@@ -20,7 +36,8 @@
     menu.showModal();
   }
 
-  let { folder, subfolder, group, revision, scanning }: {
+  let { folder, subfolder, group, revision, scanning, refresh }: {
+    refresh: () => void;
     folder: number | null; subfolder: string; group: Group | null; revision: number; scanning: boolean
   } = $props();
   const sorts: Record<Sort,string> = {
@@ -74,6 +91,8 @@
     void view;
     localStorage.setItem(pref, `${sort}:${descending ? "desc" : "asc"}`);
     list.scrollTop = scroll = 0;
+    checked.clear();
+    message = "";
     total = undefined;
     rows = [];
   });
@@ -139,6 +158,16 @@
     <Icon name="play" />{query ? "Play results" : folder ? "Play folder" : "Play all"}
   </button>
 </div>
+<PlaylistDialog bind:this={destination} saved={(_,name) => { checked.clear(); message = `Added to ${name}`; }} />
+{#if checked.size}
+  <div class="selection">
+    {checked.size} selected
+    <button onclick={addSelection}><Icon name="playlists" />Add to playlist</button>
+    <button onclick={() => checked.clear()}>Clear</button>
+  </div>
+{:else if message}
+  <div class="selection" role="status"><span>{message}</span><button aria-label="Dismiss" onclick={() => message = ""}><Icon name="close" /></button></div>
+{/if}
 <div class="grid columns" aria-hidden="true">
   <span>Title</span><span>Artist</span><span class="album">{sorts[column]}</span><Icon name="clock" />
 </div>
@@ -154,9 +183,11 @@
   {:else}
     <div class="space" style:height="{total * rowHeight}px">
       <div class="window" style:top="{offset * rowHeight}px">
-        {#each rows as track (track.id)}
+        {#each rows as track, i (track.id)}
           {@const current = activeId === track.id}
           <div class="row" class:missing={track.missing} class:current class:selected={selected === track.id} style:height="{rowHeight}px">
+            <input type="checkbox" aria-label="Select {track.title}" checked={checked.has(track.id)}
+              onchange={e => { if (e.currentTarget.checked) checked.set(track.id, offset+i); else checked.delete(track.id); }} />
             <button class="action" disabled={track.missing}
               aria-label="{current && playing ? 'Pause' : 'Play'} {track.title}"
               onclick={() => current ? send(playing ? commands.pause() : commands.resume()) : play(track.id)}>
@@ -193,6 +224,8 @@
     {@const song = target}
     <h2>{song.title}</h2>
     <p>{song.artist}</p>
+    <button onclick={() => { menu.close(); void destination.open([song.id]); }}><Icon name="playlists" />Add to playlist</button>
+    {#if song.missing}<button disabled={scanning} onclick={() => relink(song.id)}><Icon name="folder" />Relink file…</button>{/if}
     <button disabled={song.missing} onclick={() => { menu.close(); void send(commands.playTrack(song.id)); }}><Icon name="play" />Play only this song</button>
     {#if song.album}
       <button onclick={() => { menu.close(); void send(commands.playContext({ Album: song.id })); }}><Icon name="music" />Play album</button>
@@ -246,7 +279,9 @@
     display: grid; grid-template-columns: minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr) 55px;
     gap: 16px; align-items: center; padding: 0 12px; text-align: left;
   }
-  .columns { font-size: 12px; color: #94a198; height: 38px; border-bottom: 1px solid #343a36; margin-inline: 34px 42px; }
+  .selection { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--accent); font-size: 13px; }
+  .row input { accent-color: var(--accent); width: 15px; height: 15px; margin: 0 5px; flex: none; outline: revert; }
+  .columns { font-size: 12px; color: #94a198; height: 38px; border-bottom: 1px solid #343a36; margin-inline: 59px 42px; }
   .columns :global(svg) { justify-self: end; margin-right: 8px; }
   .row { display: flex; align-items: center; box-sizing: border-box; border-bottom: 1px solid #232824; }
   .row:hover, .row.selected { background: #1e2520; }

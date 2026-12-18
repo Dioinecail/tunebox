@@ -23,6 +23,7 @@ pub struct Progress {
     pub scanned: u32,
     pub updated: u32,
     pub hashed: u32,
+    pub relinked: u32,
     pub warnings: u32,
     pub issues: Vec<String>,
 }
@@ -84,6 +85,7 @@ impl Library {
             .build()
             .map_err(|e| AppError::Storage(std::io::Error::other(e)))?;
         let mut completed = Vec::<String>::new();
+        let mut absent_roots = Vec::new();
         for root in self.folders()? {
             if self.cancelled() {
                 return Ok(());
@@ -93,6 +95,15 @@ impl Library {
                 continue;
             }
             if let Err(e) = fs::read_dir(&root.path) {
+                // A renamed root with an accessible parent can participate in
+                // verified moves. Never infer missing songs from an offline drive.
+                if e.kind() == std::io::ErrorKind::NotFound
+                    && std::path::Path::new(&root.path)
+                        .parent()
+                        .is_some_and(|p| fs::read_dir(p).is_ok())
+                {
+                    absent_roots.push(prefix);
+                }
                 state.warn(format!("{}: {e}", root.path));
                 continue;
             }
@@ -178,7 +189,11 @@ impl Library {
             }
         }
         state.hashing = true;
-        self.hash_pending(state, publish)
+        self.hash_pending(state, publish)?;
+        if !self.cancelled() {
+            state.relinked = self.reconcile_moves(&absent_roots)?;
+        }
+        Ok(())
     }
 
     fn store_batch(

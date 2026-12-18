@@ -16,6 +16,7 @@ specta-typescript = "0.0.16"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 fastrand = "2"
+encoding_rs = "0.8"
 thiserror = "2"
 rusqlite = { version = "0.37", features = ["bundled", "backup"] }
 tracing = "0.1"
@@ -32,7 +33,6 @@ cpal = "0.15"
 symphonia = { version = "0.5", features = ["aac", "alac", "isomp4", "mp3", "flac", "ogg", "vorbis", "wav", "pcm"] }
 rubato = "0.16"
 
-[dev-dependencies]
 tempfile = "3"
 
 [profile.dev]

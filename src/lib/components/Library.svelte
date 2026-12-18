@@ -6,6 +6,8 @@
   import FolderBranch from "./FolderBranch.svelte";
   import Icon from "./Icon.svelte";
   import TrackList from "./TrackList.svelte";
+  import Playlists from "./Playlists.svelte";
+  let playlists = $state(false);
 
   let folders = $state<Folder[]>([]);
   let selected = $state<number | null>(null);
@@ -15,6 +17,7 @@
   let subfolder = $state("");
 
   function navigate(kind: Category | null, folder: number | null = null, path = "", target: Group | null = null) {
+    playlists = false;
     category = kind;
     selected = folder;
     subfolder = path;
@@ -73,7 +76,8 @@
   onMount(() => {
     try {
       const saved = JSON.parse(localStorage.getItem("libraryView") ?? "null");
-      if (saved && (!saved.kind || categories.includes(saved.kind))) {
+      if (saved?.playlists) playlists = true;
+      else if (saved && (!saved.kind || categories.includes(saved.kind))) {
         navigate(saved.kind, saved.folder, saved.path, saved.target);
       }
     } catch { localStorage.removeItem("libraryView"); }
@@ -85,12 +89,19 @@
 
 <div class="workspace">
   <aside>
-    <button class:active={!category && selected === null} onclick={() => navigate(null)}>
+    <button class:active={!playlists && !category && selected === null} onclick={() => navigate(null)}>
       <Icon name="music" />All songs
     </button>
     {#each categories as kind}
       <button class:active={category === kind} onclick={() => navigate(kind)}><Icon name={kind} />{kind}s</button>
     {/each}
+    <button class:active={playlists} onclick={() => {
+      if (playlists) return;
+      navigate(null);
+      playlists = true;
+      localStorage.removeItem("activePlaylist");
+      localStorage.setItem("libraryView", JSON.stringify({playlists:true}));
+    }}><Icon name="playlists" />Playlists</button>
     <div class="label">
       Folders
       <button title="Add folder" aria-label="Add music folder" disabled={busy} onclick={() => run("add")}><Icon name="add" /></button>
@@ -117,6 +128,8 @@
     {/if}
     {#if !progress}
       <div class="empty">Loading library…</div>
+    {:else if playlists}
+      <Playlists {revision} scanning={progress.running} />
     {:else if !folders.length}
       <div class="empty">
         <div class="record" aria-hidden="true"></div>
@@ -140,7 +153,7 @@
         {#if category && !group}
           <GroupList kind={category} {revision} choose={target => navigate(category,null,"",target)} />
         {:else}
-          <TrackList folder={selected} {subfolder} {group} {revision} scanning={progress.running} />
+          <TrackList folder={selected} {subfolder} {group} {revision} scanning={progress.running} refresh={() => revision++} />
         {/if}
       {/key}
       {#if progress.running || progress.cancelled || progress.warnings || progress.scanned}
@@ -152,6 +165,7 @@
             Scan cancelled
           {:else}
             {progress.scanned.toLocaleString()} checked · {progress.updated.toLocaleString()} updated
+            {#if progress.relinked} · {progress.relinked} relinked{/if}
           {/if}
           {#if progress.warnings}
             <button onclick={() => issuesDialog.showModal()}>{progress.warnings} warnings</button>

@@ -22,6 +22,17 @@ export const commands = {
 	cancelScan: (options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_scan", undefined, options),
 	scanProgress: (options?: InvokeOptions) => __TAURI_INVOKE<Progress>("scan_progress", undefined, options),
 	getTracks: (view: Browse_Deserialize, offset: number, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<Track_Serialize[]>("get_tracks", { view, offset, limit }, options),
+	getPlaylists: (options?: InvokeOptions) => __TAURI_INVOKE<Playlist[]>("get_playlists", undefined, options),
+	importPlaylist: (options?: InvokeOptions) => __TAURI_INVOKE<number | null>("import_playlist", undefined, options),
+	exportPlaylist: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("export_playlist", { id }, options),
+	playlistEntries: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<PlaylistEntry[]>("playlist_entries", { id }, options),
+	createPlaylist: (name: string, tracks: number[], options?: InvokeOptions) => __TAURI_INVOKE<number>("create_playlist", { name, tracks }, options),
+	renamePlaylist: (id: number, name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("rename_playlist", { id, name }, options),
+	deletePlaylist: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_playlist", { id }, options),
+	addTracksToPlaylist: (id: number, tracks: number[], options?: InvokeOptions) => __TAURI_INVOKE<null>("add_tracks_to_playlist", { id, tracks }, options),
+	removeEntries: (id: number, entries: number[], options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_entries", { id, entries }, options),
+	reorderPlaylist: (id: number, entries: number[], options?: InvokeOptions) => __TAURI_INVOKE<null>("reorder_playlist", { id, entries }, options),
+	relinkTrack: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("relink_track", { id }, options),
 	getGroups: (kind: Category, query: string, descending: boolean, offset: number, options?: InvokeOptions) => __TAURI_INVOKE<GroupRow[]>("get_groups", { kind, query, descending, offset }, options),
 	getChildren: (folder: number, path: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("get_children", { folder, path }, options),
 	countTracks: (view: Browse_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<number>("count_tracks", { view }, options),
@@ -104,19 +115,25 @@ export type Browse_Serialize = {
 
 export type Category = "Artist" | "Album" | "Genre";
 
-export type CommandError = "PlayerUnavailable" | "InvalidVolume" | "StorageUnavailable" | "ScanBusy" | "InvalidFolder";
+export type CommandError = "PlaylistName" | "StaleSelection" | "InvalidFile" | "PlayerUnavailable" | "InvalidVolume" | "StorageUnavailable" | "ScanBusy" | "InvalidFolder";
 
 export type Context = Context_Serialize | Context_Deserialize;
 
 export type Context_Deserialize = ({ View: {
 	view: Browse_Deserialize,
 	start?: number | null,
-} }) & { Album?: never } | ({ Album: number }) & { View?: never };
+} }) & { Album?: never; Playlist?: never } | ({ Album: number }) & { Playlist?: never; View?: never } | ({ Playlist: {
+	id: number,
+	entry?: number | null,
+} }) & { Album?: never; View?: never };
 
 export type Context_Serialize = ({ View: {
 	view: Browse_Serialize,
 	start: number | null,
-} }) & { Album?: never } | ({ Album: number }) & { View?: never };
+} }) & { Album?: never; Playlist?: never } | ({ Album: number }) & { Playlist?: never; View?: never } | ({ Playlist: {
+	id: number,
+	entry: number | null,
+} }) & { Album?: never; View?: never };
 
 export type CurrentTrack = CurrentTrack_Serialize | CurrentTrack_Deserialize;
 
@@ -212,6 +229,21 @@ export type PlayerState_Serialize = {
 	error: string | null,
 };
 
+export type Playlist = {
+	id: number,
+	name: string,
+	count: number,
+};
+
+export type PlaylistEntry = {
+	id: number,
+	track_id: number,
+	title: string,
+	artist: string,
+	path: string,
+	unavailable: boolean,
+};
+
 export type Progress = {
 	running: boolean,
 	cancelled: boolean,
@@ -219,6 +251,7 @@ export type Progress = {
 	scanned: number,
 	updated: number,
 	hashed: number,
+	relinked: number,
 	warnings: number,
 	issues: string[],
 };

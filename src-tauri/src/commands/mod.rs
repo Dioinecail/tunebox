@@ -1,4 +1,5 @@
 mod eq;
+mod playlists;
 use crate::services::library::{Browse, Category, GroupRow, QueueRow};
 use crate::services::library::{Folder, Library as LibraryService, Progress, Track, TrackDetail};
 use crate::services::player::{Command, Context, Player, PlayerState};
@@ -219,6 +220,17 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
         cancel_scan,
         scan_progress,
         get_tracks,
+        playlists::get_playlists,
+        playlists::import_playlist,
+        playlists::export_playlist,
+        playlists::playlist_entries,
+        playlists::create_playlist,
+        playlists::rename_playlist,
+        playlists::delete_playlist,
+        playlists::add_tracks_to_playlist,
+        playlists::remove_entries,
+        playlists::reorder_playlist,
+        playlists::relink_track,
         get_groups,
         get_children,
         count_tracks,

@@ -58,19 +58,15 @@ impl Queue {
         true
     }
 
-    pub fn replace(&mut self, tracks: Vec<TrackRef>, start: Option<TrackRef>) {
+    pub fn replace(&mut self, tracks: Vec<TrackRef>, start: Option<usize>) {
         let shuffle = self.orders.shuffled.take().is_some();
         self.orders.canonical.clear();
         self.cursor = 0;
         for track in tracks {
             self.add(track, false);
         }
-        if let Some(track) = start {
-            self.cursor = self
-                .entries()
-                .iter()
-                .position(|e| e.track == track)
-                .unwrap_or(0);
+        if let Some(index) = start.filter(|i| *i < self.entries().len()) {
+            self.cursor = index;
         }
         if shuffle {
             if start.is_none() && !self.entries().is_empty() {

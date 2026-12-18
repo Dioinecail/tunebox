@@ -3,6 +3,12 @@ use specta::Type;
 
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
+    #[error("Choose a unique playlist name between 1 and 100 characters")]
+    PlaylistName,
+    #[error("Playlist or song changed; refresh and try again")]
+    StaleSelection,
+    #[error("Invalid playlist or audio file")]
+    InvalidFile,
     #[error("Database: {0}")]
     Database(#[from] rusqlite::Error),
     #[error("Storage: {0}")]
@@ -21,6 +27,9 @@ pub enum AppError {
 
 #[derive(Serialize, Type)]
 pub enum CommandError {
+    PlaylistName,
+    StaleSelection,
+    InvalidFile,
     PlayerUnavailable,
     InvalidVolume,
     StorageUnavailable,
@@ -32,6 +41,9 @@ impl From<AppError> for CommandError {
     fn from(error: AppError) -> Self {
         tracing::error!(%error, "Desktop command failed");
         match error {
+            AppError::PlaylistName => Self::PlaylistName,
+            AppError::StaleSelection => Self::StaleSelection,
+            AppError::InvalidFile => Self::InvalidFile,
             AppError::InvalidVolume => Self::InvalidVolume,
             AppError::ScanBusy => Self::ScanBusy,
             AppError::InvalidFolder => Self::InvalidFolder,

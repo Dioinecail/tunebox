@@ -1,6 +1,8 @@
 mod browse;
 pub use browse::{Browse, Category, GroupRow};
 mod metadata;
+pub mod playlists;
+mod recovery;
 mod scan;
 #[cfg(test)]
 mod tests;
@@ -181,7 +183,7 @@ impl Library {
     pub fn queue_rows(&self, entries: &[Entry]) -> Result<Vec<QueueRow>> {
         let db = self.read()?;
         let mut stmt =
-            db.prepare_cached("SELECT title,artist,missing FROM library_tracks WHERE id=?")?;
+            db.prepare_cached("SELECT title,artist,missing FROM playable_tracks WHERE id=coalesce((SELECT redirect FROM tracks WHERE id=?1),?1)")?;
         entries
             .iter()
             .map(|entry| {
@@ -203,7 +205,7 @@ impl Library {
     pub fn detail(&self, id: u32) -> Result<Option<TrackDetail>> {
         Ok(self
             .read()?
-            .query_row("SELECT * FROM library_tracks WHERE id=?1", [id], |r| {
+            .query_row("SELECT * FROM playable_tracks WHERE id=coalesce((SELECT redirect FROM tracks WHERE id=?1),?1)", [id], |r| {
                 Ok(TrackDetail {
                     track: track(r)?,
                     path: r.get("path")?,

@@ -8,6 +8,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("003_queue.sql"),
     include_str!("004_equalizer.sql"),
     include_str!("005_browse.sql"),
+    include_str!("006_playlists.sql"),
 ];
 
 pub fn open(dir: &Path) -> Result<Connection, AppError> {

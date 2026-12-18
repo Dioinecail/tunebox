@@ -93,8 +93,8 @@ impl Tags {
     pub fn save(&self, tx: &Transaction) -> Result<()> {
         tx.prepare_cached(
             "INSERT INTO tracks(path,path_key,title,artist,album,album_artist,
-            genre,year,track_no,disc_no,duration_ms,size,mtime,tag_error)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            genre,year,track_no,disc_no,duration_ms,size,mtime,tag_error,pending_move)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)
             ON CONFLICT(path_key) DO UPDATE SET path=excluded.path,title=excluded.title,
             artist=excluded.artist,album=excluded.album,album_artist=excluded.album_artist,
             genre=excluded.genre,year=excluded.year,track_no=excluded.track_no,

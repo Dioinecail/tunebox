@@ -1,7 +1,7 @@
 # Tunebox
 
 Windows 10/11 desktop music player built with Tauri 2, Rust and Svelte 5.
-Phase 4 adds library browsing, indexed search and per-view sorting.
+Phase 5 adds playlists, moved-file recovery and M3U/M3U8 import and export.
 
 ## Run
 
@@ -48,6 +48,30 @@ npm start
 The library and playback settings live in
 `%APPDATA%\com.cptcrabhands.tunebox\tunebox.sqlite3`. Migrations run
 in order; existing databases are backed up alongside the original before upgrades.
+
+## Playlists and moved files
+
+- Open **Playlists → New playlist**, or check songs in any song list and
+  choose **Add to playlist**. The **•••** menu adds a single song. Checked
+  songs are added in display order, including selections across pages.
+- Drag a row by its grip or use the arrows. Each occurrence has its own ID,
+  so moving or removing one copy leaves the others in place. Check several
+  rows to remove them together or copy them to another playlist.
+- **Play playlist** sends the saved order to the queue. Clicking a song
+  starts at that occurrence. Queue edits and playlist edits are independent.
+- After moving files, add the new root if needed and **Rescan**. Tunebox
+  matches missing and newly indexed paths by size, duration and BLAKE3
+  content hash. A unique match retains the old track ID. With ambiguous
+  copies or missing hashes, use **Relink…** on the unavailable entry or
+  **••• → Relink file…** on a missing song. Choosing a file updates all
+  playlists referencing the song. Unavailable rows stay in place and are
+  skipped during playback.
+- **Import…** reads local audio paths from M3U or M3U8 (up to 16 MiB).
+  Relative paths start at the playlist directory. Files outside watched
+  folders can play without adding their parent folders. Stream URLs,
+  explicit UNC paths and unsupported formats are skipped. M3U accepts
+  Windows-1252 when UTF-8 decoding fails. **Export…** writes UTF-8, using
+  relative paths for songs under the destination directory.
 
 ## Playback
 

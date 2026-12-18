@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { listen } from "@tauri-apps/api/event";
   import { commands, type QueueRow } from "../bindings";
   import { player, send } from "../stores/player";
   import Icon from "./Icon.svelte";
@@ -22,6 +23,10 @@
     scroll = viewport.scrollTop;
   }
   onMount(locate);
+  onMount(() => {
+    const listener = listen("library://changed", () => retry++);
+    return () => { void listener.then(stop => stop()); };
+  });
 
   $effect(() => {
     void revision;

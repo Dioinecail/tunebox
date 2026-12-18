@@ -4271,6 +4271,7 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "cpal",
+ "encoding_rs",
  "fastrand",
  "jwalk",
  "lofty",

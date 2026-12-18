@@ -1,0 +1,231 @@
+<script lang="ts">
+  import { commands, type Playlist, type PlaylistEntry } from "../bindings";
+  import { send } from "../stores/player";
+  import Icon from "./Icon.svelte";
+  import PlaylistDialog from "./PlaylistDialog.svelte";
+
+  let { revision, scanning }: { revision: number; scanning: boolean } = $props();
+  let lists = $state.raw<Playlist[]>([]);
+  let entries = $state.raw<PlaylistEntry[]>([]);
+  let id = $state(Number(localStorage.getItem("activePlaylist")) || 0);
+  let active = $derived(lists.find(p => p.id === id));
+  let checked = $state<number[]>([]);
+  let destination: PlaylistDialog;
+  let confirm: HTMLDialogElement;
+  let mode = $state<"Rename" | "Delete">("Rename");
+  let name = $state("");
+  let busy = $state(false);
+  let loading = $state(true);
+  let status = $state("");
+  let error = $state("");
+  let version = $state(0);
+  let dragging = $state<number>();
+  let over = $state<number>();
+
+  function open(next: number) {
+    id = next;
+    localStorage.setItem("activePlaylist", String(next));
+    checked = [];
+    entries = [];
+    error = status = "";
+    version++;
+  }
+
+  $effect(() => {
+    void version;
+    void revision;
+    const target = id;
+    let current = true;
+    loading = true;
+    Promise.all([commands.getPlaylists(), target ? commands.playlistEntries(target) : []]).then(([all, rows]) => {
+      if (!current) return;
+      lists = all;
+      entries = rows;
+      loading = false;
+    }).catch(() => {
+      if (current) { loading = false; error = "Couldn’t load playlists."; }
+    });
+    return () => { current = false; };
+  });
+
+  async function run(action: () => Promise<void>) {
+    if (busy) return;
+    busy = true;
+    error = status = "";
+    try { await action(); }
+    catch (e) {
+      error = e === "PlaylistName" ? "Choose a different name."
+        : e === "InvalidFile" ? "Choose an M3U or M3U8 file containing local songs, or a supported audio file for relinking."
+        : e === "ScanBusy" ? "Wait for the scan to finish."
+        : e === "StaleSelection" ? "The selection changed. Refresh and try again."
+        : "Couldn’t complete the playlist operation.";
+    } finally { busy = false; }
+  }
+
+  function edit(action: typeof mode) {
+    mode = action;
+    name = active?.name ?? "";
+    error = "";
+    confirm.showModal();
+  }
+
+  function submit() {
+    void run(async () => {
+      if (mode === "Delete") { await commands.deletePlaylist(id); open(0); }
+      else { await commands.renamePlaylist(id,name); version++; }
+      confirm.close();
+    });
+  }
+
+  function play(entry: number | null) {
+    void send(commands.playContext({ Playlist: { id, entry } }));
+  }
+
+  function move(from: number, to: number) {
+    if (from === to || loading || busy) return;
+    const reordered = [...entries];
+    reordered.splice(to,0,reordered.splice(from,1)[0]);
+    void run(async () => {
+      await commands.reorderPlaylist(id,reordered.map(e => e.id));
+      entries = reordered;
+    });
+  }
+
+  function remove(ids: number[]) {
+    void run(async () => {
+      await commands.removeEntries(id,ids);
+      checked = checked.filter(key => !ids.includes(key));
+      version++;
+    });
+  }
+
+  function addSelected() {
+    void destination.open(entries.filter(e => checked.includes(e.id)).map(e => e.track_id));
+  }
+</script>
+
+<PlaylistDialog bind:this={destination} saved={(next, title) => {
+  if (!active) open(next);
+  else { checked = []; status = `Added to ${title}`; version++; }
+}} />
+<dialog bind:this={confirm} aria-label="Edit playlist">
+  <form onsubmit={e => { e.preventDefault(); submit(); }}>
+    {#if mode === "Delete"}
+      <h2>Delete “{active?.name}”?</h2>
+      <p>The audio files will stay on disk.</p>
+    {:else}
+      <h2>Rename playlist</h2>
+      <input type="text" aria-label="Playlist name" maxlength="100" bind:value={name} />
+    {/if}
+    {#if error}<p role="alert">{error}</p>{/if}
+    <button type="button" onclick={() => { confirm.close(); error = ""; }}>Cancel</button>
+    <button class="primary" disabled={busy || !name.trim()}>{mode}</button>
+  </form>
+</dialog>
+
+{#if active}
+  <button class="back" disabled={busy} onclick={() => open(0)}>← All playlists</button>
+  <div class="heading">
+    <h1 title={active.name}>{active.name}</h1>
+    <button class="primary" disabled={busy || loading || !entries.some(e => !e.unavailable)} onclick={() => play(null)}>
+      <Icon name="play" />Play playlist
+    </button>
+  </div>
+  <div class="tools">
+    {#if checked.length}
+      <small>{checked.length} selected</small>
+      <button disabled={busy} onclick={addSelected}>Add to playlist</button>
+      <button disabled={busy} onclick={() => remove(checked)}>Remove selected</button>
+      <button onclick={() => checked = []}>Clear</button>
+    {:else}
+      <small>{entries.length} {entries.length === 1 ? "song" : "songs"}</small>
+      <button disabled={busy} onclick={() => edit("Rename")}>Rename</button>
+      <button disabled={busy || !entries.length} onclick={() => run(async () => {
+        if (await commands.exportPlaylist(id)) status = "Playlist exported.";
+      })}>Export…</button>
+      <button disabled={busy} onclick={() => edit("Delete")}>Delete</button>
+    {/if}
+  </div>
+{:else if !loading}
+  <div class="heading">
+    <h1>Playlists</h1>
+    <button disabled={busy || scanning} onclick={() => run(async () => {
+      const imported = await commands.importPlaylist();
+      if (imported) open(imported);
+    })}>Import…</button>
+    <button class="primary" disabled={busy} onclick={() => destination.open([])}><Icon name="add" />New playlist</button>
+  </div>
+{/if}
+{#if error}
+  <p role="alert">{error} <button onclick={() => { error = ""; version++; }}>Refresh</button></p>
+{:else if status}<p role="status">{status}</p>{/if}
+<div class="list">
+  {#if loading && !entries.length}
+    <p>Loading playlists…</p>
+  {:else if active}
+    {#each entries as row, i (row.id)}
+      <div class="entry" class:over={over === i} class:chosen={checked.includes(row.id)} role="group"
+        ondragover={e => { if (dragging !== undefined) { e.preventDefault(); over = i; } }}
+        ondrop={e => {
+          e.preventDefault();
+          if (dragging !== undefined) move(dragging,i);
+          dragging = over = undefined;
+        }}>
+        <span class="grip" role="img" aria-label="Drag to reorder" draggable="true" title="Drag to reorder"
+          ondragstart={e => { dragging = i; e.dataTransfer?.setData("text/plain",String(row.id)); }}
+          ondragend={() => dragging = over = undefined}><Icon name="grip" /></span>
+        <input type="checkbox" aria-label="Select {i+1}: {row.title}" value={row.id} bind:group={checked} />
+        <button class="song" title={row.path} disabled={row.unavailable} aria-label="Play {i+1}: {row.title}" onclick={() => play(row.id)}>
+          <small>{i+1}</small>
+          <span>{row.title}<small>{row.unavailable ? `Unavailable · ${row.path}` : row.artist}</small></span>
+        </button>
+        {#if row.unavailable}
+          <button disabled={busy || scanning} title="Choose a replacement for this song in all playlists"
+            onclick={() => run(async () => {
+              if (await commands.relinkTrack(row.track_id)) { status = "Song relinked in all playlists."; version++; }
+            })}>Relink…</button>
+        {/if}
+        <button class="arrow" disabled={busy || !i} aria-label="Move {i+1} up" onclick={() => move(i,i-1)}><Icon name="up" /></button>
+        <button class="arrow" disabled={busy || i === entries.length-1} aria-label="Move {i+1} down" onclick={() => move(i,i+1)}><Icon name="down" /></button>
+        <button disabled={busy} aria-label="Remove {i+1}: {row.title}" onclick={() => remove([row.id])}><Icon name="close" /></button>
+      </div>
+    {:else}
+      <p>Choose songs in your library and select <strong>Add to playlist</strong>.</p>
+    {/each}
+  {:else}
+    {#each lists as list (list.id)}
+      <button class="playlist" disabled={busy} onclick={() => open(list.id)}>
+        <Icon name="playlists" /><span>{list.name}</span>
+        <small>{list.count} {list.count === 1 ? "song" : "songs"}</small><Icon name="right" />
+      </button>
+    {:else}
+      <p>Create your first playlist or import a local M3U or M3U8 file.</p>
+    {/each}
+  {/if}
+</div>
+
+<style>
+  .heading,.tools,.entry { display: flex; align-items: center; gap: 6px; }
+  .heading,.tools { flex-wrap: wrap; margin-bottom: 12px; }
+  h1,.tools small { margin-right: auto; }
+  h1,span,small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .back { align-self: start; padding-left: 0; color: var(--accent); }
+  .list { flex: 1; overflow-y: auto; min-height: 0; }
+  .playlist,.entry { border-bottom: 1px solid #303631; }
+  .playlist { width: 100%; font-size: 16px; color: var(--accent); padding: 18px 10px; gap: 16px; }
+  .playlist span,.song span { flex: 1; text-align: left; color: #edf3f0; }
+  .entry.over { box-shadow: inset 0 2px var(--accent); }
+  .entry.chosen { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .entry button { padding: 8px; }
+  .song { min-width: 0; flex: 1; gap: 14px; }
+  .grip { display: flex; cursor: grab; padding-block: 12px; color: #9aa59e; }
+  small { display: block; color: #a3afa8; font-size: 13px; }
+  input[type=checkbox] { accent-color: var(--accent); }
+  input[type=text] { display: block; margin-block: 20px; width: 100%; font: inherit; padding: 10px; }
+  p[role=alert] { color: #ffb897; }
+  @media(max-width: 660px) {
+    .entry { gap: 0; flex-wrap: wrap; }
+    .entry button { padding: 4px; }
+    .song { gap: 4px; min-width: 80px; }
+  }
+</style>

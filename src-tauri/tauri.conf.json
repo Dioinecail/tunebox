@@ -11,7 +11,7 @@
   },
   "app": {
     "windows": [
-      { "title": "Tunebox", "width": 960, "height": 680, "minWidth": 460, "minHeight": 530 }
+      { "title": "Tunebox", "width": 960, "height": 680, "minWidth": 460, "minHeight": 530, "dragDropEnabled": false }
     ],
     "security": {
       "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'"

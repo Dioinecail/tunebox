@@ -26,6 +26,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 pub enum Context {
     View { view: Browse, start: Option<u32> },
     Album(u32),
+    Playlist { id: u32, entry: Option<u32> },
 }
 pub enum Command {
     Eq(
@@ -443,19 +444,22 @@ impl Engine {
         self.state.error = None;
         match command {
             Command::Play(track) => {
-                self.queue.replace(vec![track], Some(track));
+                self.queue.replace(vec![track], Some(0));
                 self.changed();
                 return self.start_current(false, 0);
             }
             Command::Context(context) => {
-                let (tracks, start) = match context {
-                    Context::View { view, start } => {
-                        (self.library.selection(&view), start.map(TrackRef::Local))
-                    }
-                    Context::Album(id) => (self.library.album(id), None),
+                let tracks = match context {
+                    Context::View { view, start } => self.library.selection(&view).map(|items| {
+                        let index = start
+                            .and_then(|id| items.iter().position(|t| *t == TrackRef::Local(id)));
+                        (items, index)
+                    }),
+                    Context::Album(id) => self.library.album(id).map(|items| (items, None)),
+                    Context::Playlist { id, entry } => self.library.playlist_context(id, entry),
                 };
                 match tracks {
-                    Ok(items) if !items.is_empty() => {
+                    Ok((items, start)) if !items.is_empty() => {
                         self.queue.replace(items, start);
                         self.changed();
                         return self.start_current(false, 0);
