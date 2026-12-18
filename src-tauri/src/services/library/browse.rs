@@ -13,6 +13,7 @@ pub enum Sort {
     Year,
     Added,
     Modified,
+    Tag,
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize, Type)]
@@ -43,6 +44,10 @@ pub struct Browse {
     pub query: String,
     pub sort: Sort,
     pub descending: bool,
+    #[serde(default)]
+    pub tag_ids: Vec<u32>,
+    #[serde(default)]
+    pub match_all: bool,
 }
 
 impl Browse {
@@ -61,6 +66,9 @@ impl Browse {
             Sort::Year => "year",
             Sort::Added => "date_added",
             Sort::Modified => "mtime",
+            Sort::Tag => {
+                return format!("tag_sort_key IS NULL,tag_sort_key{dir},title COLLATE NOCASE,id");
+            }
         };
         let ties = format!("title COLLATE NOCASE{dir},id{dir}");
         if primary.is_empty() {
@@ -89,6 +97,18 @@ impl Browse {
                 args.push(group.credit.clone().into());
             }
         }
+        if !self.tag_ids.is_empty() {
+            let mut tags = self.tag_ids.clone();
+            tags.sort_unstable();
+            tags.dedup();
+            args.push(serde_json::json!(tags).to_string().into());
+            sql.push_str(" AND id IN (SELECT track_id FROM track_tags WHERE tag_id IN (SELECT value FROM json_each(?))");
+            if self.match_all {
+                sql.push_str(" GROUP BY track_id HAVING count(*)=?");
+                args.push((tags.len() as i64).into());
+            }
+            sql.push(')');
+        }
         let mut terms = Vec::new();
         for word in self.query.split_whitespace().take(32) {
             if word.chars().count() >= 3 {
@@ -96,7 +116,7 @@ impl Browse {
             } else {
                 // Trigrams cannot match one or two characters.
                 let n = args.len() + 1;
-                sql.push_str(&format!(" AND (instr(lower(title),?{n}) OR instr(lower(artist),?{n}) OR instr(lower(album),?{n}) OR instr(lower(album_artist),?{n}) OR instr(lower(genre),?{n}))"));
+                sql.push_str(&format!(" AND (instr(lower(title),?{n}) OR instr(lower(artist),?{n}) OR instr(lower(album),?{n}) OR instr(lower(album_artist),?{n}) OR instr(lower(genre),?{n}) OR instr(lower(custom_tags),?{n}))"));
                 args.push(word.to_ascii_lowercase().into());
             }
         }
@@ -148,7 +168,7 @@ impl Library {
         args.extend([Value::from(limit.min(250)), offset.into()]);
         let db = self.read()?;
         let mut stmt = db.prepare_cached(&format!(
-            "SELECT id,title,artist,album,genre,year,date_added,mtime,duration_ms,missing,tag_error
+            "SELECT id,title,artist,album,genre,year,date_added,mtime,duration_ms,missing,tag_error,custom_tags
             {filter} ORDER BY {} LIMIT ? OFFSET ?",
             view.order()
         ))?;
@@ -248,7 +268,8 @@ mod tests {
         Library::new(dir, Arc::new(Mutex::new(db))).unwrap()
     }
 
-    const SORTS: [Sort; 7] = [
+    const SORTS: [Sort; 8] = [
+        Sort::Tag,
         Sort::Title,
         Sort::Artist,
         Sort::Album,

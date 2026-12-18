@@ -14,6 +14,135 @@ fn wav() -> Vec<u8> {
 }
 
 #[test]
+fn custom_tags_preserve_audio_and_playlist_order_across_moves() {
+    use tags::{TagChanges, TagInfo, TagTarget};
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("Music");
+    let old = root.join("Old");
+    let moved = root.join("New");
+    fs::create_dir_all(&old).unwrap();
+    let mut originals = Vec::new();
+    for i in 0..101 {
+        let mut data = wav();
+        data[200] = i;
+        fs::write(old.join(format!("Song{i:03}.wav")), &data).unwrap();
+        originals.push(data);
+    }
+    let lib = open(dir.path());
+    lib.add(&root).unwrap();
+    lib.scan(|_| {}).unwrap();
+    let ids: Vec<_> = lib
+        .tracks(&Browse::default(), 0, 101)
+        .unwrap()
+        .iter()
+        .map(|t| t.id)
+        .collect();
+    let list = lib
+        .create_playlist("Mix", &[ids[99], ids[0], ids[99], ids[100]])
+        .unwrap();
+    let before = lib.playlist_context(list, None).unwrap();
+    let info = |name: &str| TagInfo {
+        name: name.into(),
+        color: Some("#123456".into()),
+    };
+    let a = lib.save_tag(None, &info("Workout")).unwrap();
+    let b = lib.save_tag(None, &info("Afternoon")).unwrap();
+    assert!(lib.save_tag(None, &info(" workout ")).is_err());
+    let changes = |add, remove| TagChanges {
+        add,
+        remove,
+        create: vec![],
+    };
+    let target = TagTarget::Tracks(ids[..100].to_vec());
+    lib.edit_tags(&target, changes(vec![a], vec![])).unwrap();
+    lib.edit_tags(
+        &TagTarget::Tracks(ids[..40].to_vec()),
+        changes(vec![b], vec![]),
+    )
+    .unwrap();
+    lib.edit_tags(&TagTarget::Playlist(list), changes(vec![a, b], vec![]))
+        .unwrap();
+    let assignments = lib.tags(&target).unwrap();
+    assert_eq!(
+        (assignments[0].assigned, assignments[1].assigned),
+        (40, 100)
+    );
+    let mut view = Browse {
+        tag_ids: vec![a, b],
+        ..Default::default()
+    };
+    assert_eq!(lib.count(&view).unwrap(), 100);
+    view.match_all = true;
+    assert_eq!(lib.count(&view).unwrap(), 40);
+    let mut sorted = Browse {
+        sort: browse::Sort::Tag,
+        ..Default::default()
+    };
+    assert_eq!(lib.tracks(&sorted, 0, 1).unwrap()[0].id, ids[0]);
+    sorted.descending = true;
+    assert_eq!(lib.tracks(&sorted, 0, 1).unwrap()[0].id, ids[40]);
+    assert_eq!(lib.tracks(&sorted, 100, 1).unwrap()[0].id, ids[100]);
+    let search = |q: &str| {
+        lib.count(&Browse {
+            query: q.into(),
+            ..Default::default()
+        })
+        .unwrap()
+    };
+    assert_eq!(search("song afternoon"), 40);
+    lib.save_tag(Some(a), &info("Morning")).unwrap();
+    assert_eq!(search("workout"), 0);
+    assert_eq!(search("morning"), 100);
+    assert!(
+        lib.edit_tags(&target, changes(vec![9999], vec![a]))
+            .is_err()
+    );
+    assert_eq!(search("morning"), 100);
+    lib.merge_tags(a, b).unwrap();
+    assert_eq!(search("afternoon"), 100);
+    assert_eq!(search("morning"), 0);
+    fs::rename(&old, &moved).unwrap();
+    lib.scan(|_| {}).unwrap();
+    assert_eq!(lib.progress().unwrap().relinked, 101);
+    drop(lib);
+    let lib = open(dir.path());
+    assert_eq!(lib.playlist_context(list, None).unwrap(), before);
+    assert_eq!(lib.playlists().unwrap()[0].tag_ids, [b]);
+    assert_eq!(lib.tags(&target).unwrap()[0].assigned, 100);
+    view.tag_ids = vec![b];
+    assert_eq!(
+        lib.selection(&view).unwrap(),
+        ids[..100]
+            .iter()
+            .copied()
+            .map(TrackRef::Local)
+            .collect::<Vec<_>>()
+    );
+    lib.edit_tags(
+        &TagTarget::Tracks(ids[..20].to_vec()),
+        changes(vec![], vec![b]),
+    )
+    .unwrap();
+    assert_eq!(lib.count(&view).unwrap(), 80);
+    lib.delete_tag(b).unwrap();
+    assert_eq!(
+        lib.count(&Browse {
+            query: "Afternoon".into(),
+            ..Default::default()
+        })
+        .unwrap(),
+        0
+    );
+    assert!(lib.playlists().unwrap()[0].tag_ids.is_empty());
+    for (i, data) in originals.into_iter().enumerate() {
+        assert_eq!(
+            fs::read(moved.join(format!("Song{i:03}.wav"))).unwrap(),
+            data
+        );
+    }
+}
+
+#[test]
 fn recursive_overlap_incremental_and_cached_queries() {
     let dir = tempdir().unwrap();
     let root = dir.path().join("音楽");
@@ -301,7 +430,39 @@ fn ambiguous_and_unhashed_moves_require_manual_confirmation() {
         assert_eq!(lib.progress().unwrap().relinked, 0);
         assert!(lib.playlist_entries(id).unwrap()[0].unavailable);
         let new = lib.tracks(&Browse::default(), 0, 1).unwrap()[0].id;
+        for (song, name) in [(track, "Original"), (new, "Replacement")] {
+            lib.edit_tags(
+                &tags::TagTarget::Tracks(vec![song]),
+                tags::TagChanges {
+                    add: vec![],
+                    remove: vec![],
+                    create: vec![tags::TagInfo {
+                        name: name.into(),
+                        color: None,
+                    }],
+                },
+            )
+            .unwrap();
+        }
         lib.relink(track, &root.join("0.wav")).unwrap();
+        assert_eq!(
+            lib.detail(track).unwrap().unwrap().track.custom_tags,
+            "Original\nReplacement"
+        );
+        assert!(
+            lib.tags(&tags::TagTarget::Tracks(vec![track]))
+                .unwrap()
+                .iter()
+                .all(|t| t.assigned == 1 && t.songs == 1)
+        );
+        assert_eq!(
+            lib.count(&Browse {
+                query: "original replacement".into(),
+                ..Default::default()
+            })
+            .unwrap(),
+            1
+        );
         assert!(
             lib.playlist_entries(id)
                 .unwrap()

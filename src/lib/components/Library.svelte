@@ -7,6 +7,9 @@
   import Icon from "./Icon.svelte";
   import TrackList from "./TrackList.svelte";
   import Playlists from "./Playlists.svelte";
+  import TagManager from "./TagManager.svelte";
+  let managingTags = $state(false);
+  let initialTag = $state<number>();
   let playlists = $state(false);
 
   let folders = $state<Folder[]>([]);
@@ -17,6 +20,8 @@
   let subfolder = $state("");
 
   function navigate(kind: Category | null, folder: number | null = null, path = "", target: Group | null = null) {
+    managingTags = false;
+    initialTag = undefined;
     playlists = false;
     category = kind;
     selected = folder;
@@ -77,6 +82,7 @@
     try {
       const saved = JSON.parse(localStorage.getItem("libraryView") ?? "null");
       if (saved?.playlists) playlists = true;
+      else if (saved?.tags) managingTags = true;
       else if (saved && (!saved.kind || categories.includes(saved.kind))) {
         navigate(saved.kind, saved.folder, saved.path, saved.target);
       }
@@ -89,7 +95,7 @@
 
 <div class="workspace">
   <aside>
-    <button class:active={!playlists && !category && selected === null} onclick={() => navigate(null)}>
+    <button class:active={!playlists && !managingTags && !category && selected === null} onclick={() => navigate(null)}>
       <Icon name="music" />All songs
     </button>
     {#each categories as kind}
@@ -102,6 +108,11 @@
       localStorage.removeItem("activePlaylist");
       localStorage.setItem("libraryView", JSON.stringify({playlists:true}));
     }}><Icon name="playlists" />Playlists</button>
+    <button class:active={managingTags} onclick={() => {
+      navigate(null);
+      managingTags = true;
+      localStorage.setItem("libraryView",JSON.stringify({tags:true}));
+    }}><Icon name="tags" />Tags</button>
     <div class="label">
       Folders
       <button title="Add folder" aria-label="Add music folder" disabled={busy} onclick={() => run("add")}><Icon name="add" /></button>
@@ -130,6 +141,8 @@
       <div class="empty">Loading library…</div>
     {:else if playlists}
       <Playlists {revision} scanning={progress.running} />
+    {:else if managingTags}
+      <TagManager browse={id => { navigate(null); initialTag = id; }} />
     {:else if !folders.length}
       <div class="empty">
         <div class="record" aria-hidden="true"></div>
@@ -149,11 +162,11 @@
       </div>
       {#if active}<small title={active.path}>{active.path}{subfolder ? "\\" + subfolder.replace(/\//g,"\\") : ""}</small>{/if}
       {#if group?.credit}<small>{group.credit}</small>{/if}
-      {#key JSON.stringify([category,group,selected,subfolder])}
+      {#key JSON.stringify([category,group,selected,subfolder,initialTag])}
         {#if category && !group}
           <GroupList kind={category} {revision} choose={target => navigate(category,null,"",target)} />
         {:else}
-          <TrackList folder={selected} {subfolder} {group} {revision} scanning={progress.running} refresh={() => revision++} />
+          <TrackList folder={selected} {subfolder} {group} {revision} {initialTag} scanning={progress.running} refresh={() => revision++} />
         {/if}
       {/key}
       {#if progress.running || progress.cancelled || progress.warnings || progress.scanned}

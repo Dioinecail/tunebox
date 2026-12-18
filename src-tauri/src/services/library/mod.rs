@@ -4,6 +4,7 @@ mod metadata;
 pub mod playlists;
 mod recovery;
 mod scan;
+pub mod tags;
 #[cfg(test)]
 mod tests;
 
@@ -49,6 +50,7 @@ pub struct Track {
     pub(super) duration_ms: Option<u32>,
     pub(super) missing: bool,
     tag_error: Option<String>,
+    custom_tags: String,
 }
 
 #[derive(Serialize, Type)]
@@ -78,6 +80,7 @@ fn track(row: &Row) -> rusqlite::Result<Track> {
         duration_ms: row.get("duration_ms")?,
         missing: row.get("missing")?,
         tag_error: row.get("tag_error")?,
+        custom_tags: row.get("custom_tags")?,
     })
 }
 

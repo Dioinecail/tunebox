@@ -1,6 +1,8 @@
 <script lang="ts">
-  import { untrack } from "svelte";
-  import { commands, type Group, type Sort, type Track_Serialize as Track, type TrackDetail_Serialize as Detail } from "../bindings";
+  import { onMount, untrack } from "svelte";
+  import { commands, type Group, type Sort, type Tag_Serialize as Tag, type Track_Serialize as Track, type TrackDetail_Serialize as Detail } from "../bindings";
+  import TagEditor from "./TagEditor.svelte";
+  import TagFilter from "./TagFilter.svelte";
   import Icon from "./Icon.svelte";
   import PlaylistDialog from "./PlaylistDialog.svelte";
   import { SvelteMap } from "svelte/reactivity";
@@ -36,12 +38,31 @@
     menu.showModal();
   }
 
-  let { folder, subfolder, group, revision, scanning, refresh }: {
+  let { folder, subfolder, group, revision, scanning, refresh, initialTag }: {
+    initialTag?: number;
     refresh: () => void;
     folder: number | null; subfolder: string; group: Group | null; revision: number; scanning: boolean
   } = $props();
+  let editor: TagEditor;
+  let tags = $state.raw<Tag[]>([]);
+  let tagIds = $state<number[]>(untrack(() => initialTag ? [initialTag] : []));
+  let matchAll = $state(false);
+  async function loadTags() {
+    try { tags = await commands.getTags({ Tracks: [] }); }
+    catch { message = "Couldn’t load tags."; }
+  }
+  onMount(() => { void loadTags(); });
+  async function selectAll() {
+    const current = view;
+    try {
+      const ids = await commands.getTrackIds(current);
+      if (current !== view) return;
+      checked.clear();
+      ids.forEach((id,i) => checked.set(id,i));
+    } catch { message = "Couldn’t select all songs."; }
+  }
   const sorts: Record<Sort,string> = {
-    Title:"Title", Artist:"Artist", Album:"Album", Genre:"Genre", Year:"Year", Added:"Date added", Modified:"Date modified"
+    Title:"Title", Artist:"Artist", Album:"Album", Genre:"Genre", Year:"Year", Added:"Date added", Modified:"Date modified", Tag:"Tags"
   };
   // Library keys this component by the current screen and selection.
   const pref = untrack(() => `sort:${group?.kind ?? (folder ? "Folders" : "All")}`);
@@ -54,6 +75,7 @@
   function value(track: Track) {
     switch (column) {
       case "Genre": return track.genre;
+      case "Tag": return track.custom_tags.split("\n").join(" · ");
       case "Year": return track.year?.toString();
       case "Added": return date.format((track.date_added ?? 0)*1000);
       case "Modified": return date.format((track.modified ?? 0)*1000);
@@ -64,7 +86,7 @@
   const page = 50;
   let search = $state("");
   let query = $state("");
-  let view = $derived({ folder, subfolder, group, query, sort, descending });
+  let view = $derived({ folder, subfolder, group, query, sort, descending, tag_ids: tagIds, match_all: matchAll });
   let retry = $state(0);
   let total = $state<number>();
   let scroll = $state(0);
@@ -144,6 +166,7 @@
     <Icon name="search" />
     <input type="search" placeholder="Search songs and tags" aria-label="Search songs and tags" bind:value={search} />
   </label>
+  <TagFilter {tags} bind:ids={tagIds} bind:all={matchAll} />
   <div class="sorting">
     <select aria-label="Sort songs by" bind:value={sort}>
       {#each Object.entries(sorts) as [key, label]}<option value={key}>{label}</option>{/each}
@@ -155,13 +178,18 @@
   </div>
   {#if total !== undefined}<span>{total.toLocaleString()} {total === 1 ? "song" : "songs"}</span>{/if}
   <button class="play-all" disabled={!total || search.trim() !== query} onclick={() => send(commands.playContext({ View: { view, start: null } }))}>
-    <Icon name="play" />{query ? "Play results" : folder ? "Play folder" : "Play all"}
+    <Icon name="play" />{query || tagIds.length ? "Play results" : folder ? "Play folder" : "Play all"}
   </button>
 </div>
 <PlaylistDialog bind:this={destination} saved={(_,name) => { checked.clear(); message = `Added to ${name}`; }} />
+<TagEditor bind:this={editor} saved={() => {
+  checked.clear(); message = "Tags saved."; refresh(); void loadTags();
+}} />
 {#if checked.size}
   <div class="selection">
     {checked.size} selected
+    {#if total && total > checked.size}<button onclick={selectAll}>Select all {total}</button>{/if}
+    <button onclick={() => editor.open({ Tracks: [...checked.keys()] })}><Icon name="tags" />Edit tags</button>
     <button onclick={addSelection}><Icon name="playlists" />Add to playlist</button>
     <button onclick={() => checked.clear()}>Clear</button>
   </div>
@@ -179,7 +207,7 @@
   {:else if total === undefined}
     <p>Loading songs…</p>
   {:else if !total}
-    <p>{query ? "No songs match this filter." : scanning ? "Looking for music…" : "No audio files found. Add music to the folder and rescan."}</p>
+    <p>{query || tagIds.length ? "No songs match this filter." : scanning ? "Looking for music…" : "No audio files found. Add music to the folder and rescan."}</p>
   {:else}
     <div class="space" style:height="{total * rowHeight}px">
       <div class="window" style:top="{offset * rowHeight}px">
@@ -224,6 +252,7 @@
     {@const song = target}
     <h2>{song.title}</h2>
     <p>{song.artist}</p>
+    <button onclick={() => { menu.close(); void editor.open({ Tracks:[song.id] }); }}><Icon name="tags" />Edit tags</button>
     <button onclick={() => { menu.close(); void destination.open([song.id]); }}><Icon name="playlists" />Add to playlist</button>
     {#if song.missing}<button disabled={scanning} onclick={() => relink(song.id)}><Icon name="folder" />Relink file…</button>{/if}
     <button disabled={song.missing} onclick={() => { menu.close(); void send(commands.playTrack(song.id)); }}><Icon name="play" />Play only this song</button>
@@ -244,6 +273,7 @@
     {#if detail.track.missing}<p>This file is missing.</p>{/if}
     {#if detail.track.tag_error}<p>Couldn’t read tags: {detail.track.tag_error}</p>{/if}
     <dl>
+      <dt>Custom tags</dt><dd>{detail.track.custom_tags.split("\n").join(" · ") || "—"}</dd>
       <dt>Album</dt><dd>{detail.track.album || "—"}</dd>
       <dt>Album artist</dt><dd>{detail.album_artist || "—"}</dd>
       <dt>Track / disc</dt><dd>{detail.track_no ?? "—"} / {detail.disc_no ?? "—"}</dd>

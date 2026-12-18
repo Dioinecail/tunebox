@@ -1,5 +1,6 @@
 <script lang="ts">
   const paths = {
+    tags: "M3 3h8l9 9-8 8-9-9ZM7.5 7.5h.2M15 3l7 7",
     playlists: "M3 5h18M3 11h10M3 17h7m9-7v8a3 3 0 1 1-3-3h3m0-5 3 1",
     grip: "M8 5h.5M15 5h.5M8 12h.5M15 12h.5M8 19h.5M15 19h.5",
     Artist: "M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-1a8 6 0 0 1 16 0v1",

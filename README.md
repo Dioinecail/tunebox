@@ -1,7 +1,7 @@
 # Tunebox
 
 Windows 10/11 desktop music player built with Tauri 2, Rust and Svelte 5.
-Phase 5 adds playlists, moved-file recovery and M3U/M3U8 import and export.
+Phase 6 adds custom tags for songs and playlists.
 
 ## Run
 
@@ -30,10 +30,10 @@ npm start
 - Browse **Artists**, **Albums** or **Genres**. Searching these views finds
   groups with matching songs. Opening a group shows all its songs. Expand
   a folder to browse its indexed subfolders; each selection includes descendants.
-- Search by title, artist, album, album artist or genre. Words can match
+- Search by title, artist, album, album artist, genre or custom tag. Words can match
   different fields, including parts of words. Use **••• → Song details** for
   tags, file paths, dates and metadata errors.
-- Choose title, artist, album, genre, year, date added or date modified and
+- Choose title, artist, album, genre, year, date added, date modified or tags and
   use the arrow to reverse the sort. Album order keeps discs and tracks in
   sequence. Missing track numbers sort last, with title and ID breaking ties.
   The WebView saves the last location and separate sort choices for All songs,
@@ -48,6 +48,24 @@ npm start
 The library and playback settings live in
 `%APPDATA%\com.cptcrabhands.tunebox\tunebox.sqlite3`. Migrations run
 in order; existing databases are backed up alongside the original before upgrades.
+
+## Custom tags
+
+- Use **••• → Edit tags** on a song, or check songs and choose **Edit tags**.
+  After checking one song, **Select all** selects the entire filtered list.
+  Type to find existing tags or choose **Create tag**, then **Save tags**.
+- When only part of a selection has a tag, the editor shows the assigned
+  count. Choose **Add to all**, remove it from the selection, or leave it
+  untouched. All changes in one save are applied together.
+- In a playlist, **Edit tags** applies to the playlist itself. Check entries
+  and use **Edit song tags** to change the underlying songs instead.
+- Use the tag filter to **Match any** or **Match all** alongside text search.
+  Sorting by tags uses each song’s alphabetically first tag. Untagged songs
+  come last in either direction, with ties ordered by title and track ID.
+- Open **Tags** in the sidebar to browse songs by tag, edit a name or color,
+  merge assignments into another tag, or delete a tag across the library.
+  Tags live in SQLite only. They follow relinked songs and leave audio files
+  unchanged. M3U exports contain paths only.
 
 ## Playlists and moved files
 
@@ -149,10 +167,10 @@ input debounce, IPC and rendering.
 
 | Query | First page | First page + count | Last page |
 | --- | ---: | ---: | ---: |
-| All songs, range across 7 sorts × 2 directions | 1.80–2.27 | 3.06–3.66 | 5.64–6.47 |
-| `song 012` (200 matches) | 4.09 | 6.18 | 4.18 |
-| `song` (50,000 matches) | 30.44 | 86.29 | 63.62 |
-| `so` (short substring, 50,000 matches) | 2.17 | 22.47 | 21.13 |
+| All songs, range across 8 sorts × 2 directions (no custom tags assigned) | 1.87–2.17 | 2.96–3.35 | 5.66–6.26 |
+| `song 012` (200 matches) | 4.66 | 6.92 | 4.18 |
+| `song` (50,000 matches) | 29.00 | 84.21 | 59.24 |
+| `so` (short substring, 50,000 matches) | 2.36 | 21.66 | 19.91 |
 
 `EXPLAIN QUERY PLAN` shows ordered index scans for unfiltered pages in
 both directions. Caching folder membership removes a correlated lookup

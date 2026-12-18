@@ -1,5 +1,6 @@
 mod eq;
 mod playlists;
+mod tags;
 use crate::services::library::{Browse, Category, GroupRow, QueueRow};
 use crate::services::library::{Folder, Library as LibraryService, Progress, Track, TrackDetail};
 use crate::services::player::{Command, Context, Player, PlayerState};
@@ -150,6 +151,18 @@ fn scan_progress(library: State<'_, Library>) -> Result<Progress, CommandError> 
 }
 
 #[tauri::command]
+async fn get_track_ids(
+    library: State<'_, Library>,
+    view: Browse,
+) -> Result<Vec<u32>, CommandError> {
+    Ok(library
+        .selection(&view)?
+        .into_iter()
+        .map(|TrackRef::Local(id)| id)
+        .collect())
+}
+
+#[tauri::command]
 async fn get_tracks(
     library: State<'_, Library>,
     view: Browse,
@@ -220,6 +233,12 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
         cancel_scan,
         scan_progress,
         get_tracks,
+        get_track_ids,
+        tags::get_tags,
+        tags::edit_tags,
+        tags::save_tag,
+        tags::merge_tags,
+        tags::delete_tag,
         playlists::get_playlists,
         playlists::import_playlist,
         playlists::export_playlist,

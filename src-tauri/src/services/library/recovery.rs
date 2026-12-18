@@ -9,6 +9,8 @@ fn merge(tx: &Transaction, old: u32, new: u32) -> Result<()> {
     if old == new {
         return Ok(());
     }
+    tx.execute("INSERT OR IGNORE INTO track_tags(track_id,tag_id) SELECT ?,tag_id FROM track_tags WHERE track_id=?",(old,new))?;
+    tx.execute("DELETE FROM track_tags WHERE track_id=?", [new])?;
     tx.execute(
         "UPDATE playlist_tracks SET track_id=? WHERE track_id=?",
         (old, new),

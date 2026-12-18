@@ -3,6 +3,8 @@ use specta::Type;
 
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
+    #[error("Invalid or duplicate tag name or color")]
+    InvalidTag,
     #[error("Choose a unique playlist name between 1 and 100 characters")]
     PlaylistName,
     #[error("Playlist or song changed; refresh and try again")]
@@ -27,6 +29,7 @@ pub enum AppError {
 
 #[derive(Serialize, Type)]
 pub enum CommandError {
+    InvalidTag,
     PlaylistName,
     StaleSelection,
     InvalidFile,
@@ -41,6 +44,7 @@ impl From<AppError> for CommandError {
     fn from(error: AppError) -> Self {
         tracing::error!(%error, "Desktop command failed");
         match error {
+            AppError::InvalidTag => Self::InvalidTag,
             AppError::PlaylistName => Self::PlaylistName,
             AppError::StaleSelection => Self::StaleSelection,
             AppError::InvalidFile => Self::InvalidFile,

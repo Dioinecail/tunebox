@@ -1,11 +1,27 @@
 <script lang="ts">
-  import { commands, type Playlist, type PlaylistEntry } from "../bindings";
+  import { commands, type Playlist, type PlaylistEntry, type Tag_Serialize as Tag } from "../bindings";
+  import TagEditor from "./TagEditor.svelte";
+  import TagFilter from "./TagFilter.svelte";
   import { send } from "../stores/player";
   import Icon from "./Icon.svelte";
   import PlaylistDialog from "./PlaylistDialog.svelte";
 
   let { revision, scanning }: { revision: number; scanning: boolean } = $props();
   let lists = $state.raw<Playlist[]>([]);
+  let editor: TagEditor;
+  let tags = $state.raw<Tag[]>([]);
+  let ids = $state<number[]>([]);
+  let all = $state(false);
+  let search = $state("");
+  let terms = $derived(search.trim().toLowerCase().split(/\s+/));
+  function names(list: Playlist) {
+    return tags.filter(t => list.tag_ids.includes(t.id)).map(t => t.name).join(" · ");
+  }
+  let matching = $derived(lists.filter(list => {
+    const text = `${list.name} ${names(list)}`.toLowerCase();
+    const has = (id: number) => list.tag_ids.includes(id);
+    return terms.every(word => text.includes(word)) && (!ids.length || (all ? ids.every(has) : ids.some(has)));
+  }));
   let entries = $state.raw<PlaylistEntry[]>([]);
   let id = $state(Number(localStorage.getItem("activePlaylist")) || 0);
   let active = $derived(lists.find(p => p.id === id));
@@ -37,9 +53,10 @@
     const target = id;
     let current = true;
     loading = true;
-    Promise.all([commands.getPlaylists(), target ? commands.playlistEntries(target) : []]).then(([all, rows]) => {
+    Promise.all([commands.getPlaylists(), target ? commands.playlistEntries(target) : [], commands.getTags({Tracks:[]})]).then(([all, rows, available]) => {
       if (!current) return;
       lists = all;
+      tags = available;
       entries = rows;
       loading = false;
     }).catch(() => {
@@ -104,6 +121,7 @@
   }
 </script>
 
+<TagEditor bind:this={editor} saved={() => { checked = []; version++; status = "Tags saved."; }} />
 <PlaylistDialog bind:this={destination} saved={(next, title) => {
   if (!active) open(next);
   else { checked = []; status = `Added to ${title}`; version++; }
@@ -131,14 +149,17 @@
       <Icon name="play" />Play playlist
     </button>
   </div>
+  {#if active.tag_ids.length}<p class="labels">{names(active)}</p>{/if}
   <div class="tools">
     {#if checked.length}
       <small>{checked.length} selected</small>
+      <button disabled={busy} onclick={() => editor.open({Tracks:[...new Set(entries.filter(e => checked.includes(e.id)).map(e => e.track_id))]})}>Edit song tags</button>
       <button disabled={busy} onclick={addSelected}>Add to playlist</button>
       <button disabled={busy} onclick={() => remove(checked)}>Remove selected</button>
       <button onclick={() => checked = []}>Clear</button>
     {:else}
       <small>{entries.length} {entries.length === 1 ? "song" : "songs"}</small>
+      <button disabled={busy} onclick={() => editor.open({Playlist:id})}><Icon name="tags" />Edit tags</button>
       <button disabled={busy} onclick={() => edit("Rename")}>Rename</button>
       <button disabled={busy || !entries.length} onclick={() => run(async () => {
         if (await commands.exportPlaylist(id)) status = "Playlist exported.";
@@ -154,6 +175,10 @@
       if (imported) open(imported);
     })}>Import…</button>
     <button class="primary" disabled={busy} onclick={() => destination.open([])}><Icon name="add" />New playlist</button>
+  </div>
+  <div class="tools">
+    <input type="search" placeholder="Search playlists and tags" aria-label="Search playlists and tags" bind:value={search} />
+    <TagFilter {tags} bind:ids bind:all />
   </div>
 {/if}
 {#if error}
@@ -193,18 +218,20 @@
       <p>Choose songs in your library and select <strong>Add to playlist</strong>.</p>
     {/each}
   {:else}
-    {#each lists as list (list.id)}
+    {#each matching as list (list.id)}
       <button class="playlist" disabled={busy} onclick={() => open(list.id)}>
-        <Icon name="playlists" /><span>{list.name}</span>
+        <Icon name="playlists" /><span>{list.name}{#if list.tag_ids.length}<small>{names(list)}</small>{/if}</span>
         <small>{list.count} {list.count === 1 ? "song" : "songs"}</small><Icon name="right" />
       </button>
     {:else}
-      <p>Create your first playlist or import a local M3U or M3U8 file.</p>
+      <p>{lists.length ? "No playlists match this filter." : "Create your first playlist or import a local M3U or M3U8 file."}</p>
     {/each}
   {/if}
 </div>
 
 <style>
+  .labels { margin: 0 0 10px; color: var(--accent); font-size: 13px; overflow-wrap: anywhere; }
+  input[type=search] { font: inherit; font-size: 14px; padding: 9px 12px; border-radius: 9px; border: 1px solid #384039; background: #1c211e; }
   .heading,.tools,.entry { display: flex; align-items: center; gap: 6px; }
   .heading,.tools { flex-wrap: wrap; margin-bottom: 12px; }
   h1,.tools small { margin-right: auto; }

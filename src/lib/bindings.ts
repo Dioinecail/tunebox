@@ -22,6 +22,12 @@ export const commands = {
 	cancelScan: (options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_scan", undefined, options),
 	scanProgress: (options?: InvokeOptions) => __TAURI_INVOKE<Progress>("scan_progress", undefined, options),
 	getTracks: (view: Browse_Deserialize, offset: number, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<Track_Serialize[]>("get_tracks", { view, offset, limit }, options),
+	getTrackIds: (view: Browse_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<number[]>("get_track_ids", { view }, options),
+	getTags: (target: TagTarget, options?: InvokeOptions) => __TAURI_INVOKE<Tag_Serialize[]>("get_tags", { target }, options),
+	editTags: (target: TagTarget, changes: TagChanges_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("edit_tags", { target, changes }, options),
+	saveTag: (id: number | null, info: TagInfo_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<number>("save_tag", { id, info }, options),
+	mergeTags: (source: number, destination: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("merge_tags", { source, destination }, options),
+	deleteTag: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_tag", { id }, options),
 	getPlaylists: (options?: InvokeOptions) => __TAURI_INVOKE<Playlist[]>("get_playlists", undefined, options),
 	importPlaylist: (options?: InvokeOptions) => __TAURI_INVOKE<number | null>("import_playlist", undefined, options),
 	exportPlaylist: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("export_playlist", { id }, options),
@@ -102,6 +108,8 @@ export type Browse_Deserialize = {
 	query: string,
 	sort: Sort,
 	descending: boolean,
+	tag_ids?: number[],
+	match_all?: boolean,
 };
 
 export type Browse_Serialize = {
@@ -111,11 +119,13 @@ export type Browse_Serialize = {
 	query: string,
 	sort: Sort,
 	descending: boolean,
+	tag_ids: number[],
+	match_all: boolean,
 };
 
 export type Category = "Artist" | "Album" | "Genre";
 
-export type CommandError = "PlaylistName" | "StaleSelection" | "InvalidFile" | "PlayerUnavailable" | "InvalidVolume" | "StorageUnavailable" | "ScanBusy" | "InvalidFolder";
+export type CommandError = "InvalidTag" | "PlaylistName" | "StaleSelection" | "InvalidFile" | "PlayerUnavailable" | "InvalidVolume" | "StorageUnavailable" | "ScanBusy" | "InvalidFolder";
 
 export type Context = Context_Serialize | Context_Deserialize;
 
@@ -233,6 +243,7 @@ export type Playlist = {
 	id: number,
 	name: string,
 	count: number,
+	tag_ids: number[],
 };
 
 export type PlaylistEntry = {
@@ -265,9 +276,57 @@ export type QueueRow = {
 
 export type Repeat = "Off" | "One" | "All";
 
-export type Sort = "Title" | "Artist" | "Album" | "Genre" | "Year" | "Added" | "Modified";
+export type Sort = "Title" | "Artist" | "Album" | "Genre" | "Year" | "Added" | "Modified" | "Tag";
 
 export type Status = "Stopped" | "Playing" | "Paused";
+
+export type Tag = Tag_Serialize | Tag_Deserialize;
+
+export type TagChanges = TagChanges_Serialize | TagChanges_Deserialize;
+
+export type TagChanges_Deserialize = {
+	add: number[],
+	remove: number[],
+	create: TagInfo_Deserialize[],
+};
+
+export type TagChanges_Serialize = {
+	add: number[],
+	remove: number[],
+	create: TagInfo_Serialize[],
+};
+
+export type TagInfo = TagInfo_Serialize | TagInfo_Deserialize;
+
+export type TagInfo_Deserialize = {
+	name: string,
+	color?: string | null,
+};
+
+export type TagInfo_Serialize = {
+	name: string,
+	color: string | null,
+};
+
+export type TagTarget = ({ Tracks: number[] }) & { Playlist?: never } | ({ Playlist: number }) & { Tracks?: never };
+
+export type Tag_Deserialize = {
+	id: number,
+	name: string,
+	color?: string | null,
+	songs: number,
+	playlists: number,
+	assigned: number,
+};
+
+export type Tag_Serialize = {
+	id: number,
+	name: string,
+	color: string | null,
+	songs: number,
+	playlists: number,
+	assigned: number,
+};
 
 export type Track = Track_Serialize | Track_Deserialize;
 
@@ -311,6 +370,7 @@ export type Track_Deserialize = {
 	duration_ms?: number | null,
 	missing: boolean,
 	tag_error?: string | null,
+	custom_tags: string,
 };
 
 export type Track_Serialize = {
@@ -325,6 +385,7 @@ export type Track_Serialize = {
 	duration_ms: number | null,
 	missing: boolean,
 	tag_error: string | null,
+	custom_tags: string,
 };
 
 /* Tauri Specta runtime */

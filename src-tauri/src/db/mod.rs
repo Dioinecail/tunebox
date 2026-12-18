@@ -9,6 +9,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("004_equalizer.sql"),
     include_str!("005_browse.sql"),
     include_str!("006_playlists.sql"),
+    include_str!("007_tags.sql"),
 ];
 
 pub fn open(dir: &Path) -> Result<Connection, AppError> {
@@ -42,6 +43,57 @@ fn migrate(db: &mut Connection, dir: &Path, migrations: &[&str]) -> Result<(), A
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn populated_library_restores_before_and_after_tags() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut db = Connection::open(dir.path().join("tunebox.sqlite3")).unwrap();
+        db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;")
+            .unwrap();
+        migrate(&mut db, dir.path(), &MIGRATIONS[..6]).unwrap();
+        db.execute_batch("INSERT INTO folders(path,prefix) VALUES('C:/Music','c:/music/');
+            INSERT INTO tracks(path,path_key,title,artist,size,mtime) VALUES('C:/Music/one.wav','c:/music/one.wav','Anthem','Artist',10,1);
+            INSERT INTO playlists(name,name_key) VALUES('Mix','mix');
+            INSERT INTO playlist_tracks(playlist_id,track_id,position) VALUES(1,1,0),(1,1,1);").unwrap();
+        migrate(&mut db, dir.path(), MIGRATIONS).unwrap();
+        db.execute_batch(
+            "INSERT INTO tags(name,name_key) VALUES('Morning','morning');
+            INSERT INTO track_tags VALUES(1,1); INSERT INTO playlist_tags VALUES(1,1);",
+        )
+        .unwrap();
+        let tagged = dir.path().join("tagged.sqlite3");
+        db.backup("main", &tagged, None).unwrap();
+        for (source, expected) in [(dir.path().join("before-v7.sqlite3"), 0), (tagged, 1)] {
+            let restore_dir = tempfile::tempdir().unwrap();
+            let mut restored =
+                Connection::open(restore_dir.path().join("tunebox.sqlite3")).unwrap();
+            restored
+                .restore("main", source, None::<fn(rusqlite::backup::Progress)>)
+                .unwrap();
+            migrate(&mut restored, restore_dir.path(), MIGRATIONS).unwrap();
+            let count = |sql: &str| restored.query_row(sql, [], |r| r.get::<_, i32>(0)).unwrap();
+            assert_eq!(
+                count("SELECT count(*) FROM playlist_tracks WHERE playlist_id=1 AND track_id=1"),
+                2
+            );
+            assert_eq!(
+                count("SELECT count(*) FROM song_search WHERE song_search MATCH 'Anthem'"),
+                1
+            );
+            assert_eq!(
+                count("SELECT count(*) FROM song_search WHERE song_search MATCH 'Morning'"),
+                expected
+            );
+            assert_eq!(count("SELECT count(*) FROM playlist_tags"), expected);
+            assert_eq!(count("SELECT count(*) FROM pragma_foreign_key_check"), 0);
+            restored
+                .execute(
+                    "INSERT INTO song_search(song_search,rank) VALUES('integrity-check',1)",
+                    [],
+                )
+                .unwrap();
+        }
+    }
 
     #[test]
     fn failed_upgrade_rolls_back_and_backup_includes_wal_writes() {
