@@ -4,6 +4,7 @@
   import TagFilter from "./TagFilter.svelte";
   import { send } from "../stores/player";
   import Icon from "./Icon.svelte";
+  import Cover from "./Cover.svelte";
   import PlaylistDialog from "./PlaylistDialog.svelte";
 
   let { revision, scanning }: { revision: number; scanning: boolean } = $props();
@@ -202,6 +203,7 @@
         <input type="checkbox" aria-label="Select {i+1}: {row.title}" value={row.id} bind:group={checked} />
         <button class="song" title={row.path} disabled={row.unavailable} aria-label="Play {i+1}: {row.title}" onclick={() => play(row.id)}>
           <small>{i+1}</small>
+          <Cover id={row.track_id} />
           <span>{row.title}<small>{row.unavailable ? `Unavailable · ${row.path}` : row.artist}</small></span>
         </button>
         {#if row.unavailable}

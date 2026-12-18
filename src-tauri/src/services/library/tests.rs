@@ -2,15 +2,68 @@ use super::*;
 use std::{fs, time::Instant};
 use tempfile::tempdir;
 
-fn open(dir: &Path) -> Library {
+pub(super) fn open(dir: &Path) -> Library {
     Library::new(dir, Arc::new(Mutex::new(crate::db::open(dir).unwrap()))).unwrap()
 }
 
 // 100 ms of mono, 8 kHz, unsigned 8-bit PCM.
-fn wav() -> Vec<u8> {
+pub(super) fn wav() -> Vec<u8> {
     let mut data=b"RIFF\x44\x03\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x40\x1f\0\0\x01\0\x08\0data\x20\x03\0\0".to_vec();
     data.resize(844, 128);
     data
+}
+
+#[test]
+fn watcher_reconciles_rename_burst_and_recovers_after_rearm() {
+    use std::{sync::mpsc, time::Duration};
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("songs");
+    fs::create_dir(&root).unwrap();
+    for n in 0..100 {
+        let mut audio = wav();
+        audio[100] = n;
+        fs::write(root.join(format!("song{n}.wav")), audio).unwrap();
+    }
+    let lib = Arc::new(open(dir.path()));
+    lib.add(&root).unwrap();
+    let (tx, rx) = mpsc::channel();
+    let watcher = watch::LiveUpdates::start(lib.clone(), vec![], move |p| {
+        if !p.running {
+            let _ = tx.send(p.clone());
+        }
+    })
+    .unwrap();
+    let done = || rx.recv_timeout(Duration::from_secs(15)).unwrap();
+    assert_eq!(done().hashed, 100);
+    let ids = || lib.selection(&Browse::default()).unwrap();
+    let before = ids();
+    for n in 0..100 {
+        fs::rename(
+            root.join(format!("song{n}.wav")),
+            root.join(format!("new{n}.wav")),
+        )
+        .unwrap();
+    }
+    assert_eq!(done().relinked, 100);
+    assert_eq!(before, ids());
+    assert_eq!(
+        lib.count(&Browse {
+            query: "new".into(),
+            ..Default::default()
+        })
+        .unwrap(),
+        100
+    );
+    lib.scan(|_| {}).unwrap();
+    assert_eq!(lib.progress().unwrap().updated, 0);
+    assert_eq!(before, ids());
+    watcher.refresh();
+    assert_eq!(done().scanned, 100);
+    fs::remove_file(root.join("new1.wav")).unwrap();
+    assert_eq!(done().scanned, 99);
+    let rows = lib.tracks(&Browse::default(), 0, 100).unwrap();
+    assert_eq!(rows.iter().filter(|row| row.missing).count(), 1);
+    assert!(rows.iter().any(|row| row.missing && row.title == "new1"));
 }
 
 #[test]

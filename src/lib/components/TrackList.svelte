@@ -4,6 +4,7 @@
   import TagEditor from "./TagEditor.svelte";
   import TagFilter from "./TagFilter.svelte";
   import Icon from "./Icon.svelte";
+  import Cover from "./Cover.svelte";
   import PlaylistDialog from "./PlaylistDialog.svelte";
   import { SvelteMap } from "svelte/reactivity";
   const checked = new SvelteMap<number,number>();
@@ -219,7 +220,8 @@
             <button class="action" disabled={track.missing}
               aria-label="{current && playing ? 'Pause' : 'Play'} {track.title}"
               onclick={() => current ? send(playing ? commands.pause() : commands.resume()) : play(track.id)}>
-              <Icon name={current && playing ? "pause" : "play"} />
+              <Cover id={track.id} size={34} />
+              <span class="overlay"><Icon name={current && playing ? "pause" : "play"} /></span>
             </button>
             <button class="grid song" aria-pressed={selected === track.id}
               oncontextmenu={e => { e.preventDefault(); actions(track); }}
@@ -322,6 +324,9 @@
   .action { width: 34px; padding: 8px; color: #96a29a; }
   .action :global(svg) { width: 15px; }
   .action:hover:enabled { color: var(--accent); }
+  .row .action:first-of-type { position: relative; padding: 0; flex: none; }
+  .overlay { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; background: #0009; color: white; border-radius: 5px; }
+  .current .overlay, .row:hover .overlay, .action:focus-visible .overlay { opacity: 1; }
   span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .title { color: #eef4ee; font-weight: 500; }
   .duration { text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; }

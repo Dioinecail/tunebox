@@ -34,6 +34,7 @@ pub struct Group {
 pub struct GroupRow {
     pub group: Group,
     pub songs: u32,
+    pub cover_id: u32,
 }
 
 #[derive(Default, Deserialize, Type)]
@@ -197,7 +198,7 @@ impl Library {
         let direction = if descending { "DESC" } else { "ASC" };
         let db = self.read()?;
         let mut stmt = db.prepare_cached(&format!(
-            "SELECT {field},{artist},count(*) {filter}
+            "SELECT {field},{artist},count(*),coalesce(min(id) FILTER(WHERE missing=0 AND art_hash IS NOT NULL),min(id) FILTER(WHERE missing=0),min(id)) {filter}
             GROUP BY 1,2 ORDER BY 1 {direction},2 {direction} LIMIT 101 OFFSET ?"
         ))?;
         Ok(stmt
@@ -211,6 +212,7 @@ impl Library {
                             credit: r.get(1)?,
                         },
                         songs: r.get(2)?,
+                        cover_id: r.get(3)?,
                     })
                 },
             )?

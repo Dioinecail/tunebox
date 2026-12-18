@@ -2,6 +2,8 @@
   import { commands } from "../bindings";
   import { player, send, transportError } from "../stores/player";
   import Icon from "./Icon.svelte";
+  import Cover from "./Cover.svelte";
+  let previewCover: HTMLDialogElement;
   import QueuePanel from "./QueuePanel.svelte";
 
   let queueOpen = $state(false);
@@ -31,6 +33,11 @@
 </script>
 
 <footer aria-label="Now playing">
+  <dialog bind:this={previewCover} aria-label="Now playing artwork">
+    <button aria-label="Close artwork" onclick={() => previewCover.close()}><Cover id={track?.id} size={300} large /></button>
+    <h2>{track?.title}</h2>
+    <small>{track?.artist}</small>
+  </dialog>
   {#if queueOpen}
     <QueuePanel close={() => queueOpen = false} />
   {/if}
@@ -42,7 +49,9 @@
   {/if}
   <div class="bar">
     <div class="song">
-      <div class="cover" class:playing><Icon name="music" /></div>
+      <button class="cover" disabled={!track} aria-label="Enlarge artwork" onclick={() => previewCover.showModal()}>
+        <Cover id={track?.id} size={48} large />
+      </button>
       <div class="metadata">
         <strong title={track?.title}>{track?.title ?? "Nothing playing"}</strong>
         <small>{track?.artist ?? "Double-click a song to play"}</small>
@@ -91,8 +100,9 @@
     align-items: center; gap: 14px; padding: 17px 20px;
   }
   .song, .transport, .timeline, .volume, .error { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .cover { flex: none; display: grid; place-items: center; background: #2a332e; color: #a5b1aa; border-radius: 9px; width: 44px; height: 44px; }
-  .cover.playing { color: var(--accent); background: #34462b; }
+  .cover, dialog button { flex: none; padding: 0; }
+  dialog { text-align: center; width: 350px; }
+  dialog h2 { margin: 16px 0 4px; }
   .metadata { min-width: 0; }
   strong, small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   strong { font-size: 14px; font-weight: 600; }
@@ -116,7 +126,6 @@
   }
   @media(max-width: 630px) {
     .bar { grid-template-columns: minmax(0,1fr) 120px auto; padding: 8px 12px; gap: 6px; }
-    .cover { display: none; }
     .transport { grid-row: 3; grid-column: 1/-1; justify-content: center; gap: 8px; }
     .transport button.primary { padding: 8px; }
   }

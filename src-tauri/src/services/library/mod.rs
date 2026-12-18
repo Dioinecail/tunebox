@@ -1,3 +1,4 @@
+pub mod artwork;
 mod browse;
 pub use browse::{Browse, Category, GroupRow};
 mod metadata;
@@ -7,6 +8,7 @@ mod scan;
 pub mod tags;
 #[cfg(test)]
 mod tests;
+pub mod watch;
 
 use super::queue::{Entry, TrackRef};
 use crate::error::AppError;
@@ -197,6 +199,7 @@ impl Library {
                     .unwrap_or_else(|| ("Unavailable song".into(), String::new(), true));
                 Ok(QueueRow {
                     key: entry.key,
+                    track_id: id,
                     title,
                     artist,
                     missing,
@@ -229,6 +232,7 @@ impl Library {
 #[derive(Serialize, Type)]
 pub struct QueueRow {
     key: u32,
+    track_id: u32,
     title: String,
     artist: String,
     missing: bool,

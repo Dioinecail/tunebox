@@ -51,6 +51,17 @@ pub fn run() {
                 },
             )?;
             app.manage(player);
+            let cache = app.path().app_cache_dir()?.join("artwork");
+            app.manage(services::library::artwork::Artwork::start(
+                library.clone(),
+                cache.clone(),
+            )?);
+            let handle = app.handle().clone();
+            app.manage(services::library::watch::LiveUpdates::start(
+                library.clone(),
+                vec![dir, cache],
+                move |p| commands::publish_scan(&handle, p),
+            )?);
             app.manage(library);
             app.manage(settings);
             Ok(())

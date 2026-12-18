@@ -1,0 +1,334 @@
+use super::{Library, metadata};
+use image::{ImageReader, Limits, codecs::jpeg::JpegEncoder, imageops::FilterType};
+use lofty::{config::ParseOptions, picture::PictureType, prelude::*, probe::Probe};
+use rusqlite::OptionalExtension;
+use std::{
+    collections::HashSet,
+    fs,
+    io::{Cursor, Read},
+    path::{Path, PathBuf},
+    sync::{
+        Arc, RwLock,
+        mpsc::{self, SyncSender},
+    },
+};
+use tokio::sync::oneshot;
+
+const MAX_BYTES: u64 = 16 * 1024 * 1024;
+const SIZES: [u32; 2] = [64, 300];
+
+struct Cache {
+    library: Arc<Library>,
+    dir: PathBuf,
+    // Cleanup must not unlink a file between publication and its DB update.
+    gate: RwLock<()>,
+}
+
+enum Job {
+    Cover(u32, oneshot::Sender<Option<String>>),
+    Clean,
+}
+
+pub struct Artwork {
+    visible: SyncSender<Job>,
+    playing: SyncSender<Job>,
+}
+
+impl Artwork {
+    pub fn start(library: Arc<Library>, dir: PathBuf) -> std::io::Result<Self> {
+        let cache = Arc::new(Cache {
+            library,
+            dir,
+            gate: RwLock::new(()),
+        });
+        // Reserve one worker for playback. A fast scroll can't queue work ahead of it.
+        let worker = |large: bool| -> std::io::Result<SyncSender<Job>> {
+            let (tx, rx) = mpsc::sync_channel(if large { 4 } else { 32 });
+            let cache = cache.clone();
+            std::thread::Builder::new()
+                .name(if large { "cover-player" } else { "cover-list" }.into())
+                .spawn(move || {
+                    while let Ok(job) = rx.recv() {
+                        match job {
+                            Job::Cover(id, reply) => {
+                                let path = cache.cover(id, large).unwrap_or_else(|error| {
+                                    tracing::warn!(%error,id,"Artwork unavailable");
+                                    None
+                                });
+                                let _ = reply.send(path);
+                            }
+                            Job::Clean => {
+                                if let Err(error) = cache.clean() {
+                                    tracing::warn!(%error,"Artwork cleanup failed");
+                                }
+                            }
+                        }
+                    }
+                })?;
+            Ok(tx)
+        };
+        let result = Self {
+            visible: worker(false)?,
+            playing: worker(true)?,
+        };
+        result.clean();
+        Ok(result)
+    }
+
+    pub fn clean(&self) {
+        let _ = self.visible.try_send(Job::Clean);
+    }
+
+    pub async fn get(&self, id: u32, large: bool) -> Option<String> {
+        let (tx, rx) = oneshot::channel();
+        let sender = if large { &self.playing } else { &self.visible };
+        sender.try_send(Job::Cover(id, tx)).ok()?;
+        rx.await.ok().flatten()
+    }
+}
+
+fn stamp(path: &Path) -> Option<(u64, i64)> {
+    metadata::stamp(&fs::metadata(path).ok()?).ok()
+}
+
+fn valid(hash: &str) -> bool {
+    hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+impl Cache {
+    fn file(&self, hash: &str, size: u32) -> PathBuf {
+        self.dir.join(format!("{hash}-{size}.jpg"))
+    }
+
+    fn cached(&self, hash: &str) -> bool {
+        valid(hash) && SIZES.iter().all(|&s| self.file(hash, s).is_file())
+    }
+
+    fn store(&self, bytes: &[u8]) -> Option<String> {
+        if bytes.is_empty() || bytes.len() as u64 > MAX_BYTES {
+            return None;
+        }
+        let hash = blake3::hash(bytes).to_hex().to_string();
+        if self.cached(&hash) {
+            return Some(hash);
+        }
+        let mut reader = ImageReader::new(Cursor::new(bytes))
+            .with_guessed_format()
+            .ok()?;
+        let mut limits = Limits::default();
+        limits.max_image_width = Some(8192);
+        limits.max_image_height = Some(8192);
+        limits.max_alloc = Some(96 * 1024 * 1024);
+        reader.limits(limits);
+        let image = reader.decode().ok()?;
+        fs::create_dir_all(&self.dir).ok()?;
+        for size in SIZES {
+            let path = self.file(&hash, size);
+            if path.is_file() {
+                continue;
+            }
+            let side = image.width().min(image.height());
+            let thumb = image
+                .crop_imm(
+                    (image.width() - side) / 2,
+                    (image.height() - side) / 2,
+                    side,
+                    side,
+                )
+                .resize_exact(size, size, FilterType::Triangle)
+                .to_rgb8();
+            let mut temp = tempfile::NamedTempFile::new_in(&self.dir).ok()?;
+            JpegEncoder::new_with_quality(&mut temp, 86)
+                .encode_image(&thumb)
+                .ok()?;
+            if temp.persist_noclobber(&path).is_err() && !path.is_file() {
+                return None;
+            }
+        }
+        Some(hash)
+    }
+
+    fn extract(&self, path: &Path, files: &[PathBuf; 2]) -> Option<String> {
+        if let Ok(audio) = Probe::open(path).and_then(|p| {
+            p.options(
+                ParseOptions::new()
+                    .read_properties(false)
+                    .read_cover_art(true),
+            )
+            .read()
+        }) {
+            for front in [true, false] {
+                for pic in audio.tags().iter().flat_map(|t| t.pictures()) {
+                    if (pic.pic_type() == PictureType::CoverFront) == front
+                        && let Some(hash) = self.store(pic.data())
+                    {
+                        return Some(hash);
+                    }
+                }
+            }
+        }
+        for file in files {
+            if let Ok(f) = fs::File::open(file) {
+                let mut bytes = Vec::new();
+                if f.take(MAX_BYTES + 1).read_to_end(&mut bytes).is_ok()
+                    && let Some(hash) = self.store(&bytes)
+                {
+                    return Some(hash);
+                }
+            }
+        }
+        None
+    }
+
+    fn cover(&self, id: u32, large: bool) -> super::Result<Option<String>> {
+        let _guard = self.gate.read().unwrap();
+        let row = self
+            .library
+            .read()?
+            .query_row(
+                "SELECT id,path,size,mtime,art_hash,art_stamp FROM playable_tracks
+             WHERE id=coalesce((SELECT redirect FROM tracks WHERE id=?1),?1) AND missing=0",
+                [id],
+                |r| {
+                    Ok((
+                        r.get::<_, u32>(0)?,
+                        PathBuf::from(r.get::<_, String>(1)?),
+                        (r.get::<_, u64>(2)?, r.get::<_, i64>(3)?),
+                        r.get::<_, Option<String>>(4)?,
+                        r.get::<_, Option<String>>(5)?,
+                    ))
+                },
+            )
+            .optional()?;
+        let Some((id, path, expected, hash, previous)) = row else {
+            return Ok(None);
+        };
+        let files = ["cover.jpg", "folder.jpg"].map(|name| path.with_file_name(name));
+        let fingerprint = format!("{:?}", files.each_ref().map(|p| stamp(p)));
+        let hash = if previous.as_ref() == Some(&fingerprint)
+            && hash.as_ref().is_none_or(|h| self.cached(h))
+        {
+            hash
+        } else {
+            if stamp(&path) != Some(expected) {
+                return Ok(None);
+            }
+            let found = self.extract(&path, &files);
+            let updated = self.library.write()?.execute(
+                "UPDATE tracks SET art_hash=?,art_stamp=?
+                 WHERE id=? AND path=? AND size=? AND mtime=? AND missing=0",
+                (
+                    &found,
+                    fingerprint,
+                    id,
+                    path.to_string_lossy().as_ref(),
+                    expected.0,
+                    expected.1,
+                ),
+            )?;
+            if updated == 0 {
+                return Ok(None);
+            }
+            found
+        };
+        Ok(hash.map(|h| {
+            self.file(&h, SIZES[usize::from(large)])
+                .to_string_lossy()
+                .into_owned()
+        }))
+    }
+
+    fn clean(&self) -> super::Result<()> {
+        let _guard = self.gate.write().unwrap();
+        if !self.dir.exists() {
+            return Ok(());
+        }
+        let sql = "SELECT DISTINCT art_hash FROM playable_tracks WHERE art_hash IS NOT NULL AND missing=0";
+        let keep: HashSet<String> = self
+            .library
+            .read()?
+            .prepare(sql)?
+            .query_map([], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        for item in fs::read_dir(&self.dir)?.flatten() {
+            let name = item.file_name();
+            let Some((hash, suffix)) = name.to_str().and_then(|s| s.split_once('-')) else {
+                continue;
+            };
+            if valid(hash) && matches!(suffix, "64.jpg" | "300.jpg") && !keep.contains(hash) {
+                let _ = fs::remove_file(item.path());
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::services::library::{
+        Browse,
+        tests::{open, wav},
+    };
+    use lofty::{
+        config::WriteOptions,
+        picture::Picture,
+        tag::{Tag, TagType},
+    };
+
+    #[test]
+    fn embedded_first_fallback_dedup_and_eviction() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("music");
+        fs::create_dir(&root).unwrap();
+        let cache = Cache {
+            library: Arc::new(open(dir.path())),
+            dir: dir.path().join("cache"),
+            gate: RwLock::new(()),
+        };
+        let picture = |value| {
+            let mut data = Vec::new();
+            let rgb = image::RgbImage::from_pixel(64, 40, image::Rgb([value, 0, 0]));
+            JpegEncoder::new(&mut data).encode_image(&rgb).unwrap();
+            data
+        };
+        let embedded = picture(255);
+        let cover = picture(120);
+        let folder = picture(40);
+        for name in ["a.wav", "b.wav", "c.wav"] {
+            fs::write(root.join(name), wav()).unwrap();
+        }
+        let mut tag = Tag::new(TagType::Id3v2);
+        tag.push_picture(Picture::from_reader(&mut Cursor::new(&embedded)).unwrap());
+        tag.save_to_path(root.join("a.wav"), WriteOptions::default())
+            .unwrap();
+        fs::write(root.join("cover.jpg"), &cover).unwrap();
+        fs::write(root.join("folder.jpg"), &folder).unwrap();
+        cache.library.add(&root).unwrap();
+        cache.library.scan(|_| {}).unwrap();
+        let rows = cache.library.tracks(&Browse::default(), 0, 3).unwrap();
+        let get = |i: usize, large| PathBuf::from(cache.cover(rows[i].id, large).unwrap().unwrap());
+        let file = |bytes: &[u8], size| cache.file(&blake3::hash(bytes).to_hex(), size);
+        assert_eq!(get(0, true), file(&embedded, 300));
+        assert_eq!(get(1, false), file(&cover, 64));
+        assert_eq!(get(1, false), get(2, false));
+        assert_eq!(fs::read_dir(&cache.dir).unwrap().count(), 4);
+        for size in SIZES {
+            assert_eq!(
+                image::image_dimensions(file(&cover, size)).unwrap(),
+                (size, size)
+            );
+        }
+        fs::remove_file(file(&cover, 64)).unwrap();
+        assert!(get(1, false).exists());
+        fs::write(root.join("cover.jpg"), b"bad").unwrap();
+        assert_eq!(get(1, false), file(&folder, 64));
+        cache.clean().unwrap();
+        assert!(file(&cover, 64).exists());
+        assert_eq!(get(2, true), file(&folder, 300));
+        cache.clean().unwrap();
+        assert!(!file(&cover, 64).exists());
+        fs::remove_file(root.join("folder.jpg")).unwrap();
+        assert!(cache.cover(rows[1].id, false).unwrap().is_none());
+    }
+}

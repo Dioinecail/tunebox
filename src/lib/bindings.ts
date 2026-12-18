@@ -19,6 +19,7 @@ export const commands = {
 	removeFolder: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_folder", { id }, options),
 	getFolders: (options?: InvokeOptions) => __TAURI_INVOKE<Folder[]>("get_folders", undefined, options),
 	rescan: (options?: InvokeOptions) => __TAURI_INVOKE<null>("rescan", undefined, options),
+	getCover: (id: number, large: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("get_cover", { id, large }, options),
 	cancelScan: (options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_scan", undefined, options),
 	scanProgress: (options?: InvokeOptions) => __TAURI_INVOKE<Progress>("scan_progress", undefined, options),
 	getTracks: (view: Browse_Deserialize, offset: number, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<Track_Serialize[]>("get_tracks", { view, offset, limit }, options),
@@ -203,6 +204,7 @@ export type Group = {
 export type GroupRow = {
 	group: Group,
 	songs: number,
+	cover_id: number,
 };
 
 export type PlayerState = PlayerState_Serialize | PlayerState_Deserialize;
@@ -269,6 +271,7 @@ export type Progress = {
 
 export type QueueRow = {
 	key: number,
+	track_id: number,
 	title: string,
 	artist: string,
 	missing: boolean,

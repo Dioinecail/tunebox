@@ -4,6 +4,7 @@
   import { commands, type QueueRow } from "../bindings";
   import { player, send } from "../stores/player";
   import Icon from "./Icon.svelte";
+  import Cover from "./Cover.svelte";
 
   let { close }: { close: () => void } = $props();
   let count = $derived($player?.queue_len ?? 0);
@@ -64,6 +65,7 @@
             <div class="entry" class:active={index === cursor} style:height="{height}px">
               <button class="song" disabled={entry.missing} title={entry.title} onclick={() => send(commands.queuePlay(entry.key))}>
                 <span>{index + 1}</span>
+                <Cover id={entry.track_id} />
                 <span class="text">{entry.title}<small>{entry.missing ? "Unavailable" : entry.artist}</small></span>
               </button>
               <button title="Move up" aria-label="Move {entry.title} up" disabled={!index} onclick={() => send(commands.queueMove(entry.key, index - 1))}><Icon name="up" /></button>

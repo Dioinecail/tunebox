@@ -1,6 +1,7 @@
 <script lang="ts">
   import { commands, type Category, type Group, type GroupRow } from "../bindings";
   import Icon from "./Icon.svelte";
+  import Cover from "./Cover.svelte";
 
   let { kind, revision, choose }: {kind: Category; revision: number; choose: (group: Group) => void} = $props();
   let search = $state("");
@@ -49,9 +50,9 @@
   {:else if loading}
     <p>Loading…</p>
   {:else}
-    {#each rows.slice(0,100) as {group, songs}}
+    {#each rows.slice(0,100) as {group, songs, cover_id}}
       <button class="item" onclick={() => choose(group)}>
-        <Icon name={kind} />
+        {#if kind === "Album"}<Cover id={cover_id} size={46} />{:else}<Icon name={kind} />{/if}
         <span>{group.name || `Unknown ${kind}`}{#if group.credit}<small>{group.credit}</small>{/if}</span>
         <small>{songs} {songs === 1 ? "song" : "songs"}</small>
         <Icon name="right" />

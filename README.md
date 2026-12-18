@@ -1,7 +1,7 @@
 # Tunebox
 
 Windows 10/11 desktop music player built with Tauri 2, Rust and Svelte 5.
-Phase 6 adds custom tags for songs and playlists.
+Phase 7 adds cover artwork and live library updates.
 
 ## Run
 
@@ -38,12 +38,21 @@ npm start
   sequence. Missing track numbers sort last, with title and ID breaking ties.
   The WebView saves the last location and separate sort choices for All songs,
   Artists, Albums, Genres and Folders.
-- **Rescan** updates changed files. An unchanged library loads from SQLite on
-  startup. **Cancel scan** keeps committed batches; rescan to finish later.
+- Tunebox loads the saved library immediately, then checks watched folders
+  at startup and after file changes. It batches events for 600 ms, with a
+  five-second limit for continuous changes. Every 15 minutes it renews the
+  watches and checks for missed events. Use **Rescan** for an immediate
+  check, especially on network drives. **Cancel scan** keeps committed batches.
   Offline folders retain their cached tracks. Missing files are marked after
   a successful scan, and files with unreadable tags fall back to their names.
 - Select a folder and choose **Remove folder** to hide its tracks without
   touching files. Tracks covered by another selected folder stay visible.
+- Covers load as songs scroll into view. Select the artwork beside the
+  playback controls to enlarge it. Tunebox tries embedded front art, other
+  embedded pictures, `cover.jpg`, then `folder.jpg` beside the song.
+  Identical images share 64 px and 300 px JPEG thumbnails under the app’s
+  local cache directory (`artwork`). Unreferenced thumbnails are cleaned
+  at startup and after scans. Missing or unsupported art shows a music note.
 
 The library and playback settings live in
 `%APPDATA%\com.cptcrabhands.tunebox\tunebox.sqlite3`. Migrations run

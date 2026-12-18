@@ -3,6 +3,7 @@ mod playlists;
 mod tags;
 use crate::services::library::{Browse, Category, GroupRow, QueueRow};
 use crate::services::library::{Folder, Library as LibraryService, Progress, Track, TrackDetail};
+use crate::services::library::{artwork::Artwork, watch::LiveUpdates};
 use crate::services::player::{Command, Context, Player, PlayerState};
 use crate::services::queue::{Repeat, TrackRef};
 type Library = std::sync::Arc<LibraryService>;
@@ -109,6 +110,7 @@ async fn add_folder(app: AppHandle) -> Result<bool, CommandError> {
             .into_path()
             .map_err(|_| CommandError::InvalidFolder)?;
         app.state::<Library>().add(&path)?;
+        app.state::<LiveUpdates>().refresh();
         Ok(true)
     })
     .await
@@ -116,8 +118,14 @@ async fn add_folder(app: AppHandle) -> Result<bool, CommandError> {
 }
 
 #[tauri::command]
-async fn remove_folder(library: State<'_, Library>, id: u32) -> Result<(), CommandError> {
-    Ok(library.remove(id)?)
+async fn remove_folder(
+    app: AppHandle,
+    library: State<'_, Library>,
+    id: u32,
+) -> Result<(), CommandError> {
+    library.remove(id)?;
+    app.state::<LiveUpdates>().refresh();
+    Ok(())
 }
 
 #[tauri::command]
@@ -126,14 +134,26 @@ async fn get_folders(library: State<'_, Library>) -> Result<Vec<Folder>, Command
 }
 
 #[tauri::command]
+async fn get_cover(
+    artwork: State<'_, Artwork>,
+    id: u32,
+    large: bool,
+) -> Result<Option<String>, CommandError> {
+    Ok(artwork.get(id, large).await)
+}
+
+pub fn publish_scan(app: &AppHandle, progress: &Progress) {
+    let _ = app.emit("library://scan_progress", progress);
+    if !progress.running {
+        app.state::<Artwork>().clean();
+        let _ = app.emit("library://changed", ());
+    }
+}
+
+#[tauri::command]
 async fn rescan(app: AppHandle) -> Result<(), CommandError> {
     tauri::async_runtime::spawn_blocking(move || {
-        app.state::<Library>().scan(|progress| {
-            let _ = app.emit("library://scan_progress", progress);
-            if !progress.running {
-                let _ = app.emit("library://changed", ());
-            }
-        })
+        app.state::<Library>().scan(|p| publish_scan(&app, p))
     })
     .await
     .map_err(|_| CommandError::StorageUnavailable)??;
@@ -230,6 +250,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
         remove_folder,
         get_folders,
         rescan,
+        get_cover,
         cancel_scan,
         scan_progress,
         get_tracks,

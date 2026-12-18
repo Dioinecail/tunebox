@@ -66,9 +66,9 @@
       if (action === "add") {
         if (!await commands.addFolder()) return;
         navigate(null);
-        await refresh();
       }
-      if (action === "scan" || action === "add") await commands.rescan();
+      // Adding a root already schedules reconciliation after the watch is armed.
+      if (action === "scan") await commands.rescan();
       await refresh();
     } catch (e) {
       error = e === "InvalidFolder" ? "Choose an accessible music folder."
