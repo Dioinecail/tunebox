@@ -5,7 +5,7 @@ mod persistence;
 mod tests;
 
 use super::eq::{Edit, EqError, EqState, Equalizer};
-use super::library::Library;
+use super::library::{Browse, Library};
 use super::queue::{Entry, Queue, Repeat, TrackRef};
 use decoder::Source;
 use output::Output;
@@ -24,11 +24,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 #[derive(serde::Deserialize, Type)]
 pub enum Context {
-    View {
-        folder: Option<u32>,
-        query: String,
-        start: Option<u32>,
-    },
+    View { view: Browse, start: Option<u32> },
     Album(u32),
 }
 pub enum Command {
@@ -453,14 +449,9 @@ impl Engine {
             }
             Command::Context(context) => {
                 let (tracks, start) = match context {
-                    Context::View {
-                        folder,
-                        query,
-                        start,
-                    } => (
-                        self.library.selection(folder, &query),
-                        start.map(TrackRef::Local),
-                    ),
+                    Context::View { view, start } => {
+                        (self.library.selection(&view), start.map(TrackRef::Local))
+                    }
                     Context::Album(id) => (self.library.album(id), None),
                 };
                 match tracks {

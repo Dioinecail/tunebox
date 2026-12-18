@@ -1,5 +1,9 @@
 <script lang="ts">
   const paths = {
+    Artist: "M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-1a8 6 0 0 1 16 0v1",
+    Album: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+    Genre: "M3 4h9l9 9-8 8-10-10ZM8 8h.1",
+    right: "M9 6l6 6-6 6",
     eq: "M4 8v8M9 4v16M14 10v4M19 6v12",
     next: "M5 5v14l11-7ZM19 5v14",
     prev: "M19 5v14L8 12ZM5 5v14",

@@ -1,7 +1,7 @@
 # Tunebox
 
 Windows 10/11 desktop music player built with Tauri 2, Rust and Svelte 5.
-Phase 3A adds a live stereo equalizer and saved sound profiles.
+Phase 4 adds library browsing, indexed search and per-view sorting.
 
 ## Run
 
@@ -27,8 +27,17 @@ npm start
 - **Add folder** indexes audio files in the selected folder and its subfolders.
   Overlapping folders share entries. Songs appear in batches before background
   hashing finishes. Hashing reads the full files once to support future relinking.
-- Filter by title, artist or album. Use **••• → Song details** to inspect a song's tags,
-  path, duration, dates and metadata errors. Select a folder to narrow the list.
+- Browse **Artists**, **Albums** or **Genres**. Searching these views finds
+  groups with matching songs. Opening a group shows all its songs. Expand
+  a folder to browse its indexed subfolders; each selection includes descendants.
+- Search by title, artist, album, album artist or genre. Words can match
+  different fields, including parts of words. Use **••• → Song details** for
+  tags, file paths, dates and metadata errors.
+- Choose title, artist, album, genre, year, date added or date modified and
+  use the arrow to reverse the sort. Album order keeps discs and tracks in
+  sequence. Missing track numbers sort last, with title and ID breaking ties.
+  The WebView saves the last location and separate sort choices for All songs,
+  Artists, Albums, Genres and Folders.
 - **Rescan** updates changed files. An unchanged library loads from SQLite on
   startup. **Cancel scan** keeps committed batches; rescan to finish later.
   Offline folders retain their cached tracks. Missing files are marked after
@@ -36,7 +45,7 @@ npm start
 - Select a folder and choose **Remove folder** to hide its tracks without
   touching files. Tracks covered by another selected folder stay visible.
 
-The library and preferences live in
+The library and playback settings live in
 `%APPDATA%\com.cptcrabhands.tunebox\tunebox.sqlite3`. Migrations run
 in order; existing databases are backed up alongside the original before upgrades.
 
@@ -100,6 +109,33 @@ npm run tauri -- build --debug --no-bundle
 Run the resulting `src-tauri\target\debug\tunebox.exe` without a dev server.
 Windows CI checks the generated bindings, tests, formatting, Clippy, Svelte types
 and a release build. Keep both lockfiles and the generated bindings in Git.
+
+## Browse benchmark
+
+```powershell
+cargo test --manifest-path src-tauri/Cargo.toml --locked --lib benchmark_browse -- --ignored --nocapture
+```
+
+Windows 10, Intel Core i7-9700K, debug build, bundled SQLite. The test
+creates 50,000 synthetic tracks under one root, with 500 artists, 5,000
+album/credit pairs, 20 genres and shuffled title order. Times are means
+of five warm runs after one warm-up, in milliseconds. Pages contain 175
+rows. Measurements include Rust row conversion and exclude the 180 ms
+input debounce, IPC and rendering.
+
+| Query | First page | First page + count | Last page |
+| --- | ---: | ---: | ---: |
+| All songs, range across 7 sorts × 2 directions | 1.80–2.27 | 3.06–3.66 | 5.64–6.47 |
+| `song 012` (200 matches) | 4.09 | 6.18 | 4.18 |
+| `song` (50,000 matches) | 30.44 | 86.29 | 63.62 |
+| `so` (short substring, 50,000 matches) | 2.17 | 22.47 | 21.13 |
+
+`EXPLAIN QUERY PLAN` shows ordered index scans for unfiltered pages in
+both directions. Caching folder membership removes a correlated lookup
+per skipped row. Descending albums use a separate index to preserve track
+order. Single-term FTS5 queries check matches in sort order; multi-term
+queries look up matching row IDs and sort those rows. Terms shorter than
+three characters use substring checks because they have no trigrams.
 
 ## Audio checks
 

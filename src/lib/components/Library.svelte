@@ -1,12 +1,26 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { listen } from "@tauri-apps/api/event";
-  import { commands, type Folder, type Progress } from "../bindings";
+  import { commands, type Category, type Group, type Folder, type Progress } from "../bindings";
+  import GroupList from "./GroupList.svelte";
+  import FolderBranch from "./FolderBranch.svelte";
   import Icon from "./Icon.svelte";
   import TrackList from "./TrackList.svelte";
 
   let folders = $state<Folder[]>([]);
   let selected = $state<number | null>(null);
+  const categories: Category[] = ["Artist","Album","Genre"];
+  let category = $state<Category | null>(null);
+  let group = $state<Group | null>(null);
+  let subfolder = $state("");
+
+  function navigate(kind: Category | null, folder: number | null = null, path = "", target: Group | null = null) {
+    category = kind;
+    selected = folder;
+    subfolder = path;
+    group = target;
+    localStorage.setItem("libraryView", JSON.stringify({kind,folder,path,target}));
+  }
   let active = $derived(folders.find(f => f.id === selected));
   let progress = $state<Progress>();
   let pending = $state(false);
@@ -18,6 +32,8 @@
   let lastRefresh = 0;
   let lastUpdated = 0;
   const name = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() || path;
+  let title = $derived(group ? group.name || `Unknown ${group.kind}` : category ? `${category}s` :
+    active ? name(subfolder || active.path) : "All songs");
 
   function update(next: Progress) {
     progress = next;
@@ -30,7 +46,7 @@
 
   async function refresh() {
     folders = await commands.getFolders();
-    if (!folders.some(f => f.id === selected)) selected = null;
+    if (selected !== null && !folders.some(f => f.id === selected)) navigate(null);
     update(await commands.scanProgress());
   }
 
@@ -41,7 +57,7 @@
       if (action === "remove" && selected !== null) await commands.removeFolder(selected);
       if (action === "add") {
         if (!await commands.addFolder()) return;
-        selected = null;
+        navigate(null);
         await refresh();
       }
       if (action === "scan" || action === "add") await commands.rescan();
@@ -55,6 +71,12 @@
   }
 
   onMount(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("libraryView") ?? "null");
+      if (saved && (!saved.kind || categories.includes(saved.kind))) {
+        navigate(saved.kind, saved.folder, saved.path, saved.target);
+      }
+    } catch { localStorage.removeItem("libraryView"); }
     const listener = listen<Progress>("library://scan_progress", event => update(event.payload));
     listener.then(() => run("load")).catch(() => { error = "Couldn’t connect to the library."; });
     return () => { void listener.then(stop => stop()); };
@@ -63,18 +85,20 @@
 
 <div class="workspace">
   <aside>
-    <button class:active={selected === null} onclick={() => selected = null}>
+    <button class:active={!category && selected === null} onclick={() => navigate(null)}>
       <Icon name="music" />All songs
     </button>
+    {#each categories as kind}
+      <button class:active={category === kind} onclick={() => navigate(kind)}><Icon name={kind} />{kind}s</button>
+    {/each}
     <div class="label">
       Folders
       <button title="Add folder" aria-label="Add music folder" disabled={busy} onclick={() => run("add")}><Icon name="add" /></button>
     </div>
     <nav aria-label="Music folders">
       {#each folders as folder (folder.id)}
-        <button title={folder.path} class:active={selected === folder.id} onclick={() => selected = folder.id}>
-          <Icon name="folder" /><span>{name(folder.path)}</span>
-        </button>
+        <FolderBranch root={folder.id} label={name(folder.path)} path="" current={selected === folder.id ? subfolder : null}
+          choose={path => navigate(null,folder.id,path)} {revision} />
       {:else}
         <small>No folders yet</small>
       {/each}
@@ -101,17 +125,23 @@
         <button class="primary" disabled={busy} onclick={() => run("add")}><Icon name="add" />Add folder</button>
       </div>
     {:else}
+      {#if group}<button class="back" onclick={() => navigate(category)}>← All {category}s</button>{/if}
       <div class="heading">
-        <h1 title={active?.path}>{active ? name(active.path) : "All songs"}</h1>
-        {#if active}
+        <h1 title={title}>{title}</h1>
+        {#if active && !subfolder}
           <button disabled={busy} onclick={() => removeDialog.showModal()}>Remove folder</button>
-        {:else}
+        {:else if !category && !active}
           <button class="primary" disabled={busy} onclick={() => run("add")}><Icon name="add" />Add folder</button>
         {/if}
       </div>
-      {#if active}<small title={active.path}>{active.path}</small>{/if}
-      {#key selected}
-        <TrackList folder={selected} {revision} scanning={progress.running} />
+      {#if active}<small title={active.path}>{active.path}{subfolder ? "\\" + subfolder.replace(/\//g,"\\") : ""}</small>{/if}
+      {#if group?.credit}<small>{group.credit}</small>{/if}
+      {#key JSON.stringify([category,group,selected,subfolder])}
+        {#if category && !group}
+          <GroupList kind={category} {revision} choose={target => navigate(category,null,"",target)} />
+        {:else}
+          <TrackList folder={selected} {subfolder} {group} {revision} scanning={progress.running} />
+        {/if}
       {/key}
       {#if progress.running || progress.cancelled || progress.warnings || progress.scanned}
         <div class="status" role="status">
@@ -150,12 +180,14 @@
   .workspace { display: grid; grid-template-columns: clamp(165px, 23vw, 250px) minmax(0,1fr); min-height: 0; }
   aside, main { min-height: 0; display: flex; flex-direction: column; }
   aside { border-right: 1px solid #292e2b; background: #161917; padding: 22px 14px 14px; }
-  aside > button, nav button { width: 100%; justify-content: start; padding: 12px; gap: 12px; }
-  aside button.active { color: var(--accent); background: #293322; }
+  aside > button { width: 100%; justify-content: start; padding: 10px 12px; gap: 12px; }
+  aside button.active { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .back { align-self: start; color: var(--accent); padding-left: 0; }
   .label { display: flex; align-items: center; justify-content: space-between; margin: 22px 0 4px 12px; text-transform: uppercase; font-size: 11px; letter-spacing: 1.5px; color: #99a39c; font-weight: 600; }
-  nav { overflow-y: auto; flex: 1; }
+  nav { overflow: auto; flex: 1; min-height: 60px; }
+  aside { overflow-y: auto; }
   nav small { margin: 8px 12px; display: block; }
-  nav span, small, h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  small, h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   small { color: #97a29b; flex: none; }
   main { padding: 26px clamp(16px,3vw,44px) 0; }
   .heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 5px; }

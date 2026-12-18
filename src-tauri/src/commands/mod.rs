@@ -1,5 +1,5 @@
 mod eq;
-use crate::services::library::QueueRow;
+use crate::services::library::{Browse, Category, GroupRow, QueueRow};
 use crate::services::library::{Folder, Library as LibraryService, Progress, Track, TrackDetail};
 use crate::services::player::{Command, Context, Player, PlayerState};
 use crate::services::queue::{Repeat, TrackRef};
@@ -151,21 +151,36 @@ fn scan_progress(library: State<'_, Library>) -> Result<Progress, CommandError> 
 #[tauri::command]
 async fn get_tracks(
     library: State<'_, Library>,
-    folder: Option<u32>,
-    query: String,
+    view: Browse,
     offset: u32,
     limit: u32,
 ) -> Result<Vec<Track>, CommandError> {
-    Ok(library.tracks(folder, &query, offset, limit)?)
+    Ok(library.tracks(&view, offset, limit)?)
 }
 
 #[tauri::command]
-async fn count_tracks(
+async fn count_tracks(library: State<'_, Library>, view: Browse) -> Result<u32, CommandError> {
+    Ok(library.count(&view)?)
+}
+
+#[tauri::command]
+async fn get_groups(
     library: State<'_, Library>,
-    folder: Option<u32>,
+    kind: Category,
     query: String,
-) -> Result<u32, CommandError> {
-    Ok(library.count(folder, &query)?)
+    descending: bool,
+    offset: u32,
+) -> Result<Vec<GroupRow>, CommandError> {
+    Ok(library.groups(kind, query, descending, offset)?)
+}
+
+#[tauri::command]
+async fn get_children(
+    library: State<'_, Library>,
+    folder: u32,
+    path: String,
+) -> Result<Vec<String>, CommandError> {
+    Ok(library.children(folder, &path)?)
 }
 
 #[tauri::command]
@@ -204,6 +219,8 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
         cancel_scan,
         scan_progress,
         get_tracks,
+        get_groups,
+        get_children,
         count_tracks,
         get_track_detail,
         play_track,

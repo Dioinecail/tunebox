@@ -1,0 +1,389 @@
+use super::{Library, Result, Track, TrackRef, key, track};
+use rusqlite::{params_from_iter, types::Value};
+use serde::{Deserialize, Serialize};
+use specta::Type;
+
+#[derive(Clone, Copy, Deserialize, Type, Default, Debug)]
+pub enum Sort {
+    #[default]
+    Title,
+    Artist,
+    Album,
+    Genre,
+    Year,
+    Added,
+    Modified,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize, Type)]
+pub enum Category {
+    Artist,
+    Album,
+    Genre,
+}
+
+#[derive(Serialize, Deserialize, Type)]
+pub struct Group {
+    pub kind: Category,
+    pub name: String,
+    pub credit: String,
+}
+
+#[derive(Serialize, Type)]
+pub struct GroupRow {
+    pub group: Group,
+    pub songs: u32,
+}
+
+#[derive(Default, Deserialize, Type)]
+pub struct Browse {
+    pub folder: Option<u32>,
+    pub subfolder: String,
+    pub group: Option<Group>,
+    pub query: String,
+    pub sort: Sort,
+    pub descending: bool,
+}
+
+impl Browse {
+    fn order(&self) -> String {
+        let dir = if self.descending { " DESC" } else { "" };
+        let primary = match self.sort {
+            Sort::Title => "",
+            Sort::Artist => "artist COLLATE NOCASE",
+            // Album direction never reverses the running order of a record.
+            Sort::Album => {
+                return format!(
+                    "record_name{dir},credit{dir},coalesce(disc_no,1),track_no IS NULL,track_no,title COLLATE NOCASE,id"
+                );
+            }
+            Sort::Genre => "style",
+            Sort::Year => "year",
+            Sort::Added => "date_added",
+            Sort::Modified => "mtime",
+        };
+        let ties = format!("title COLLATE NOCASE{dir},id{dir}");
+        if primary.is_empty() {
+            ties
+        } else {
+            format!("{primary}{dir},{ties}")
+        }
+    }
+
+    fn filter(&self) -> (String, Vec<Value>) {
+        let mut sql = String::from("FROM library_tracks WHERE 1");
+        let mut args = Vec::new();
+        if let Some(id) = self.folder {
+            sql.push_str(" AND instr(path_key,(SELECT prefix FROM folders WHERE id=?) || ?)=1");
+            args.push(id.into());
+            args.push(relative(&self.subfolder).into());
+        }
+        if let Some(group) = &self.group {
+            match group.kind {
+                Category::Artist => sql.push_str(" AND artist COLLATE NOCASE=?"),
+                Category::Genre => sql.push_str(" AND style=?"),
+                Category::Album => sql.push_str(" AND record_name=? AND credit=?"),
+            }
+            args.push(group.name.clone().into());
+            if matches!(group.kind, Category::Album) {
+                args.push(group.credit.clone().into());
+            }
+        }
+        let mut terms = Vec::new();
+        for word in self.query.split_whitespace().take(32) {
+            if word.chars().count() >= 3 {
+                terms.push(format!("\"{}\"", word.replace('"', "\"\"")));
+            } else {
+                // Trigrams cannot match one or two characters.
+                let n = args.len() + 1;
+                sql.push_str(&format!(" AND (instr(lower(title),?{n}) OR instr(lower(artist),?{n}) OR instr(lower(album),?{n}) OR instr(lower(album_artist),?{n}) OR instr(lower(genre),?{n}))"));
+                args.push(word.to_ascii_lowercase().into());
+            }
+        }
+        if !terms.is_empty() {
+            // For a single term, walk the requested sort index and check FTS
+            // membership. This avoids sorting every match before LIMIT.
+            let id = if terms.len() == 1 { "+id" } else { "id" };
+            sql.push_str(&format!(
+                " AND {id} IN (SELECT rowid FROM song_search WHERE song_search MATCH ?)"
+            ));
+            args.push(terms.join(" AND ").into());
+        }
+        (sql, args)
+    }
+}
+
+fn relative(path: &str) -> String {
+    let normalized = key(path);
+    let part = normalized.trim_matches('/');
+    if part.is_empty() {
+        String::new()
+    } else {
+        format!("{part}/")
+    }
+}
+
+impl Library {
+    pub fn count(&self, view: &Browse) -> Result<u32> {
+        let (filter, args) = view.filter();
+        Ok(self.read()?.query_row(
+            &format!("SELECT count(*) {filter}"),
+            params_from_iter(args),
+            |r| r.get(0),
+        )?)
+    }
+
+    pub fn selection(&self, view: &Browse) -> Result<Vec<TrackRef>> {
+        let (filter, args) = view.filter();
+        let db = self.read()?;
+        let mut stmt =
+            db.prepare_cached(&format!("SELECT id {filter} ORDER BY {}", view.order()))?;
+        Ok(stmt
+            .query_map(params_from_iter(args), |r| Ok(TrackRef::Local(r.get(0)?)))?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn tracks(&self, view: &Browse, offset: u32, limit: u32) -> Result<Vec<Track>> {
+        let (filter, mut args) = view.filter();
+        args.extend([Value::from(limit.min(250)), offset.into()]);
+        let db = self.read()?;
+        let mut stmt = db.prepare_cached(&format!(
+            "SELECT id,title,artist,album,genre,year,date_added,mtime,duration_ms,missing,tag_error
+            {filter} ORDER BY {} LIMIT ? OFFSET ?",
+            view.order()
+        ))?;
+        Ok(stmt
+            .query_map(params_from_iter(args), track)?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn groups(
+        &self,
+        kind: Category,
+        query: String,
+        descending: bool,
+        offset: u32,
+    ) -> Result<Vec<GroupRow>> {
+        let (filter, args) = Browse {
+            query,
+            ..Default::default()
+        }
+        .filter();
+        let (field, artist) = match kind {
+            Category::Album => ("record_name", "credit"),
+            Category::Artist => ("artist COLLATE NOCASE", "''"),
+            Category::Genre => ("style", "''"),
+        };
+        let direction = if descending { "DESC" } else { "ASC" };
+        let db = self.read()?;
+        let mut stmt = db.prepare_cached(&format!(
+            "SELECT {field},{artist},count(*) {filter}
+            GROUP BY 1,2 ORDER BY 1 {direction},2 {direction} LIMIT 101 OFFSET ?"
+        ))?;
+        Ok(stmt
+            .query_map(
+                params_from_iter(args.into_iter().chain([offset.into()])),
+                |r| {
+                    Ok(GroupRow {
+                        group: Group {
+                            kind,
+                            name: r.get(0)?,
+                            credit: r.get(1)?,
+                        },
+                        songs: r.get(2)?,
+                    })
+                },
+            )?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn children(&self, folder: u32, path: &str) -> Result<Vec<String>> {
+        let db = self.read()?;
+        let prefix: String =
+            db.query_row("SELECT prefix FROM folders WHERE id=?", [folder], |r| {
+                r.get(0)
+            })?;
+        let prefix = prefix + &relative(path);
+        // Derive one level from indexed paths, including offline folders.
+        let mut stmt = db.prepare_cached(
+            "SELECT min(path),substr(path_key,length(?1)+1) AS tail
+            FROM tracks WHERE path_key>=?1 AND path_key<?2 AND instr(tail,'/')>0
+            GROUP BY substr(tail,1,instr(tail,'/')-1) ORDER BY 2",
+        )?;
+        let upper = format!("{}0", prefix.trim_end_matches('/'));
+        Ok(stmt
+            .query_map((prefix, upper), |r| {
+                let path: String = r.get(0)?;
+                let tail: String = r.get(1)?;
+                Ok(path
+                    .rsplit(['/', '\\'])
+                    .nth(tail.matches('/').count())
+                    .unwrap_or_default()
+                    .to_owned())
+            })?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        sync::{Arc, Mutex},
+        time::Instant,
+    };
+
+    fn sample(dir: &std::path::Path, n: u32) -> Library {
+        let db = crate::db::open(dir).unwrap();
+        db.execute(
+            "INSERT INTO folders(path,prefix) VALUES('C:/Music','c:/music/')",
+            [],
+        )
+        .unwrap();
+        db.execute("WITH RECURSIVE ids(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM ids WHERE n<?)
+            INSERT INTO tracks(id,path,path_key,title,artist,album,album_artist,genre,year,disc_no,track_no,date_added,size,mtime)
+            SELECT n, 'C:/Music/'||n, 'c:/music/'||n,printf('Song %05d',(n*7919)%50000),
+                'Artist '||(n%500), 'Record '||((n-1)/10%500), 'Band '||((n-1)/5000),
+                'Genre '||(n%20),1970+n%55,1+(n-1)/5%2,5-(n-1)%5,n/100,100,n*171%50000 FROM ids",[n]).unwrap();
+        Library::new(dir, Arc::new(Mutex::new(db))).unwrap()
+    }
+
+    const SORTS: [Sort; 7] = [
+        Sort::Title,
+        Sort::Artist,
+        Sort::Album,
+        Sort::Genre,
+        Sort::Year,
+        Sort::Added,
+        Sort::Modified,
+    ];
+
+    #[test]
+    fn missing_tags_and_compilations_have_stable_groups() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = sample(dir.path(), 5);
+        lib.write().unwrap().execute_batch("
+            UPDATE tracks SET genre=NULL,track_no=NULL,disc_no=NULL,artist='Guest',album_artist=NULL;
+            UPDATE tracks SET album_artist='Various' WHERE id IN (1,2);
+            UPDATE tracks SET artist='Solo' WHERE id=2;
+            UPDATE tracks SET album=NULL WHERE id=5;").unwrap();
+        let albums = lib
+            .groups(Category::Album, String::new(), false, 0)
+            .unwrap();
+        assert_eq!(albums.len(), 3);
+        assert_eq!(albums[0].group.name, "");
+        assert_eq!(albums[1].group.credit, "Guest");
+        assert_eq!(albums[2].group.credit, "Various");
+        assert_eq!(albums[2].songs, 2);
+        assert_eq!(
+            lib.album(1).unwrap(),
+            [TrackRef::Local(1), TrackRef::Local(2)]
+        );
+        let genres = lib
+            .groups(Category::Genre, String::new(), false, 0)
+            .unwrap();
+        assert_eq!(genres.len(), 1);
+        assert_eq!(genres[0].group.name, "");
+        assert_eq!(genres[0].songs, 5);
+    }
+
+    #[test]
+    fn pages_match_playback_and_search_tracks_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = sample(dir.path(), 700);
+        for sort in SORTS {
+            for descending in [false, true] {
+                let view = Browse {
+                    sort,
+                    descending,
+                    query: "ong genre 1".into(),
+                    ..Default::default()
+                };
+                let ids = lib.selection(&view).unwrap();
+                assert!(ids.len() > 250);
+                assert_eq!(ids.len(), lib.count(&view).unwrap() as usize);
+                let pages: Vec<_> = (0..ids.len())
+                    .step_by(100)
+                    .flat_map(|i| lib.tracks(&view, i as u32, 100).unwrap())
+                    .map(|t| TrackRef::Local(t.id))
+                    .collect();
+                assert_eq!(ids, pages);
+            }
+        }
+        let albums = lib.groups(Category::Album, "".into(), false, 0).unwrap();
+        assert_eq!(albums.len(), 70);
+        let view = Browse {
+            group: Some(albums.into_iter().next().unwrap().group),
+            sort: Sort::Album,
+            ..Default::default()
+        };
+        assert_eq!(
+            lib.selection(&view).unwrap(),
+            [5, 4, 3, 2, 1, 10, 9, 8, 7, 6].map(TrackRef::Local)
+        );
+        let find = |s: &str| {
+            lib.count(&Browse {
+                query: s.into(),
+                ..Default::default()
+            })
+            .unwrap()
+        };
+        lib.write()
+            .unwrap()
+            .execute(
+                "UPDATE tracks SET title='Miles \"Blue\"',genre=NULL WHERE id=1",
+                [],
+            )
+            .unwrap();
+        assert_eq!(find("miles \"Blue\""), 1);
+        assert_eq!(find("song"), 699);
+        assert_eq!(find("OR *"), 0);
+        lib.write()
+            .unwrap()
+            .execute("DELETE FROM tracks WHERE id=1", [])
+            .unwrap();
+        assert_eq!(find("miles"), 0);
+    }
+
+    #[test]
+    #[ignore = "50k SQLite browse benchmark"]
+    fn benchmark_browse() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = sample(dir.path(), 50000);
+        for (sort, query, descending) in SORTS
+            .into_iter()
+            .flat_map(|s| [(s, "", false), (s, "", true)])
+            .chain([
+                (Sort::Title, "song 012", false),
+                (Sort::Title, "song", false),
+                (Sort::Title, "so", false),
+            ])
+        {
+            let view = Browse {
+                sort,
+                descending,
+                query: query.into(),
+                ..Default::default()
+            };
+            let (sql, args) = view.filter();
+            let plan=lib.read().unwrap().prepare(&format!("EXPLAIN QUERY PLAN SELECT id,title,artist,album,mtime {sql} ORDER BY {} LIMIT 175 OFFSET 49000",view.order())).unwrap()
+                .query_map(params_from_iter(args),|r|r.get::<_,String>(3)).unwrap().collect::<rusqlite::Result<Vec<_>>>().unwrap();
+            let count = lib.count(&view).unwrap();
+            let mut times = [0.; 3];
+            for i in 0..6 {
+                let start = Instant::now();
+                lib.tracks(&view, 0, 175).unwrap();
+                let page = start.elapsed();
+                lib.count(&view).unwrap();
+                let both = start.elapsed();
+                lib.tracks(&view, count.saturating_sub(175), 175).unwrap();
+                if i > 0 {
+                    for (sum, d) in times.iter_mut().zip([page, both, start.elapsed() - both]) {
+                        *sum += d.as_secs_f64() * 200.;
+                    }
+                }
+            }
+            println!("{sort:?} desc={descending} '{query}' {count}: {times:.2?} {plan:?}");
+        }
+    }
+}

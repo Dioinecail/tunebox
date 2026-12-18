@@ -1,3 +1,5 @@
+mod browse;
+pub use browse::{Browse, Category, GroupRow};
 mod metadata;
 mod scan;
 #[cfg(test)]
@@ -38,6 +40,10 @@ pub struct Track {
     pub(super) title: String,
     pub(super) artist: String,
     album: Option<String>,
+    genre: Option<String>,
+    year: Option<u32>,
+    date_added: f64,
+    modified: f64,
     pub(super) duration_ms: Option<u32>,
     pub(super) missing: bool,
     tag_error: Option<String>,
@@ -63,6 +69,10 @@ fn track(row: &Row) -> rusqlite::Result<Track> {
         title: row.get("title")?,
         artist: row.get("artist")?,
         album: row.get("album")?,
+        genre: row.get("genre")?,
+        year: row.get("year")?,
+        date_added: row.get("date_added")?,
+        modified: row.get::<_, f64>("mtime")? / 1e9,
         duration_ms: row.get("duration_ms")?,
         missing: row.get("missing")?,
         tag_error: row.get("tag_error")?,
@@ -78,17 +88,13 @@ fn key(path: &str) -> String {
     normalized.trim_start_matches("//?/").to_owned()
 }
 
-const FILTER: &str = "FROM library_tracks WHERE
-    (?1 IS NULL OR instr(path_key, (SELECT prefix FROM folders WHERE id=?1))=1)
-    AND (?2='' OR instr(lower(title),lower(?2)) OR instr(lower(artist),lower(?2))
-         OR instr(lower(album),lower(?2)))";
-
 impl Library {
     pub fn new(dir: &Path, writer: Arc<Mutex<Connection>>) -> Result<Self> {
         let reader = Connection::open_with_flags(
             dir.join("tunebox.sqlite3"),
             OpenFlags::SQLITE_OPEN_READ_ONLY,
         )?;
+        reader.pragma_update(None, "cache_size", -32768)?;
         Ok(Self {
             writer,
             reader: Mutex::new(reader),
@@ -161,30 +167,12 @@ impl Library {
         self.cancel.store(true, Ordering::Relaxed);
     }
 
-    pub fn count(&self, folder: Option<u32>, query: &str) -> Result<u32> {
-        Ok(self
-            .read()?
-            .query_row(&format!("SELECT count(*) {FILTER}"), (folder, query), |r| {
-                r.get(0)
-            })?)
-    }
-
-    pub fn selection(&self, folder: Option<u32>, query: &str) -> Result<Vec<TrackRef>> {
-        let db = self.read()?;
-        let mut stmt = db.prepare(&format!(
-            "SELECT id {FILTER} ORDER BY title COLLATE NOCASE,id"
-        ))?;
-        Ok(stmt
-            .query_map((folder, query), |r| Ok(TrackRef::Local(r.get(0)?)))?
-            .collect::<rusqlite::Result<_>>()?)
-    }
-
     pub fn album(&self, id: u32) -> Result<Vec<TrackRef>> {
         let db = self.read()?;
         let mut stmt=db.prepare("SELECT t.id FROM library_tracks t JOIN library_tracks seed ON seed.id=?1
-            WHERE t.album=seed.album COLLATE NOCASE AND seed.album<>''
-            AND coalesce(nullif(t.album_artist,''),t.artist)=coalesce(nullif(seed.album_artist,''),seed.artist) COLLATE NOCASE
-            ORDER BY coalesce(t.disc_no,1), t.track_no NULLS LAST,t.title COLLATE NOCASE,t.id")?;
+            WHERE t.record_name=seed.record_name AND seed.record_name<>''
+            AND t.credit=seed.credit
+            ORDER BY coalesce(t.disc_no,1), t.track_no IS NULL,t.track_no,t.title COLLATE NOCASE,t.id")?;
         Ok(stmt
             .query_map([id], |r| Ok(TrackRef::Local(r.get(0)?)))?
             .collect::<rusqlite::Result<_>>()?)
@@ -210,23 +198,6 @@ impl Library {
                 })
             })
             .collect()
-    }
-
-    pub fn tracks(
-        &self,
-        folder: Option<u32>,
-        query: &str,
-        offset: u32,
-        limit: u32,
-    ) -> Result<Vec<Track>> {
-        let db = self.read()?;
-        let mut stmt = db.prepare_cached(&format!(
-            "SELECT id,title,artist,album,duration_ms,missing,tag_error
-            {FILTER} ORDER BY title COLLATE NOCASE,id LIMIT ?3 OFFSET ?4"
-        ))?;
-        Ok(stmt
-            .query_map((folder, query, limit.min(250), offset), track)?
-            .collect::<rusqlite::Result<_>>()?)
     }
 
     pub fn detail(&self, id: u32) -> Result<Option<TrackDetail>> {

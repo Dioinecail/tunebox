@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { commands, type Track_Serialize as Track, type TrackDetail_Serialize as Detail } from "../bindings";
+  import { untrack } from "svelte";
+  import { commands, type Group, type Sort, type Track_Serialize as Track, type TrackDetail_Serialize as Detail } from "../bindings";
   import Icon from "./Icon.svelte";
   import { player, send } from "../stores/player";
 
@@ -11,7 +12,7 @@
 
   function play(id: number) {
     selected = id;
-    void send(commands.playContext({ View: { folder, query, start: id } }));
+    void send(commands.playContext({ View: { view, start: id } }));
   }
 
   function actions(track: Track) {
@@ -19,11 +20,34 @@
     menu.showModal();
   }
 
-  let { folder, revision, scanning }: { folder: number | null; revision: number; scanning: boolean } = $props();
+  let { folder, subfolder, group, revision, scanning }: {
+    folder: number | null; subfolder: string; group: Group | null; revision: number; scanning: boolean
+  } = $props();
+  const sorts: Record<Sort,string> = {
+    Title:"Title", Artist:"Artist", Album:"Album", Genre:"Genre", Year:"Year", Added:"Date added", Modified:"Date modified"
+  };
+  // Library keys this component by the current screen and selection.
+  const pref = untrack(() => `sort:${group?.kind ?? (folder ? "Folders" : "All")}`);
+  const saved = localStorage.getItem(pref)?.split(":");
+  let sort = $state<Sort>(saved && Object.keys(sorts).includes(saved[0]) ? saved[0] as Sort :
+    untrack(() => group?.kind === "Album" ? "Album" : "Title"));
+  let descending = $state(saved?.[1] === "desc");
+  let column = $derived(sort === "Artist" || sort === "Title" ? "Album" : sort);
+  const date = new Intl.DateTimeFormat();
+  function value(track: Track) {
+    switch (column) {
+      case "Genre": return track.genre;
+      case "Year": return track.year?.toString();
+      case "Added": return date.format((track.date_added ?? 0)*1000);
+      case "Modified": return date.format((track.modified ?? 0)*1000);
+      default: return track.album;
+    }
+  }
   const rowHeight = 52;
   const page = 50;
   let search = $state("");
   let query = $state("");
+  let view = $derived({ folder, subfolder, group, query, sort, descending });
   let retry = $state(0);
   let total = $state<number>();
   let scroll = $state(0);
@@ -42,9 +66,16 @@
     if (value === query) return;
     const timer = setTimeout(() => {
       query = value;
-      list.scrollTop = 0;
     }, 180);
     return () => clearTimeout(timer);
+  });
+
+  $effect(() => {
+    void view;
+    localStorage.setItem(pref, `${sort}:${descending ? "desc" : "asc"}`);
+    list.scrollTop = scroll = 0;
+    total = undefined;
+    rows = [];
   });
 
   $effect(() => {
@@ -53,7 +84,7 @@
     void retry;
     let current = true;
     failure = "";
-    commands.countTracks(folder, query).then(count => {
+    commands.countTracks(view).then(count => {
       if (current) total = count;
     }).catch(() => { if (current) failure = "Couldn’t count songs."; });
     return () => { current = false; };
@@ -64,7 +95,7 @@
     void retry;
     const from = start;
     let current = true;
-    commands.getTracks(folder, query, from, limit).then(tracks => {
+    commands.getTracks(view, from, limit).then(tracks => {
       if (!current) return;
       rows = tracks;
       offset = from;
@@ -92,15 +123,24 @@
 <div class="tools">
   <label>
     <Icon name="search" />
-    <input type="search" placeholder="Filter songs" aria-label="Filter by title, artist or album" bind:value={search} />
+    <input type="search" placeholder="Search songs and tags" aria-label="Search songs and tags" bind:value={search} />
   </label>
+  <div class="sorting">
+    <select aria-label="Sort songs by" bind:value={sort}>
+      {#each Object.entries(sorts) as [key, label]}<option value={key}>{label}</option>{/each}
+    </select>
+    <button aria-label={descending ? "Sort ascending" : "Sort descending"}
+      title={descending ? "Descending" : "Ascending"} onclick={() => descending = !descending}>
+      <Icon name={descending ? "down" : "up"} />
+    </button>
+  </div>
   {#if total !== undefined}<span>{total.toLocaleString()} {total === 1 ? "song" : "songs"}</span>{/if}
-  <button class="play-all" disabled={!total} onclick={() => send(commands.playContext({ View: { folder, query, start: null } }))}>
+  <button class="play-all" disabled={!total || search.trim() !== query} onclick={() => send(commands.playContext({ View: { view, start: null } }))}>
     <Icon name="play" />{query ? "Play results" : folder ? "Play folder" : "Play all"}
   </button>
 </div>
 <div class="grid columns" aria-hidden="true">
-  <span>Title</span><span>Artist</span><span class="album">Album</span><Icon name="clock" />
+  <span>Title</span><span>Artist</span><span class="album">{sorts[column]}</span><Icon name="clock" />
 </div>
 <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to scroll the virtual viewport independently of individual rows.) -->
 <div class="list" role="region" aria-label="Songs" tabindex="0"
@@ -134,7 +174,7 @@
                 {track.title}
               </span>
               <span title={track.artist}>{track.artist}</span>
-              <span class="album" title={track.album ?? ""}>{track.album || "—"}</span>
+              <span class="album" title={value(track) ?? ""}>{value(track) || "—"}</span>
               <span class="duration">{duration(track.duration_ms)}</span>
             </button>
             <button class="action" title="Song actions" aria-label="Actions for {track.title}" onclick={() => actions(track)}>
@@ -191,6 +231,9 @@
   .actions { width: min(320px, 75vw); }
   .actions button:not(.close) { display: flex; width: 100%; justify-content: start; gap: 14px; }
   .play-all { color: var(--accent); margin-left: auto; }
+  .sorting { display: flex; align-items: center; border: 1px solid #323933; border-radius: 9px; }
+  .sorting button { padding: 8px; color: var(--accent); }
+  select { background: #161917; border: none; padding: 8px; border-radius: 9px; color: #eef4ee; font: inherit; }
   .tools, label { display: flex; align-items: center; gap: 10px; color: #9aa59e; font-size: 13px; }
   .tools { margin: 14px 0; justify-content: space-between; flex-wrap: wrap; }
   label { min-width: 0; background: #1c211e; border-radius: 9px; border: 1px solid #323933; padding: 8px 12px; }

@@ -18,11 +18,22 @@ fn full_context_album_and_session_restore() {
         tx.commit().unwrap();
     }
     let folder = library.folders().unwrap()[0].id;
-    let ids = library.selection(Some(folder), "Song").unwrap();
+    let ids = library
+        .selection(&Browse {
+            folder: Some(folder),
+            query: "Song".into(),
+            ..Default::default()
+        })
+        .unwrap();
     assert_eq!(ids.len(), 305);
     assert_eq!(ids[300], TrackRef::Local(301));
     assert_eq!(
-        library.selection(None, "Song 305").unwrap(),
+        library
+            .selection(&Browse {
+                query: "Song 305".into(),
+                ..Default::default()
+            })
+            .unwrap(),
         [TrackRef::Local(305)]
     );
     assert_eq!(
@@ -101,8 +112,7 @@ fn queue_playback() {
         assert_eq!(s.queue_index, index);
     };
     player.send(Command::Context(Context::View {
-        folder: None,
-        query: String::new(),
+        view: Browse::default(),
         start: None,
     }));
     expect(0);

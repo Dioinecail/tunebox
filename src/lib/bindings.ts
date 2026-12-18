@@ -21,8 +21,10 @@ export const commands = {
 	rescan: (options?: InvokeOptions) => __TAURI_INVOKE<null>("rescan", undefined, options),
 	cancelScan: (options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_scan", undefined, options),
 	scanProgress: (options?: InvokeOptions) => __TAURI_INVOKE<Progress>("scan_progress", undefined, options),
-	getTracks: (folder: number | null, query: string, offset: number, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<Track_Serialize[]>("get_tracks", { folder, query, offset, limit }, options),
-	countTracks: (folder: number | null, query: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("count_tracks", { folder, query }, options),
+	getTracks: (view: Browse_Deserialize, offset: number, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<Track_Serialize[]>("get_tracks", { view, offset, limit }, options),
+	getGroups: (kind: Category, query: string, descending: boolean, offset: number, options?: InvokeOptions) => __TAURI_INVOKE<GroupRow[]>("get_groups", { kind, query, descending, offset }, options),
+	getChildren: (folder: number, path: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("get_children", { folder, path }, options),
+	countTracks: (view: Browse_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<number>("count_tracks", { view }, options),
 	getTrackDetail: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<TrackDetail_Serialize | null>("get_track_detail", { id }, options),
 	playTrack: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("play_track", { id }, options),
 	playContext: (context: Context_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("play_context", { context }, options),
@@ -80,19 +82,39 @@ export const tauriEvents = {
 };
 
 /* Types */
+export type Browse = Browse_Serialize | Browse_Deserialize;
+
+export type Browse_Deserialize = {
+	folder?: number | null,
+	subfolder: string,
+	group?: Group | null,
+	query: string,
+	sort: Sort,
+	descending: boolean,
+};
+
+export type Browse_Serialize = {
+	folder: number | null,
+	subfolder: string,
+	group: Group | null,
+	query: string,
+	sort: Sort,
+	descending: boolean,
+};
+
+export type Category = "Artist" | "Album" | "Genre";
+
 export type CommandError = "PlayerUnavailable" | "InvalidVolume" | "StorageUnavailable" | "ScanBusy" | "InvalidFolder";
 
 export type Context = Context_Serialize | Context_Deserialize;
 
 export type Context_Deserialize = ({ View: {
-	folder?: number | null,
-	query: string,
+	view: Browse_Deserialize,
 	start?: number | null,
 } }) & { Album?: never } | ({ Album: number }) & { View?: never };
 
 export type Context_Serialize = ({ View: {
-	folder: number | null,
-	query: string,
+	view: Browse_Serialize,
 	start: number | null,
 } }) & { Album?: never } | ({ Album: number }) & { View?: never };
 
@@ -143,6 +165,17 @@ export type EqState_Serialize = {
 export type Folder = {
 	id: number,
 	path: string,
+};
+
+export type Group = {
+	kind: Category,
+	name: string,
+	credit: string,
+};
+
+export type GroupRow = {
+	group: Group,
+	songs: number,
 };
 
 export type PlayerState = PlayerState_Serialize | PlayerState_Deserialize;
@@ -199,6 +232,8 @@ export type QueueRow = {
 
 export type Repeat = "Off" | "One" | "All";
 
+export type Sort = "Title" | "Artist" | "Album" | "Genre" | "Year" | "Added" | "Modified";
+
 export type Status = "Stopped" | "Playing" | "Paused";
 
 export type Track = Track_Serialize | Track_Deserialize;
@@ -236,6 +271,10 @@ export type Track_Deserialize = {
 	title: string,
 	artist: string,
 	album?: string | null,
+	genre?: string | null,
+	year?: number | null,
+	date_added: number | null,
+	modified: number | null,
 	duration_ms?: number | null,
 	missing: boolean,
 	tag_error?: string | null,
@@ -246,6 +285,10 @@ export type Track_Serialize = {
 	title: string,
 	artist: string,
 	album: string | null,
+	genre: string | null,
+	year: number | null,
+	date_added: number | null,
+	modified: number | null,
 	duration_ms: number | null,
 	missing: boolean,
 	tag_error: string | null,

@@ -44,8 +44,31 @@ fn recursive_overlap_incremental_and_cached_queries() {
     let folders = library.folders().unwrap();
     assert_eq!(folders.len(), 2);
     let child = Some(folders[1].id);
-    assert_eq!(library.count(child, "").unwrap(), 1);
-    let rows = library.tracks(None, "", 0, 2).unwrap();
+    assert_eq!(
+        library
+            .count(&Browse {
+                folder: child,
+                ..Default::default()
+            })
+            .unwrap(),
+        1
+    );
+    let view = Browse::default();
+    assert_eq!(
+        library.children(folders[0].id, "").unwrap(),
+        ["long-folder-name-for-testing"]
+    );
+    assert_eq!(
+        library
+            .count(&Browse {
+                folder: Some(folders[0].id),
+                subfolder: "long-folder-name-for-testing".into(),
+                ..Default::default()
+            })
+            .unwrap(),
+        1
+    );
+    let rows = library.tracks(&view, 0, 2).unwrap();
     assert_eq!(rows[0].title, "bad");
     assert!(rows[0].tag_error.is_some());
     let id = rows[1].id;
@@ -57,8 +80,16 @@ fn recursive_overlap_incremental_and_cached_queries() {
     );
     drop(library);
     let library = open(dir.path());
-    assert_eq!(library.count(None, "tude").unwrap(), 1);
-    assert_eq!(library.tracks(None, "", 1, 1).unwrap()[0].id, id);
+    assert_eq!(
+        library
+            .count(&Browse {
+                query: "tude".into(),
+                ..Default::default()
+            })
+            .unwrap(),
+        1
+    );
+    assert_eq!(library.tracks(&view, 1, 1).unwrap()[0].id, id);
     library.scan(|_| {}).unwrap();
     assert_eq!(library.progress().unwrap().updated, 0);
     assert_eq!(library.progress().unwrap().hashed, 0);
@@ -75,12 +106,12 @@ fn recursive_overlap_incremental_and_cached_queries() {
             .is_some()
     );
     library.remove(folders[0].id).unwrap();
-    assert_eq!(library.count(None, "").unwrap(), 1);
+    assert_eq!(library.count(&view).unwrap(), 1);
     library.remove(folders[1].id).unwrap();
-    assert_eq!(library.count(None, "").unwrap(), 0);
+    assert_eq!(library.count(&view).unwrap(), 0);
     assert!(song.exists());
     library.add(&nested).unwrap();
-    assert_eq!(library.tracks(None, "", 0, 1).unwrap()[0].id, id);
+    assert_eq!(library.tracks(&view, 0, 1).unwrap()[0].id, id);
 }
 
 #[test]
@@ -93,7 +124,7 @@ fn offline_and_cancelled_scans_do_not_infer_deletion() {
     let library = open(dir.path());
     library.add(&root).unwrap();
     library.scan(|_| {}).unwrap();
-    let row = || library.tracks(None, "", 0, 1).unwrap().remove(0);
+    let row = || library.tracks(&Browse::default(), 0, 1).unwrap().remove(0);
     let id = row().id;
     fs::remove_dir_all(&root).unwrap();
     library.scan(|_| {}).unwrap();
@@ -140,7 +171,12 @@ fn large_library() {
     library
         .scan(|p| {
             if p.running && p.updated > 0 {
-                assert!(!library.tracks(None, "", 0, 100).unwrap().is_empty());
+                assert!(
+                    !library
+                        .tracks(&Browse::default(), 0, 100)
+                        .unwrap()
+                        .is_empty()
+                );
             }
         })
         .unwrap();
@@ -149,9 +185,9 @@ fn large_library() {
     drop(library);
     let start = Instant::now();
     let library = open(dir.path());
-    assert_eq!(library.count(None, "").unwrap(), 10000);
+    assert_eq!(library.count(&Browse::default()).unwrap(), 10000);
     assert_eq!(
-        library.tracks(None, "", 9900, 100).unwrap()[99].title,
+        library.tracks(&Browse::default(), 9900, 100).unwrap()[99].title,
         "09999"
     );
     println!("Reopen, count and last page: {:?}", start.elapsed());
