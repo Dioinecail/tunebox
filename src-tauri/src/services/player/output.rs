@@ -13,6 +13,8 @@ struct Control {
     paused: AtomicBool,
     failed: AtomicBool,
     volume: AtomicU8,
+    underruns: AtomicU32,
+    ending: AtomicBool,
 }
 
 pub(super) struct Output {
@@ -20,11 +22,12 @@ pub(super) struct Output {
     tx: Producer<Tagged>,
     control: Arc<Control>,
     pub rate: u32,
+    pub name: String,
     epoch: u32,
-    sent: u64,
+    pub sent: u64,
 }
 
-struct Render {
+pub(super) struct Render {
     rx: Consumer<Tagged>,
     control: Arc<Control>,
     epoch: u32,
@@ -32,13 +35,15 @@ struct Render {
 }
 
 impl Output {
-    fn pair(rate: u32, volume: u8) -> (Self, Render) {
+    pub(super) fn pair(rate: u32, volume: u8) -> (Self, Render) {
         let (tx, rx) = RingBuffer::new(rate as usize / 5);
         let control = Arc::new(Control {
             epoch: AtomicU32::new(0),
             paused: AtomicBool::new(true),
             failed: AtomicBool::new(false),
             volume: AtomicU8::new(volume),
+            underruns: AtomicU32::new(0),
+            ending: AtomicBool::new(false),
         });
         (
             Self {
@@ -46,6 +51,7 @@ impl Output {
                 tx,
                 control: control.clone(),
                 rate,
+                name: String::new(),
                 epoch: 0,
                 sent: 0,
             },
@@ -58,12 +64,38 @@ impl Output {
         )
     }
 
-    pub fn open(volume: u8) -> Result<Self> {
-        let device = cpal::default_host()
+    pub fn devices() -> Result<Vec<String>> {
+        Ok(cpal::default_host()
+            .output_devices()?
+            .filter_map(|device| device.name().ok())
+            .collect())
+    }
+
+    pub fn default_name() -> Option<String> {
+        cpal::default_host().default_output_device()?.name().ok()
+    }
+
+    pub fn open(volume: u8, preferred: Option<&str>) -> Result<Self> {
+        let host = cpal::default_host();
+        if let Some(name) = preferred
+            && let Ok(mut devices) = host.output_devices()
+            && let Some(device) = devices.find(|d| d.name().ok().as_deref() == Some(name))
+        {
+            match Self::connect(volume, device) {
+                Ok(output) => return Ok(output),
+                Err(e) => tracing::warn!(%e,"Selected device unavailable; using Windows default"),
+            }
+        }
+        let device = host
             .default_output_device()
             .ok_or("No default output device")?;
+        Self::connect(volume, device)
+    }
+
+    fn connect(volume: u8, device: cpal::Device) -> Result<Self> {
         let config = device.default_output_config()?;
         let (mut output, render) = Self::pair(config.sample_rate().0, volume);
+        output.name = device.name()?;
         let stream = match config.sample_format() {
             cpal::SampleFormat::F32 => render.stream::<f32>(&device, &config.config())?,
             cpal::SampleFormat::I16 => render.stream::<i16>(&device, &config.config())?,
@@ -85,6 +117,12 @@ impl Output {
     pub fn failed(&self) -> bool {
         self.control.failed.load(Ordering::Acquire)
     }
+    pub fn underruns(&self) -> u32 {
+        self.control.underruns.load(Ordering::Relaxed)
+    }
+    pub fn ending(&self, value: bool) {
+        self.control.ending.store(value, Ordering::Release);
+    }
     pub fn free(&self) -> usize {
         self.tx.slots()
     }
@@ -94,6 +132,7 @@ impl Output {
 
     pub fn reset(&mut self) {
         self.pause(true);
+        self.ending(false);
         self.epoch = self.epoch.wrapping_add(1);
         self.control.epoch.store(self.epoch, Ordering::Release);
         self.sent = 0;
@@ -132,15 +171,22 @@ impl Render {
     }
 
     // WASAPI callback: only atomics, bounded ring reads, gain and sample conversion.
-    fn fill<T: cpal::SizedSample + cpal::FromSample<f32>>(
+    pub(super) fn fill<T: cpal::SizedSample + cpal::FromSample<f32>>(
         &mut self,
         data: &mut [T],
         channels: usize,
     ) {
         let target = self.control.volume.load(Ordering::Relaxed) as f32 / 100.;
         let mut discard_budget = self.rx.buffer().capacity();
+        let mut starved = false;
         for frame in data.chunks_exact_mut(channels) {
             let mut stereo = [0.; 2];
+            if self.rx.is_empty()
+                && !self.control.paused.load(Ordering::Acquire)
+                && !self.control.ending.load(Ordering::Acquire)
+            {
+                starved = true;
+            }
             while let Ok(&(epoch, _)) = self.rx.peek() {
                 if epoch != self.control.epoch.load(Ordering::Acquire) {
                     if discard_budget == 0 {
@@ -170,6 +216,9 @@ impl Render {
                 frame[1] = T::from_sample(stereo[1]);
                 frame[2..].fill(T::from_sample(0.));
             }
+        }
+        if starved {
+            self.control.underruns.fetch_add(1, Ordering::Relaxed);
         }
     }
 }
@@ -202,5 +251,6 @@ mod tests {
         assert!(samples[..256].iter().all(|&s| s < 0.));
         assert!(samples[256..].iter().all(|&s| s == 0.));
         assert_eq!(out.consumed(), 128);
+        assert_eq!(out.underruns(), 1);
     }
 }

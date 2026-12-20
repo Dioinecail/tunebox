@@ -5,7 +5,7 @@ use symphonia::core::{
     audio::{Channels, SampleBuffer},
     codecs::Decoder,
     errors::Error,
-    formats::{FormatReader, SeekMode, SeekTo},
+    formats::{FormatOptions, FormatReader, SeekMode, SeekTo},
     io::MediaSourceStream,
     probe::Hint,
     units::{Time, TimeBase},
@@ -31,8 +31,12 @@ impl Source {
             hint.with_extension(ext);
         }
         let stream = MediaSourceStream::new(Box::new(File::open(path)?), Default::default());
+        let options = FormatOptions {
+            enable_gapless: true,
+            ..Default::default()
+        };
         let format = symphonia::default::get_probe()
-            .format(&hint, stream, &Default::default(), &Default::default())?
+            .format(&hint, stream, &options, &Default::default())?
             .format;
         let track = format.default_track().ok_or("No audio track")?;
         let params = &track.codec_params;

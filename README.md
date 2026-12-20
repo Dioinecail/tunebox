@@ -1,7 +1,8 @@
 # Tunebox
 
 Windows 10/11 desktop music player built with Tauri 2, Rust and Svelte 5.
-Phase 7 adds cover artwork and live library updates.
+Phase 8 adds Windows integration, gapless predecode and per-user packaging.
+See [Windows release notes](WINDOWS-RELEASE.md) for installation, testing and backup recovery.
 
 ## Run
 
@@ -130,10 +131,33 @@ visible page. Changing the filter afterwards does not change the queue.
   overrides the restored volume on the next launch.
 
 The player thread decodes with Symphonia, converts to stereo and resamples
-to the default device rate with Rubato. A lock-free ring holds up to 200 ms
+to the selected device rate with Rubato. A lock-free ring holds up to 200 ms
 of audio. Seeks invalidate old frames and reset the converter. The WASAPI
 callback applies the current gain as frames leave the ring so volume changes
 do not wait behind buffered audio. Playback continues across WebView reloads.
+
+A separate worker prepares the next queue occurrence, including shuffle and
+repeat, decoding about 250 ms ahead. The player joins the audio in the same
+ring and changes the displayed song when the callback crosses the boundary.
+Changing the next entry cancels its preparation. Encoder padding, slow storage
+or an unreadable next file can still cause an audible break.
+
+## Windows controls
+
+- **Ctrl+,** opens Settings. **Space** toggles playback and **Ctrl+Left/Right**
+  navigates the queue. Shortcuts leave text fields and dialogs alone. Windows
+  media controls show the title and artist and accept transport commands.
+- **Settings → Audio output** follows the Windows default or remembers a
+  device by name. If unavailable, Tunebox tries the default. Check the active
+  output shown under the menu. **Refresh** updates the list after plugging in
+  hardware. Identically named endpoints share one choice.
+- Settings also includes startup volume, accent theme, music folders and
+  diagnostic log export. Logs can contain file paths and panic details.
+- **Close to the notification area** is off initially. When enabled, close
+  hides the window. Click the icon to restore it or right-click → **Quit**.
+- **Open with → Tunebox** replaces the queue with the supplied audio files
+  in the running instance. Their parent folders stay outside the library
+  unless added separately.
 
 ## Equalizer
 
@@ -169,6 +193,7 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked
 # Optional: generate, import, reopen and rescan 10,000 temporary WAV files
 cargo test --manifest-path src-tauri/Cargo.toml --locked large_library -- --ignored --nocapture
 npm run tauri -- build --debug --no-bundle
+npm run tauri -- build  # Release EXE and current-user NSIS installer
 ```
 
 Run the resulting `src-tauri\target\debug\tunebox.exe` without a dev server.

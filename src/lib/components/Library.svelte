@@ -56,6 +56,8 @@
     }
   }
 
+  export function addFolder() { if (!busy) void run("add"); }
+
   async function refresh() {
     folders = await commands.getFolders();
     if (selected !== null && !folders.some(f => f.id === selected)) navigate(null);

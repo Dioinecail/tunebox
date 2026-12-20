@@ -96,6 +96,71 @@ fn player_snapshot(player: State<'_, Player>) -> PlayerState {
 }
 
 #[tauri::command]
+async fn output_devices() -> Result<Vec<String>, CommandError> {
+    tauri::async_runtime::spawn_blocking(Player::devices)
+        .await
+        .map_err(|_| CommandError::PlayerUnavailable)
+}
+
+#[tauri::command]
+async fn set_output_device(
+    player: State<'_, Player>,
+    settings: State<'_, Settings>,
+    name: Option<String>,
+) -> Result<(), CommandError> {
+    settings.set("output_device", name.as_deref())?;
+    dispatch(&player, Command::Device(name))
+}
+
+#[tauri::command]
+fn tray_enabled(app: AppHandle) -> bool {
+    app.tray_by_id("player").is_some()
+}
+
+#[tauri::command]
+fn set_tray(
+    app: AppHandle,
+    settings: State<'_, Settings>,
+    enabled: bool,
+) -> Result<(), CommandError> {
+    crate::desktop::tray(&app, enabled).map_err(|_| CommandError::StorageUnavailable)?;
+    settings.set("tray", enabled.then_some("1"))?;
+    Ok(())
+}
+
+#[tauri::command]
+async fn export_log(app: AppHandle) -> Result<bool, CommandError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(file) = app
+            .dialog()
+            .file()
+            .set_file_name("tunebox.log")
+            .add_filter("Log", &["log"])
+            .blocking_save_file()
+        else {
+            return Ok(false);
+        };
+        let path = file.into_path().map_err(|_| CommandError::InvalidFile)?;
+        if !path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("log"))
+        {
+            return Err(CommandError::InvalidFile);
+        }
+        let source = app
+            .path()
+            .app_log_dir()
+            .map_err(|_| CommandError::StorageUnavailable)?
+            .join("tunebox.log");
+        let data = std::fs::read(source).map_err(|_| CommandError::StorageUnavailable)?;
+        std::fs::write(path, data).map_err(|_| CommandError::StorageUnavailable)?;
+        Ok(true)
+    })
+    .await
+    .map_err(|_| CommandError::StorageUnavailable)?
+}
+
+#[tauri::command]
 async fn add_folder(app: AppHandle) -> Result<bool, CommandError> {
     tauri::async_runtime::spawn_blocking(move || {
         let Some(folder) = app
@@ -255,6 +320,11 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
         eq::rename_eq_profile,
         eq::delete_eq_profile,
         get_startup_volume,
+        output_devices,
+        set_output_device,
+        tray_enabled,
+        set_tray,
+        export_log,
         save_startup_volume,
         add_folder,
         remove_folder,

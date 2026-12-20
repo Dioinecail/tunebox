@@ -98,6 +98,40 @@ fn key(path: &str) -> String {
 }
 
 impl Library {
+    // Open With adds playable queue entries without importing their parent folders.
+    pub fn open_files(&self, paths: &[std::path::PathBuf]) -> Result<Vec<TrackRef>> {
+        let mut tracks = Vec::new();
+        for path in paths {
+            if !metadata::supported(path) || !path.is_file() {
+                continue;
+            }
+            let file = metadata::File::inspect(path)?;
+            let cached=self.read()?.query_row(
+                "SELECT id FROM playable_tracks WHERE path_key=? AND missing=0 AND size=? AND mtime=?",
+                (&file.key,file.stamp.0,file.stamp.1),|r|r.get(0)).optional()?;
+            let id = if let Some(id) = cached {
+                id
+            } else {
+                let tags = file.read();
+                let mut db = self.write()?;
+                let tx = db.transaction()?;
+                tags.save(&tx)?;
+                let id = tx.query_row(
+                    "UPDATE tracks SET standalone=NOT in_library WHERE path_key=? RETURNING id",
+                    [&tags.file.key],
+                    |r| r.get(0),
+                )?;
+                tx.commit()?;
+                id
+            };
+            tracks.push(TrackRef::Local(id));
+        }
+        if tracks.is_empty() {
+            return Err(AppError::InvalidFile);
+        }
+        Ok(tracks)
+    }
+
     pub fn new(dir: &Path, writer: Arc<Mutex<Connection>>) -> Result<Self> {
         let reader = Connection::open_with_flags(
             dir.join("tunebox.sqlite3"),

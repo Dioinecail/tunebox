@@ -2,6 +2,71 @@ use super::*;
 use std::{fs, path::Path};
 
 #[test]
+fn split_pcm_crosses_ring_without_gap_and_queue_edits_cancel_preload() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Arc::new(Mutex::new(crate::db::open(dir.path()).unwrap()));
+    let library = Arc::new(Library::new(dir.path(), db).unwrap());
+    let samples: Vec<_> = (0..1600)
+        .map(|i| (128. + 70. * (i as f64 * 0.217).sin()) as u8)
+        .collect();
+    let mut paths = Vec::new();
+    for (index, part) in samples.chunks(800).enumerate() {
+        let mut data=b"RIFF\x44\x03\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x40\x1f\0\0\x01\0\x08\0data\x20\x03\0\0".to_vec();
+        data.extend_from_slice(part);
+        let path = dir.path().join(format!("part{index}.wav"));
+        fs::write(&path, data).unwrap();
+        paths.push(path);
+    }
+    let items = library.open_files(&paths).unwrap();
+    assert_eq!(library.count(&Browse::default()).unwrap(), 0);
+    let worker = preload::Worker::start(library).unwrap();
+    let settings = EqState::default();
+    for cancel in [false, true] {
+        let (output, mut device) = Output::pair(8000, 100);
+        let mut s = Session {
+            next: None,
+            start_frame: 0,
+            eq: Equalizer::new(8000, &settings),
+            clipped_at: None,
+            source: Source::open(&paths[0], 8000).unwrap(),
+            output,
+            base_ms: 0,
+            draining: None,
+        };
+        let entry = Entry {
+            key: 2,
+            track: items[1],
+        };
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while s.output.queued() < 1600 {
+            assert!(Instant::now() < deadline);
+            s.prepare(&worker, Some(entry), &settings).unwrap();
+            s.pump(true, &settings).unwrap();
+            std::thread::yield_now();
+        }
+        let mut head = [0f32; 1200];
+        device.fill(&mut head, 2);
+        assert!(s.transition().is_none());
+        if cancel {
+            s.prepare(&worker, None, &settings).unwrap();
+            assert!(s.next.is_none());
+            let mut discarded = [1f32; 2000];
+            device.fill(&mut discarded, 2);
+            assert!(discarded.iter().all(|x| *x == 0.));
+            continue;
+        }
+        let mut tail = [0f32; 2000];
+        device.fill(&mut tail, 2);
+        assert!(s.transition().is_some());
+        assert_eq!(s.position(), 100);
+        assert_eq!(s.output.underruns(), 0);
+        for (&frame, &sample) in tail.as_chunks::<2>().0.iter().zip(&samples[600..]) {
+            assert_eq!(frame, [(sample as f32 - 128.) / 128.; 2]);
+        }
+    }
+}
+
+#[test]
 fn full_context_album_and_session_restore() {
     let dir = tempfile::tempdir().unwrap();
     let db = Arc::new(Mutex::new(crate::db::open(dir.path()).unwrap()));
@@ -260,6 +325,23 @@ fn windows_playback() {
     };
     player.send(Command::Play(TrackRef::Local(id("bad.wav"))));
     wait(&|s| s.error.is_some());
+    player.send(Command::Play(TrackRef::Local(id("tone.wav"))));
+    wait(&|s| s.position_ms > 100);
+    player.send(Command::Pause);
+    let paused = wait(&|s| s.status == Status::Paused);
+    for device in Player::devices()
+        .into_iter()
+        .chain(["Tunebox missing device".into()])
+    {
+        player.send(Command::Device(Some(device.clone())));
+        let switched = wait(&|s| s.preferred_device.as_ref() == Some(&device));
+        assert!(switched.status == Status::Paused);
+        assert_eq!(switched.position_ms, paused.position_ms);
+        assert!(switched.active_device.is_some());
+        println!("Requested {device}, active {:?}", switched.active_device);
+    }
+    player.send(Command::Device(None));
+    wait(&|s| s.preferred_device.is_none());
     for name in FORMATS {
         let track = id(name);
         player.send(Command::Play(TrackRef::Local(track)));

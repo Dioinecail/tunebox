@@ -1,5 +1,27 @@
 <script lang="ts">
   import StartupVolume from "./lib/components/StartupVolume.svelte";
+  import Preferences from "./lib/components/Preferences.svelte";
+  import { commands } from "./lib/bindings";
+  import { player, send } from "./lib/stores/player";
+  let editing = $state(false);
+  const accents = { Default: "", Mint: "#97e4c4", Amber: "#fbc779", Lilac: "#c8afff" };
+  let theme = $state(localStorage.getItem("theme") || "Default");
+  $effect(() => {
+    document.body.style.setProperty("--accent", accents[theme as keyof typeof accents] || "");
+    localStorage.setItem("theme", theme);
+  });
+  function shortcut(e: KeyboardEvent) {
+    if (e.defaultPrevented || e.altKey || e.metaKey || document.querySelector("dialog[open]") ||
+      (e.target instanceof HTMLElement && e.target.closest("input,textarea,select,[contenteditable=true]"))) return;
+    if (e.ctrlKey && e.key === ",") settings.showModal();
+    else if (!$player?.queue_len) return;
+    else if (e.ctrlKey && e.key === "ArrowRight") void send(commands.next());
+    else if (e.ctrlKey && e.key === "ArrowLeft") void send(commands.prev());
+    else if (!e.ctrlKey && e.key === " " && !(e.target instanceof HTMLButtonElement)) {
+      if (!e.repeat) void send($player.status === "Playing" ? commands.pause() : commands.resume());
+    } else return;
+    e.preventDefault();
+  }
   import Library from "./lib/components/Library.svelte";
   import { setGroupNavigation } from "./lib/components/GroupLink.svelte";
   import NowPlaying from "./lib/components/NowPlaying.svelte";
@@ -10,6 +32,7 @@
   setGroupNavigation(group => library.openGroup(group));
 </script>
 
+<svelte:window onkeydown={shortcut} />
 <header>
   <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
     <rect width="32" height="32" rx="8" fill="var(--accent)" />
@@ -21,9 +44,12 @@
 </header>
 <Library bind:this={library} />
 <NowPlaying />
-<dialog bind:this={settings} aria-label="Settings">
+<dialog bind:this={settings} aria-label="Settings" ontoggle={() => editing = settings.open}>
   <button class="close" aria-label="Close settings" onclick={() => settings.close()}><Icon name="close" /></button>
-  <StartupVolume />
+  {#if editing}
+    <StartupVolume />
+    <Preferences bind:theme themes={Object.keys(accents)} add={() => { settings.close(); library.addFolder(); }} />
+  {/if}
 </dialog>
 
 <style>

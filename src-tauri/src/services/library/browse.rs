@@ -282,6 +282,77 @@ mod tests {
     ];
 
     #[test]
+    #[ignore = "Windows output and scripts/audio-fixtures.ps1 required"]
+    fn profile_100k() {
+        use crate::services::player::{Command, Player, Status};
+        use std::{fs, thread, time::Duration};
+        let dir = tempfile::tempdir().unwrap();
+        let seed = sample(dir.path(), 100_000);
+        seed.write()
+            .unwrap()
+            .execute(
+                "UPDATE folders SET path=?",
+                [dir.path().join("offline").to_str().unwrap()],
+            )
+            .unwrap();
+        drop(seed);
+        let root = dir.path().join("new");
+        fs::create_dir(&root).unwrap();
+        let tone = std::path::PathBuf::from("target/fixtures/tone.wav")
+            .canonicalize()
+            .unwrap();
+        for n in 0..1500 {
+            fs::copy("target/fixtures/tone.mp3", root.join(format!("{n}.mp3"))).unwrap();
+        }
+        let start = Instant::now();
+        let db = crate::db::open(dir.path()).unwrap();
+        let lib = Arc::new(Library::new(dir.path(), Arc::new(Mutex::new(db))).unwrap());
+        let player = Player::start(lib.clone(), 0, |_, _| {}).unwrap();
+        let startup = start.elapsed();
+        let tracks = lib.open_files(&[tone]).unwrap();
+        lib.add(&root).unwrap();
+        assert_eq!(lib.count(&Browse::default()).unwrap(), 100000);
+        player.send(Command::Files(tracks));
+        player.send(Command::Repeat(crate::services::queue::Repeat::One));
+        while player.snapshot().position_ms == 0 {
+            assert!(start.elapsed() < Duration::from_secs(5));
+            thread::sleep(Duration::from_millis(10));
+        }
+        let scanning = lib.clone();
+        let task = thread::spawn(move || scanning.scan(|_| {}).unwrap());
+        let mut pages = Vec::new();
+        while !task.is_finished() {
+            let now = Instant::now();
+            assert_eq!(lib.tracks(&Browse::default(), 0, 175).unwrap().len(), 175);
+            pages.push(now.elapsed());
+            thread::sleep(Duration::from_millis(15));
+        }
+        task.join().unwrap();
+        pages.sort();
+        let state = player.snapshot();
+        assert!(state.status == Status::Playing);
+        let memory = std::process::Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-Command",
+                &format!("(Get-Process -Id {}).PeakWorkingSet64", std::process::id()),
+            ])
+            .output()
+            .unwrap();
+        println!(
+            "Startup {startup:?}, {} pages median {:?}, p95 {:?}, underruns {}, peak bytes {}",
+            pages.len(),
+            pages[pages.len() / 2],
+            pages[pages.len() * 95 / 100],
+            state.underruns,
+            String::from_utf8_lossy(&memory.stdout)
+        );
+        player.send(Command::Stop);
+        player.flush();
+        assert_eq!(state.underruns, 0);
+    }
+
+    #[test]
     fn missing_tags_and_compilations_have_stable_groups() {
         let dir = tempfile::tempdir().unwrap();
         let lib = sample(dir.path(), 5);

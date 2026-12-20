@@ -5,6 +5,30 @@ use std::sync::{Arc, Mutex};
 pub struct Settings(pub Arc<Mutex<Connection>>);
 
 impl Settings {
+    pub fn tray_enabled(&self) -> Result<bool, AppError> {
+        Ok(self
+            .0
+            .lock()
+            .map_err(|_| AppError::Unavailable)?
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM settings WHERE key='tray' AND value='1')",
+                [],
+                |r| r.get(0),
+            )?)
+    }
+
+    pub fn set(&self, key: &str, value: Option<&str>) -> Result<(), AppError> {
+        let db = self.0.lock().map_err(|_| AppError::Unavailable)?;
+        if let Some(value) = value {
+            db.execute(
+                "INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)",
+                (key, value),
+            )?;
+        } else {
+            db.execute("DELETE FROM settings WHERE key=?", [key])?;
+        }
+        Ok(())
+    }
     pub fn startup_volume(&self) -> Result<u8, AppError> {
         let db = self.0.lock().map_err(|_| AppError::Unavailable)?;
         let value: String = db.query_row(

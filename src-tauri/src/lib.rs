@@ -1,5 +1,6 @@
 mod commands;
 mod db;
+mod desktop;
 mod error;
 mod services;
 
@@ -17,20 +18,44 @@ pub fn export_bindings() {
 }
 
 pub fn run() {
-    tracing_subscriber::fmt::init();
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(desktop::open))
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            if let Err(e) = desktop::logs(&app.path().app_log_dir()?) {
+                tracing_subscriber::fmt::init();
+                tracing::warn!(%e,"File logging unavailable");
+            }
             let dir = app.path().app_data_dir()?;
             let db = Arc::new(Mutex::new(db::open(&dir)?));
             let library = Arc::new(services::library::Library::new(&dir, db.clone())?);
             let settings = services::settings::Settings(db);
             let handle = app.handle().clone();
             let mut last_queue = (0, 0);
+            let media = desktop::media(&handle)
+                .map_err(|e| tracing::warn!(%e,"SMTC unavailable"))
+                .ok();
+            let media = Arc::new(Mutex::new(media));
+            let mut last_track = None;
             let player = Player::start(
                 library.clone(),
                 settings.startup_volume()?,
                 move |event, state| {
+                    if !matches!(event, Event::Position | Event::Profiles | Event::Equalizer) {
+                        let id = state.track.as_ref().map(|track| track.id);
+                        let changed = id != last_track;
+                        last_track = id;
+                        let media = media.clone();
+                        let snapshot = state.clone();
+                        let _ = handle.run_on_main_thread(move || {
+                            if let Ok(mut guard) = media.lock()
+                                && let Some(controls) = guard.as_mut()
+                                && let Err(e) = desktop::update_media(controls, &snapshot, changed)
+                            {
+                                tracing::warn!(%e,"Could not update SMTC");
+                            }
+                        });
+                    }
                     let name = match event {
                         Event::Position => "player://position",
                         Event::TrackChanged => "player://track_changed",
@@ -50,6 +75,7 @@ pub fn run() {
                     }
                 },
             )?;
+            player.monitor_devices()?;
             app.manage(player);
             let cache = app.path().app_cache_dir()?.join("artwork");
             app.manage(services::library::artwork::Artwork::start(
@@ -63,12 +89,30 @@ pub fn run() {
                 move |p| commands::publish_scan(&handle, p),
             )?);
             app.manage(library);
+            if settings.tray_enabled()?
+                && let Err(e) = desktop::tray(app.handle(), true)
+            {
+                tracing::warn!(%e,"Tray unavailable");
+            }
             app.manage(settings);
+            desktop::open(
+                app.handle(),
+                std::env::args_os()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .collect(),
+                std::env::current_dir()?.to_string_lossy().into_owned(),
+            );
             Ok(())
         })
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
                 window.state::<Player>().flush();
+                if window.app_handle().tray_by_id("player").is_some()
+                    && let tauri::WindowEvent::CloseRequested { api, .. } = event
+                    && window.hide().is_ok()
+                {
+                    api.prevent_close();
+                }
             }
         })
         .invoke_handler(commands::builder().invoke_handler())

@@ -1,6 +1,7 @@
 mod decoder;
 mod output;
 mod persistence;
+mod preload;
 #[cfg(test)]
 mod tests;
 
@@ -29,6 +30,10 @@ pub enum Context {
     Playlist { id: u32, entry: Option<u32> },
 }
 pub enum Command {
+    Device(Option<String>),
+    RefreshDevice,
+    Files(Vec<TrackRef>),
+    OpenError(String),
     Eq(
         Edit,
         tokio::sync::oneshot::Sender<std::result::Result<(), EqError>>,
@@ -60,10 +65,10 @@ pub enum Status {
 
 #[derive(Clone, Serialize, Type)]
 pub struct CurrentTrack {
-    id: u32,
-    title: String,
-    artist: String,
-    duration_ms: Option<u32>,
+    pub id: u32,
+    pub title: String,
+    pub artist: String,
+    pub duration_ms: Option<u32>,
 }
 
 #[derive(Clone, Serialize, Type)]
@@ -71,10 +76,13 @@ pub struct PlayerState {
     eq: EqState,
     eq_clipping: bool,
     output_rate: Option<u32>,
+    pub preferred_device: Option<String>,
+    pub active_device: Option<String>,
+    pub underruns: u32,
     revision: u32,
-    status: Status,
-    track: Option<CurrentTrack>,
-    position_ms: u32,
+    pub status: Status,
+    pub track: Option<CurrentTrack>,
+    pub position_ms: u32,
     volume: u8,
     queue_len: u32,
     queue_index: u32,
@@ -106,6 +114,38 @@ pub struct Player {
 }
 
 impl Player {
+    pub fn devices() -> Vec<String> {
+        Output::devices().unwrap_or_default()
+    }
+
+    pub fn monitor_devices(&self) -> std::io::Result<()> {
+        let tx = self.tx.clone();
+        let weak = Arc::downgrade(&self.snapshot);
+        std::thread::Builder::new()
+            .name("audio-devices".into())
+            .spawn(move || {
+                let mut previous = (Output::default_name(), Self::devices());
+                loop {
+                    std::thread::sleep(Duration::from_secs(2));
+                    let Some(snapshot) = weak.upgrade() else {
+                        break;
+                    };
+                    let current = (Output::default_name(), Self::devices());
+                    let retry = snapshot.lock().is_ok_and(|state| {
+                        state.status == Status::Paused
+                            && state.active_device.is_none()
+                            && state.error.is_some()
+                    });
+                    if current != previous || (retry && current.0.is_some()) {
+                        previous = current;
+                        if tx.send(Command::RefreshDevice).is_err() {
+                            break;
+                        }
+                    }
+                }
+            })?;
+        Ok(())
+    }
     pub fn start(
         library: Arc<Library>,
         volume: u8,
@@ -121,6 +161,16 @@ impl Player {
         let shared_entries = entries.clone();
         let track = queue.current().and_then(|e| metadata(&library, e.track));
         let state = PlayerState {
+            preferred_device: library.write().ok().and_then(|db| {
+                db.query_row(
+                    "SELECT value FROM settings WHERE key='output_device'",
+                    [],
+                    |r| r.get(0),
+                )
+                .ok()
+            }),
+            active_device: None,
+            underruns: 0,
             eq: EqState::restore(&library).unwrap_or_else(|error| {
                 tracing::warn!(?error, "Could not restore equalizer");
                 EqState::default()
@@ -145,10 +195,13 @@ impl Player {
         };
         let snapshot = Arc::new(Mutex::new(state.clone()));
         let shared = snapshot.clone();
+        let worker = preload::Worker::start(library.clone())?;
         std::thread::Builder::new()
             .name("tunebox-player".into())
             .spawn(move || {
                 let mut engine = Engine {
+                    worker,
+                    disconnected: false,
                     library,
                     state,
                     session: None,
@@ -213,6 +266,8 @@ fn metadata(library: &Library, track: TrackRef) -> Option<CurrentTrack> {
 }
 
 struct Engine {
+    worker: preload::Worker,
+    disconnected: bool,
     library: Arc<Library>,
     state: PlayerState,
     session: Option<Session>,
@@ -220,6 +275,8 @@ struct Engine {
 }
 
 struct Session {
+    next: Option<preload::Pending>,
+    start_frame: u64,
     eq: Equalizer,
     clipped_at: Option<Instant>,
     source: Source,
@@ -230,11 +287,15 @@ struct Session {
 
 impl Session {
     fn position(&self) -> u32 {
-        self.base_ms
-            .saturating_add((self.output.consumed() * 1000 / self.output.rate as u64) as u32)
+        self.base_ms.saturating_add(
+            (self.output.consumed().saturating_sub(self.start_frame) * 1000
+                / self.output.rate as u64) as u32,
+        )
     }
 
     fn seek(&mut self, ms: u32, settings: &EqState) -> Result<()> {
+        self.next = None;
+        self.start_frame = 0;
         self.output.reset();
         self.source.seek(ms)?;
         self.eq = Equalizer::new(self.output.rate, settings);
@@ -242,6 +303,42 @@ impl Session {
         self.base_ms = ms;
         self.draining = None;
         Ok(())
+    }
+
+    fn prepare(
+        &mut self,
+        worker: &preload::Worker,
+        entry: Option<Entry>,
+        settings: &EqState,
+    ) -> Result<()> {
+        if self.next.as_ref().map(|p| p.entry) != entry {
+            // If some future frames have already entered the ring, invalidate the
+            // epoch and rebuild the audible tail before accepting a replacement.
+            if self.next.take().is_some_and(|p| p.boundary.is_some()) {
+                self.seek(self.position(), settings)?;
+            }
+            self.next = entry.and_then(|e| worker.prepare(e, self.output.rate));
+        }
+        if let Some(next) = &mut self.next {
+            next.poll();
+        }
+        Ok(())
+    }
+
+    fn transition(&mut self) -> Option<CurrentTrack> {
+        let next = self.next.as_mut()?;
+        let boundary = next.boundary?;
+        if self.output.consumed() < boundary {
+            return None;
+        }
+        let ready = next.ready.take()?;
+        self.source = ready.source;
+        self.next = None;
+        self.base_ms = 0;
+        self.start_frame = boundary;
+        self.draining = None;
+        self.output.ending(false);
+        Some(ready.track)
     }
 
     // Decode at most one packet per turn so transport commands can interrupt
@@ -257,26 +354,40 @@ impl Session {
             if self.source.pending.is_empty() && !self.source.eof {
                 self.source.decode_packet()?;
             }
-            let n = self.output.free().min(self.source.pending.len());
+            let mut pending = &mut self.source.pending;
+            if self.source.eof
+                && pending.is_empty()
+                && self.output.sent > self.start_frame
+                && let Some(next) = self.next.as_mut()
+                && let Some(ready) = next.ready.as_mut()
+            {
+                next.boundary.get_or_insert(self.output.sent);
+                pending = &mut ready.source.pending;
+            }
+            let n = self.output.free().min(pending.len());
             if n > 0 {
                 self.eq.update(settings);
                 let mut peak = 0f32;
-                self.output
-                    .write(self.source.pending.drain(..n).map(|input| {
-                        let frame = self.eq.process(input);
-                        peak = peak.max(frame[0].abs()).max(frame[1].abs());
-                        frame
-                    }));
+                self.output.write(pending.drain(..n).map(|input| {
+                    let frame = self.eq.process(input);
+                    peak = peak.max(frame[0].abs()).max(frame[1].abs());
+                    frame
+                }));
                 if peak > 1.0 {
                     self.clipped_at = Some(Instant::now());
                 }
             }
         }
+        self.output.ending(
+            self.source.eof
+                && self.source.pending.is_empty()
+                && self.next.as_ref().is_none_or(|p| p.boundary.is_none()),
+        );
         if self.source.eof || self.output.queued() >= self.output.rate as usize / 20 {
             self.output.pause(false);
         }
         if self.source.eof && self.source.pending.is_empty() && self.output.queued() == 0 {
-            if self.output.consumed() == 0 && self.base_ms == 0 {
+            if self.output.consumed() == self.start_frame && self.base_ms == 0 {
                 return Err("No decodable audio".into());
             }
             // Let the device present the final callback before dropping the stream.
@@ -372,9 +483,25 @@ impl Engine {
                     event = Some(Event::Error);
                 }
             }
+            if self.session.as_ref().is_some_and(|s| s.output.failed()) {
+                event = Some(self.reconnect());
+            }
             if let Some(session) = &mut self.session {
                 let playing = self.state.status == Status::Playing;
-                let result = session.pump(playing, &self.state.eq);
+                let next = self.queue.next(true);
+                let result = session
+                    .prepare(
+                        &self.worker,
+                        next.map(|i| self.queue.entries()[i]),
+                        &self.state.eq,
+                    )
+                    .and_then(|_| session.pump(playing, &self.state.eq));
+                if let Some(track) = session.transition() {
+                    self.state.track = Some(track);
+                    self.queue.cursor = next.expect("preloaded entry");
+                    event = Some(Event::TrackChanged);
+                }
+                self.state.underruns = session.output.underruns();
                 let position = session.position();
                 self.state.position_ms = self
                     .state
@@ -411,6 +538,9 @@ impl Engine {
                 event.get_or_insert(Event::Equalizer);
             }
             if let Some(event) = event {
+                if self.session.is_none() {
+                    self.state.active_device = None;
+                }
                 self.state.queue_len = self.queue.entries().len() as u32;
                 self.state.queue_index = self.queue.cursor as u32;
                 self.state.shuffle = self.queue.shuffled();
@@ -442,9 +572,62 @@ impl Engine {
         Event::Error
     }
 
+    fn reconnect(&mut self) -> Event {
+        let paused = self.state.status == Status::Paused && !self.disconnected;
+        if let Some(session) = self.session.take() {
+            self.state.position_ms = session.position();
+        }
+        let ms = self.state.position_ms;
+        let previous = self.state.track.clone();
+        let event = self.start_current(false, ms);
+        if self.session.is_none() {
+            self.disconnected = !paused;
+            self.state.track = previous;
+            self.state.status = Status::Paused;
+            self.state.position_ms = ms;
+        } else if paused {
+            self.state.status = Status::Paused;
+        }
+        event
+    }
+
     fn apply(&mut self, command: Command) -> Event {
+        if matches!(
+            command,
+            Command::Stop | Command::Pause | Command::Remove(_) | Command::Next | Command::Previous
+        ) {
+            self.disconnected = false;
+        }
         self.state.error = None;
         match command {
+            Command::OpenError(message) => {
+                self.state.error = Some(message);
+                return Event::Error;
+            }
+            Command::Files(tracks) => {
+                self.queue.replace(tracks, Some(0));
+                self.changed();
+                return self.start_current(false, 0);
+            }
+            Command::Device(name) => {
+                self.state.preferred_device = name;
+                if self.session.is_some() || self.disconnected {
+                    return self.reconnect();
+                }
+            }
+            Command::RefreshDevice => {
+                let desired = self
+                    .state
+                    .preferred_device
+                    .clone()
+                    .filter(|d| Player::devices().contains(d))
+                    .or_else(Output::default_name);
+                if self.disconnected
+                    || (self.session.is_some() && desired != self.state.active_device)
+                {
+                    return self.reconnect();
+                }
+            }
             Command::Play(track) => {
                 self.queue.replace(vec![track], Some(0));
                 self.changed();
@@ -542,7 +725,10 @@ impl Engine {
             Command::Resume => {
                 if let Some(s) = &self.session {
                     self.state.status = Status::Playing;
-                    s.output.pause(false);
+                    // A device switch or seek while paused may need a fresh preroll.
+                    if s.output.queued() > 0 {
+                        s.output.pause(false);
+                    }
                 } else if self.queue.current().is_some() {
                     let ms = if self.state.status == Status::Paused {
                         self.state.position_ms
@@ -608,6 +794,7 @@ impl Engine {
     }
 
     fn start_current(&mut self, backward: bool, ms: u32) -> Event {
+        self.disconnected = false;
         self.session = None;
         self.state.track = None;
         let mut last_error: Box<dyn std::error::Error> = "No available tracks".into();
@@ -631,10 +818,12 @@ impl Engine {
             // Device failures affect every song. Open once per transition, not once per candidate.
             let device = match output.take() {
                 Some(device) => device,
-                None => match Output::open(self.state.volume) {
-                    Ok(device) => device,
-                    Err(e) => return self.fail("Couldn’t open audio output", e),
-                },
+                None => {
+                    match Output::open(self.state.volume, self.state.preferred_device.as_deref()) {
+                        Ok(device) => device,
+                        Err(e) => return self.fail("Couldn’t open audio output", e),
+                    }
+                }
             };
             let offset = if index == first { ms } else { 0 };
             let decoded = Source::open(detail.path.as_ref(), device.rate).and_then(|mut source| {
@@ -655,7 +844,10 @@ impl Engine {
                     self.state.position_ms = offset;
                     self.state.status = Status::Playing;
                     self.state.output_rate = Some(device.rate);
+                    self.state.active_device = Some(device.name.clone());
                     self.session = Some(Session {
+                        next: None,
+                        start_frame: 0,
                         eq: Equalizer::new(device.rate, &self.state.eq),
                         clipped_at: None,
                         source,
