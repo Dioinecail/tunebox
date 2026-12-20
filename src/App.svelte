@@ -56,7 +56,7 @@
   :global(body) {
     margin: 0;
     color-scheme: dark;
-    --accent: #c3fa77;
+    --accent: #77abfa;
     color: #f5f6f3;
     background: #111413;
     font: 16px "Segoe UI", sans-serif;
