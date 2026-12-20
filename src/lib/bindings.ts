@@ -25,7 +25,7 @@ export const commands = {
 	getFolders: (options?: InvokeOptions) => __TAURI_INVOKE<Folder[]>("get_folders", undefined, options),
 	rescan: (options?: InvokeOptions) => __TAURI_INVOKE<null>("rescan", undefined, options),
 	getCover: (id: number, large: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("get_cover", { id, large }, options),
-	getAlbumCover: (name: string, credit: string, full: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("get_album_cover", { name, credit, full }, options),
+	getAlbumCover: (name: string, full: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("get_album_cover", { name, full }, options),
 	cancelScan: (options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_scan", undefined, options),
 	scanProgress: (options?: InvokeOptions) => __TAURI_INVOKE<Progress>("scan_progress", undefined, options),
 	getTracks: (view: Browse_Deserialize, offset: number, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<Track_Serialize[]>("get_tracks", { view, offset, limit }, options),
@@ -47,6 +47,7 @@ export const commands = {
 	reorderPlaylist: (id: number, entries: number[], options?: InvokeOptions) => __TAURI_INVOKE<null>("reorder_playlist", { id, entries }, options),
 	relinkTrack: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("relink_track", { id }, options),
 	getGroups: (kind: Category, query: string, descending: boolean, offset: number, options?: InvokeOptions) => __TAURI_INVOKE<GroupRow_Serialize[]>("get_groups", { kind, query, descending, offset }, options),
+	getAlbumArtists: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("get_album_artists", { name }, options),
 	getChildren: (folder: number, path: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("get_children", { folder, path }, options),
 	countTracks: (view: Browse_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<number>("count_tracks", { view }, options),
 	getTrackDetail: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<TrackDetail_Serialize | null>("get_track_detail", { id }, options),
@@ -237,13 +238,8 @@ export type Group_Deserialize = {
 	kind: Category,
 	name: string,
 	/**
-	 *  Album artist when tagged; empty when tracks carry individual artists.
-	 *  Together with `name` this identifies the album.
-	 */
-	credit: string,
-	/**
-	 *  Display label: the album artist, or the album's artists joined by
-	 *  commas. Truncated visually when it does not fit.
+	 *  Album track artists joined by commas, truncated when they do not fit.
+	 *  Empty for artist and genre groups.
 	 */
 	artists?: string,
 };
@@ -252,13 +248,8 @@ export type Group_Serialize = {
 	kind: Category,
 	name: string,
 	/**
-	 *  Album artist when tagged; empty when tracks carry individual artists.
-	 *  Together with `name` this identifies the album.
-	 */
-	credit: string,
-	/**
-	 *  Display label: the album artist, or the album's artists joined by
-	 *  commas. Truncated visually when it does not fit.
+	 *  Album track artists joined by commas, truncated when they do not fit.
+	 *  Empty for artist and genre groups.
 	 */
 	artists: string,
 };
@@ -441,8 +432,6 @@ export type Track_Deserialize = {
 	title: string,
 	artist: string,
 	album?: string | null,
-	album_credit: string,
-	album_owner: string,
 	genre?: string | null,
 	year?: number | null,
 	date_added: number | null,
@@ -458,8 +447,6 @@ export type Track_Serialize = {
 	title: string,
 	artist: string,
 	album: string | null,
-	album_credit: string,
-	album_owner: string,
 	genre: string | null,
 	year: number | null,
 	date_added: number | null,

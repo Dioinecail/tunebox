@@ -271,7 +271,7 @@
               <GroupLink name={track.artist} />
               <span class="album" title={value(track) ?? ""}>
                 {#if column === "Album" && track.album}
-                  <GroupLink name={track.album} owner={track.album_owner} credit={track.album_credit} />
+                  <GroupLink name={track.album} artists="" />
                 {:else}
                   {value(track) || "—"}
                 {/if}
@@ -318,7 +318,7 @@
       <dt>Custom tags</dt><dd>{detail.track.custom_tags.split("\n").join(" · ") || "—"}</dd>
       <dt>Album</dt><dd>
         {#if detail.track.album}
-          <GroupLink name={detail.track.album} owner={detail.track.album_owner} credit={detail.track.album_credit} close={() => dialog.close()} />
+          <GroupLink name={detail.track.album} artists="" close={() => dialog.close()} />
         {:else}—{/if}
       </dd>
       <dt>Album artist</dt><dd>{detail.album_artist || "—"}</dd>

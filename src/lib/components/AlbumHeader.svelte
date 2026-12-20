@@ -5,7 +5,8 @@
 
   let { album, revision }: { album: Group; revision: number } = $props();
   let title = $derived(album.name || "Unknown Album");
-  let subtitle = $derived(album.artists || album.credit);
+  let fetched = $state("");
+  let subtitle = $derived(fetched || album.artists || "");
   let thumbnail = $state("");
   let image = $state("");
   let dialog: HTMLDialogElement;
@@ -17,9 +18,12 @@
   $effect(() => {
     void revision;
     let active = true;
-    commands.getAlbumCover(album.name, album.credit, false).then(path => {
+    commands.getAlbumCover(album.name, false).then(path => {
       if (active) thumbnail = path ? convertFileSrc(path) : "";
     }).catch(() => { if (active) thumbnail = ""; });
+    commands.getAlbumArtists(album.name).then(artists => {
+      if (active) fetched = artists;
+    }).catch(() => {});
     return () => { active = false; };
   });
 
@@ -34,7 +38,7 @@
     image = thumbnail;
     dialog.showModal();
     try {
-      const path = await commands.getAlbumCover(album.name, album.credit, true);
+      const path = await commands.getAlbumCover(album.name, true);
       if (dialog.open && path) image = convertFileSrc(path);
     } catch { /* The cached thumbnail remains available. */ }
   }

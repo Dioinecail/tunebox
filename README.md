@@ -52,9 +52,8 @@ with the new portable version. Keep `Data` in place.
   hashing finishes. Hashing reads the full files once to support future relinking.
 - Browse **Artists**, **Albums** or **Genres**. Searching these views finds
   groups with matching songs. Opening a group shows all its songs. Albums are
-  identified by name and, when tagged, album artist; a multi-artist album
-  without an album artist appears once and lists its artists under the name.
-  Expand a folder to browse its indexed subfolders; each selection includes descendants.
+  grouped by name and list their artists under the name. Tracks carrying
+  different artist or album artist tags stay on one album. Expand a folder to browse its indexed subfolders; each selection includes descendants.
 - Click an artist or album name in a song row to open its full library view
   without changing playback. Artist names also work in playlists, the queue
   and Now Playing. Double-click the song title to play it.
@@ -139,8 +138,8 @@ and **Play results** capture the entire selection, including songs beyond the
 visible page. Changing the filter afterwards does not change the queue.
 
 - Right-click a song or use **•••** for **Play only this song**, **Play album**,
-  **Play next** or **Add to queue**. Albums are grouped by album name and, when
-  tagged, album artist, and played in disc and track order.
+  **Play next** or **Add to queue**. Albums are grouped by name and played in
+  disc and track order.
 - Open **Queue** at the right of the player bar to jump to a song, move an
   entry up or down, or remove it. Click the position counter to find the
   current entry. Each occurrence of a song is independent.

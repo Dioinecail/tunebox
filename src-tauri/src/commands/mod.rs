@@ -215,10 +215,17 @@ async fn get_folders(library: State<'_, Library>) -> Result<Vec<Folder>, Command
 async fn get_album_cover(
     artwork: State<'_, Artwork>,
     name: String,
-    credit: String,
     full: bool,
 ) -> Result<Option<String>, CommandError> {
-    Ok(artwork.album(name, credit, full).await)
+    Ok(artwork.album(name, full).await)
+}
+
+#[tauri::command]
+async fn get_album_artists(
+    library: State<'_, Library>,
+    name: String,
+) -> Result<String, CommandError> {
+    Ok(library.album_artists(&name)?)
 }
 
 #[tauri::command]
@@ -366,6 +373,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
         playlists::reorder_playlist,
         playlists::relink_track,
         get_groups,
+        get_album_artists,
         get_children,
         count_tracks,
         get_track_detail,

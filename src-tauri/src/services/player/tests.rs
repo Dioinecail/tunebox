@@ -103,7 +103,7 @@ fn full_context_album_and_session_restore() {
     );
     assert_eq!(
         library.album(1).unwrap(),
-        [TrackRef::Local(2), TrackRef::Local(1)]
+        [TrackRef::Local(3), TrackRef::Local(2), TrackRef::Local(1)]
     );
 
     let player = Player::start(library.clone(), 30, |_, _| {}).unwrap();

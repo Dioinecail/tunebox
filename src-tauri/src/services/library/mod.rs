@@ -45,8 +45,6 @@ pub struct Track {
     pub(super) title: String,
     pub(super) artist: String,
     album: Option<String>,
-    album_credit: String,
-    album_owner: String,
     genre: Option<String>,
     year: Option<u32>,
     date_added: f64,
@@ -77,8 +75,6 @@ fn track(row: &Row) -> rusqlite::Result<Track> {
         title: row.get("title")?,
         artist: row.get("artist")?,
         album: row.get("album")?,
-        album_credit: row.get("credit")?,
-        album_owner: row.get("album_owner")?,
         genre: row.get("genre")?,
         year: row.get("year")?,
         date_added: row.get("date_added")?,
@@ -88,6 +84,15 @@ fn track(row: &Row) -> rusqlite::Result<Track> {
         tag_error: row.get("tag_error")?,
         custom_tags: row.get("custom_tags")?,
     })
+}
+
+// SQLite aggregates a JSON array so artist names containing commas stay intact.
+fn join_artists(raw: String) -> String {
+    let mut names: Vec<String> = serde_json::from_str(&raw).unwrap_or_default();
+    names.retain(|name| !name.trim().is_empty());
+    names.sort_by_cached_key(|name| name.to_lowercase());
+    names.dedup_by(|a, b| a.to_lowercase() == b.to_lowercase());
+    names.join(", ")
 }
 
 // Keep the original path for display and file I/O, including extended paths.
@@ -251,11 +256,20 @@ impl Library {
         self.cancel.store(true, Ordering::Relaxed);
     }
 
+    pub fn album_artists(&self, name: &str) -> Result<String> {
+        let db = self.read()?;
+        let raw: String = db.query_row(
+            "SELECT json_group_array(DISTINCT artist) FROM library_tracks WHERE record_name=?",
+            [name],
+            |r| r.get(0),
+        )?;
+        Ok(join_artists(raw))
+    }
+
     pub fn album(&self, id: u32) -> Result<Vec<TrackRef>> {
         let db = self.read()?;
         let mut stmt=db.prepare("SELECT t.id FROM library_tracks t JOIN library_tracks seed ON seed.id=?1
             WHERE t.record_name=seed.record_name AND seed.record_name<>''
-            AND t.album_owner=seed.album_owner
             ORDER BY coalesce(t.disc_no,1), t.track_no IS NULL,t.track_no,t.title COLLATE NOCASE,t.id")?;
         Ok(stmt
             .query_map([id], |r| Ok(TrackRef::Local(r.get(0)?)))?

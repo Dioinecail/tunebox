@@ -26,7 +26,7 @@ struct Cache {
 
 enum Job {
     Cover(u32, oneshot::Sender<Option<String>>),
-    Album(String, String, bool, oneshot::Sender<Option<String>>),
+    Album(String, bool, oneshot::Sender<Option<String>>),
     Clean,
 }
 
@@ -52,12 +52,11 @@ impl Artwork {
                 .spawn(move || {
                     while let Ok(job) = rx.recv() {
                         match job {
-                            Job::Album(name, credit, full, reply) => {
-                                let path =
-                                    cache.album(&name, &credit, full).unwrap_or_else(|error| {
-                                        tracing::warn!(%error,"Album artwork unavailable");
-                                        None
-                                    });
+                            Job::Album(name, full, reply) => {
+                                let path = cache.album(&name, full).unwrap_or_else(|error| {
+                                    tracing::warn!(%error,"Album artwork unavailable");
+                                    None
+                                });
                                 let _ = reply.send(path);
                             }
                             Job::Cover(id, reply) => {
@@ -97,11 +96,9 @@ impl Artwork {
         rx.await.ok().flatten()
     }
 
-    pub async fn album(&self, name: String, credit: String, full: bool) -> Option<String> {
+    pub async fn album(&self, name: String, full: bool) -> Option<String> {
         let (tx, rx) = oneshot::channel();
-        self.albums
-            .try_send(Job::Album(name, credit, full, tx))
-            .ok()?;
+        self.albums.try_send(Job::Album(name, full, tx)).ok()?;
         rx.await.ok().flatten()
     }
 }
@@ -115,16 +112,16 @@ fn valid(hash: &str) -> bool {
 }
 
 impl Cache {
-    fn album(&self, name: &str, credit: &str, full: bool) -> super::Result<Option<String>> {
+    fn album(&self, name: &str, full: bool) -> super::Result<Option<String>> {
         // Prefer known covers; a compilation may have art on only one track.
         let ids = self
             .library
             .read()?
             .prepare(
-                "SELECT id FROM library_tracks WHERE record_name=? AND album_owner=? AND missing=0
+                "SELECT id FROM library_tracks WHERE record_name=? AND missing=0
              ORDER BY art_hash IS NULL,id",
             )?
-            .query_map((name, credit), |r| r.get::<_, u32>(0))?
+            .query_map((name,), |r| r.get::<_, u32>(0))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         for id in ids {
             if let Some(path) = self.load(id, true, full)? {
@@ -386,10 +383,9 @@ mod tests {
                 [rows[1].id],
             )
             .unwrap();
-        assert!(cache.album("Demo", "Other", true).unwrap().is_none());
-        let preview = cache.album("Demo", "Compilation", false).unwrap().unwrap();
+        let preview = cache.album("Demo", false).unwrap().unwrap();
         assert_eq!(image::image_dimensions(preview).unwrap(), (300, 300));
-        let full = cache.album("Demo", "Compilation", true).unwrap().unwrap();
+        let full = cache.album("Demo", true).unwrap().unwrap();
         assert_eq!(image::image_dimensions(&full).unwrap(), (64, 40));
         assert_eq!(fs::read(&full).unwrap(), cover);
         for size in SIZES {
