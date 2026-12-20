@@ -13,10 +13,40 @@ use std::{
     time::Duration,
 };
 use tauri::{
-    AppHandle, Manager,
+    AppHandle, Emitter, Manager,
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
+
+// Keep the paths on the native side. The webview may accept only the latest
+// Explorer drop, once, after hit-testing the sidebar in CSS pixels.
+#[derive(Default)]
+pub struct FolderDrop(Mutex<(u32, Vec<PathBuf>)>);
+
+impl FolderDrop {
+    pub fn take(&self, id: u32) -> Option<Vec<PathBuf>> {
+        let mut last = self.0.lock().ok()?;
+        (last.0 == id && !last.1.is_empty()).then(|| std::mem::take(&mut last.1))
+    }
+
+    pub fn event(&self, window: &tauri::Window, event: &tauri::DragDropEvent) {
+        use tauri::DragDropEvent::*;
+        let (position, id) = match event {
+            Enter { position, .. } | Over { position } => (position, None),
+            Drop { position, paths } => {
+                let Ok(mut last) = self.0.lock() else { return };
+                last.0 = last.0.wrapping_add(1);
+                last.1.clone_from(paths);
+                (position, Some(last.0))
+            }
+            _ => {
+                let _ = window.emit("library://folder_drag", ());
+                return;
+            }
+        };
+        let _ = window.emit("library://folder_drag", (position.x, position.y, id));
+    }
+}
 
 pub fn logs(dir: &Path) -> std::io::Result<()> {
     fs::create_dir_all(dir)?;

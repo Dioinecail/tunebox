@@ -21,6 +21,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(desktop::open))
         .plugin(tauri_plugin_dialog::init())
+        .manage(desktop::FolderDrop::default())
         .setup(|app| {
             if let Err(e) = desktop::logs(&app.path().app_log_dir()?) {
                 tracing_subscriber::fmt::init();
@@ -105,6 +106,9 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if let tauri::WindowEvent::DragDrop(drag) = event {
+                window.state::<desktop::FolderDrop>().event(window, drag);
+            }
             if matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
                 window.state::<Player>().flush();
                 if window.app_handle().tray_by_id("player").is_some()

@@ -39,6 +39,13 @@
   let dragging = $state<number>();
   let over = $state<number>();
 
+  // Native Windows folder drops take over HTML drag events in WebView2.
+  function dragTarget(e: PointerEvent) {
+    const list = (e.currentTarget as HTMLElement).closest(".list");
+    const row = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-entry-index]");
+    return row && list?.contains(row) ? Number(row.dataset.entryIndex) : undefined;
+  }
+
   function open(next: number) {
     id = next;
     localStorage.setItem("activePlaylist", String(next));
@@ -190,16 +197,26 @@
     <p>Loading playlists…</p>
   {:else if active}
     {#each entries as row, i (row.id)}
-      <div class="entry" class:over={over === i} class:chosen={checked.includes(row.id)} role="group"
-        ondragover={e => { if (dragging !== undefined) { e.preventDefault(); over = i; } }}
-        ondrop={e => {
-          e.preventDefault();
-          if (dragging !== undefined) move(dragging,i);
-          dragging = over = undefined;
-        }}>
-        <span class="grip" role="img" aria-label="Drag to reorder" draggable="true" title="Drag to reorder"
-          ondragstart={e => { dragging = i; e.dataTransfer?.setData("text/plain",String(row.id)); }}
-          ondragend={() => dragging = over = undefined}><Icon name="grip" /></span>
+      <div class="entry" data-entry-index={i} class:over={over === i} class:chosen={checked.includes(row.id)} role="group">
+        <span class="grip" role="img" aria-label="Drag to reorder" title="Drag to reorder"
+          onpointerdown={e => {
+            if (busy || loading || e.button !== 0 || !e.isPrimary) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            dragging = row.id;
+          }}
+          onpointermove={e => {
+            if (dragging !== row.id) return;
+            const list = e.currentTarget.closest(".list")!;
+            const bounds = list.getBoundingClientRect();
+            if (e.clientY < bounds.top + 20) list.scrollTop -= 12;
+            if (e.clientY > bounds.bottom - 20) list.scrollTop += 12;
+            over = dragTarget(e);
+          }}
+          onpointerup={e => {
+            const to = dragTarget(e);
+            if (dragging === row.id && to !== undefined) move(i, to);
+          }}
+          onlostpointercapture={() => dragging = over = undefined}><Icon name="grip" /></span>
         <input type="checkbox" aria-label="Select {i+1}: {row.title}" value={row.id} bind:group={checked} />
         <EntrySong id={row.track_id} number={i+1} title={row.title} artist={row.artist}
           unavailable={row.unavailable} path={row.path} play={() => play(row.id)} />
@@ -243,7 +260,7 @@
   .entry.over { box-shadow: inset 0 2px var(--accent); }
   .entry.chosen { background: color-mix(in srgb, var(--accent) 10%, transparent); }
   .entry button { padding: 8px; }
-  .grip { display: flex; cursor: grab; padding-block: 12px; color: #9aa59e; }
+  .grip { display: flex; cursor: grab; padding-block: 12px; color: #9aa59e; touch-action: none; user-select: none; }
   small { display: block; color: #a3afa8; font-size: 13px; }
   input[type=checkbox] { accent-color: var(--accent); }
   input[type=text] { display: block; margin-block: 20px; width: 100%; font: inherit; padding: 10px; }

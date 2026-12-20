@@ -97,6 +97,14 @@ fn key(path: &str) -> String {
     normalized.trim_start_matches("//?/").to_owned()
 }
 
+#[derive(Default, Serialize, Type)]
+pub struct FolderImport {
+    pub added: u32,
+    pub duplicate: u32,
+    pub nested: u32,
+    pub invalid: u32,
+}
+
 impl Library {
     // Open With adds playable queue entries without importing their parent folders.
     pub fn open_files(&self, paths: &[std::path::PathBuf]) -> Result<Vec<TrackRef>> {
@@ -167,19 +175,50 @@ impl Library {
             .collect::<rusqlite::Result<_>>()?)
     }
 
-    pub fn add(&self, root: &Path) -> Result<()> {
-        if !root.is_dir() || !root.is_absolute() {
-            return Err(AppError::InvalidFolder);
+    #[cfg(test)]
+    pub fn add(&self, root: &Path) -> Result<FolderImport> {
+        self.add_folders(&[root.to_owned()])
+    }
+
+    pub fn add_folders(&self, roots: &[std::path::PathBuf]) -> Result<FolderImport> {
+        let mut report = FolderImport::default();
+        let mut candidates = Vec::new();
+        for root in roots {
+            let Some(path) = root
+                .to_str()
+                .filter(|_| root.is_absolute() && std::fs::read_dir(root).is_ok())
+            else {
+                report.invalid += 1;
+                continue;
+            };
+            let prefix = format!("{}/", key(path).trim_end_matches('/'));
+            candidates.push((prefix, path));
         }
-        let path = root.to_str().ok_or(AppError::InvalidFolder)?;
-        let prefix = format!("{}/", key(path).trim_end_matches('/'));
+        // Parents sort before their children, even when Explorer sends children first.
+        candidates.sort_unstable();
         let _guard = self.idle()?;
-        self.write()?.execute(
-            "INSERT INTO folders(path,prefix) VALUES (?1,?2)
-            ON CONFLICT(prefix) DO UPDATE SET path=excluded.path",
-            [path, &prefix],
-        )?;
-        Ok(())
+        let mut db = self.write()?;
+        let tx = db.transaction()?;
+        for (prefix, path) in candidates {
+            // The trailing separator distinguishes e.g. Music from Music Live.
+            let covered: Option<bool> = tx.query_row(
+                "SELECT prefix=?1 FROM folders WHERE instr(?1,prefix)=1 ORDER BY length(prefix) DESC LIMIT 1",
+                [&prefix], |row| row.get(0)
+            ).optional()?;
+            match covered {
+                Some(true) => report.duplicate += 1,
+                Some(false) => report.nested += 1,
+                None => {
+                    tx.execute(
+                        "INSERT INTO folders(path,prefix) VALUES (?,?)",
+                        (path, prefix),
+                    )?;
+                    report.added += 1;
+                }
+            }
+        }
+        tx.commit()?;
+        Ok(report)
     }
 
     pub fn remove(&self, id: u32) -> Result<()> {

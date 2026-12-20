@@ -20,7 +20,7 @@ export const commands = {
 	setTray: (enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_tray", { enabled }, options),
 	exportLog: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("export_log", undefined, options),
 	saveStartupVolume: (volume: number, options?: InvokeOptions) => __TAURI_INVOKE<number>("save_startup_volume", { volume }, options),
-	addFolder: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("add_folder", undefined, options),
+	addFolder: (dropId: number | null, options?: InvokeOptions) => __TAURI_INVOKE<FolderImport | null>("add_folder", { dropId }, options),
 	removeFolder: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_folder", { id }, options),
 	getFolders: (options?: InvokeOptions) => __TAURI_INVOKE<Folder[]>("get_folders", undefined, options),
 	rescan: (options?: InvokeOptions) => __TAURI_INVOKE<null>("rescan", undefined, options),
@@ -208,6 +208,13 @@ export type EqState_Serialize = {
 export type Folder = {
 	id: number,
 	path: string,
+};
+
+export type FolderImport = {
+	added: number,
+	duplicate: number,
+	nested: number,
+	invalid: number,
 };
 
 export type Group = {

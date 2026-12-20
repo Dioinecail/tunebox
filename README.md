@@ -41,8 +41,10 @@ with the new portable version. Keep `Data` in place.
 
 ## Using the library
 
-- **Add folder** indexes audio files in the selected folder and its subfolders.
-  Overlapping folders share entries. Songs appear in batches before background
+- Drag one or more folders from Windows Explorer onto **Folders** in the left
+  sidebar, or use **+**. Tunebox indexes audio in each folder and its subfolders.
+  It skips duplicates and folders already covered by a listed parent. Adding
+  a parent later keeps existing entries and shares their songs. Songs appear in batches before background
   hashing finishes. Hashing reads the full files once to support future relinking.
 - Browse **Artists**, **Albums** or **Genres**. Searching these views finds
   groups with matching songs. Opening a group shows all its songs. Expand

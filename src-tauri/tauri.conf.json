@@ -11,7 +11,7 @@
   },
   "app": {
     "windows": [
-      { "title": "Tunebox", "width": 960, "height": 680, "minWidth": 460, "minHeight": 530, "dragDropEnabled": false }
+      { "title": "Tunebox", "width": 960, "height": 680, "minWidth": 460, "minHeight": 530, "dragDropEnabled": true }
     ],
     "security": {
       "assetProtocol": { "enable": true, "scope": ["$APPCACHE/artwork/*.jpg"] },

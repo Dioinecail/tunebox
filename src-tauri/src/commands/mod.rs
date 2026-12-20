@@ -161,22 +161,35 @@ async fn export_log(app: AppHandle) -> Result<bool, CommandError> {
 }
 
 #[tauri::command]
-async fn add_folder(app: AppHandle) -> Result<bool, CommandError> {
+async fn add_folder(
+    app: AppHandle,
+    drop_id: Option<u32>,
+) -> Result<Option<crate::services::library::FolderImport>, CommandError> {
     tauri::async_runtime::spawn_blocking(move || {
-        let Some(folder) = app
-            .dialog()
-            .file()
-            .set_title("Add music folder")
-            .blocking_pick_folder()
-        else {
-            return Ok(false);
+        let paths = if let Some(id) = drop_id {
+            app.state::<crate::desktop::FolderDrop>()
+                .take(id)
+                .ok_or(CommandError::InvalidFolder)?
+        } else {
+            let Some(folder) = app
+                .dialog()
+                .file()
+                .set_title("Add music folder")
+                .blocking_pick_folder()
+            else {
+                return Ok(None);
+            };
+            vec![
+                folder
+                    .into_path()
+                    .map_err(|_| CommandError::InvalidFolder)?,
+            ]
         };
-        let path = folder
-            .into_path()
-            .map_err(|_| CommandError::InvalidFolder)?;
-        app.state::<Library>().add(&path)?;
-        app.state::<LiveUpdates>().refresh();
-        Ok(true)
+        let result = app.state::<Library>().add_folders(&paths)?;
+        if result.added > 0 {
+            app.state::<LiveUpdates>().refresh();
+        }
+        Ok(Some(result))
     })
     .await
     .map_err(|_| CommandError::StorageUnavailable)?

@@ -14,6 +14,47 @@ pub(super) fn wav() -> Vec<u8> {
 }
 
 #[test]
+fn folder_drop_filters_duplicates_descendants_and_files_in_one_batch() {
+    let dir = tempdir().unwrap();
+    let lib = open(dir.path());
+    let root = dir.path().join("Music");
+    let child = root.join("Jazz").join("Live");
+    let sibling = dir.path().join("Music Live");
+    fs::create_dir_all(&child).unwrap();
+    fs::create_dir(&sibling).unwrap();
+    let song = child.join("track.wav");
+    fs::write(&song, wav()).unwrap();
+    let result = lib
+        .add_folders(&[
+            child.clone(),
+            root.clone(),
+            sibling,
+            root.clone(),
+            song,
+            dir.path().join("missing"),
+        ])
+        .unwrap();
+    assert_eq!(
+        (
+            result.added,
+            result.duplicate,
+            result.nested,
+            result.invalid
+        ),
+        (2, 1, 1, 2)
+    );
+    let before = lib.folders().unwrap();
+    assert_eq!(before.len(), 2);
+    assert_eq!(lib.add(&root.join("")).unwrap().duplicate, 1);
+    assert_eq!(lib.add(&child).unwrap().nested, 1);
+    #[cfg(windows)]
+    assert_eq!(lib.add(&dir.path().join("MUSIC")).unwrap().duplicate, 1);
+    assert_eq!(lib.folders().unwrap()[0].id, before[0].id);
+    lib.scan(|_| {}).unwrap();
+    assert_eq!(lib.count(&Browse::default()).unwrap(), 1);
+}
+
+#[test]
 fn watcher_reconciles_rename_burst_and_recovers_after_rearm() {
     use std::{sync::mpsc, time::Duration};
     let dir = tempdir().unwrap();

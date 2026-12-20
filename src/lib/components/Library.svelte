@@ -14,6 +14,21 @@
   let playlists = $state(false);
 
   let folders = $state<Folder[]>([]);
+  let folderArea: HTMLDivElement;
+  let hovering = $state(false);
+  let folderNotice = $state("");
+  type FolderDrag = [number, number, number | null] | null;
+
+  function folderDrag(payload: FolderDrag) {
+    hovering = false;
+    if (!payload || document.querySelector("dialog[open]")) return;
+    const [x, y, dropId] = payload;
+    const target = document.elementFromPoint(x / window.devicePixelRatio, y / window.devicePixelRatio);
+    if (!target || !folderArea?.contains(target)) return;
+    if (dropId === null) hovering = true;
+    else if (busy) folderNotice = "Wait for the library update to finish, then drop again.";
+    else void run("add", dropId);
+  }
   let selected = $state<number | null>(null);
   const categories: Category[] = ["Artist","Album","Genre"];
   let category = $state<Category | null>(null);
@@ -64,14 +79,23 @@
     update(await commands.scanProgress());
   }
 
-  async function run(action: "load" | "add" | "remove" | "scan") {
+  async function run(action: "load" | "add" | "remove" | "scan", dropId: number | null = null) {
     error = "";
+    folderNotice = "";
     pending = true;
     try {
       if (action === "remove" && selected !== null) await commands.removeFolder(selected);
       if (action === "add") {
-        if (!await commands.addFolder()) return;
-        navigate(null);
+        const result = await commands.addFolder(dropId);
+        if (!result) return;
+        const { added, duplicate, nested, invalid } = result;
+        folderNotice = [
+          duplicate && `${duplicate === 1 ? "Folder" : `${duplicate} folders`} already in the list.`,
+          nested && `${nested === 1 ? "Subfolder" : `${nested} subfolders`} already included by a parent folder.`,
+          invalid && "Only accessible folders can be added."
+        ].filter(Boolean).join(" ");
+        if (!added) return;
+        if (dropId === null) navigate(null);
       }
       // Adding a root already schedules reconciliation after the watch is armed.
       if (action === "scan") await commands.rescan();
@@ -94,8 +118,13 @@
       }
     } catch { localStorage.removeItem("libraryView"); }
     const listener = listen<Progress>("library://scan_progress", event => update(event.payload));
+    const drag = listen<FolderDrag>("library://folder_drag", event => folderDrag(event.payload));
+    drag.catch(() => folderNotice = "Folder drop unavailable. Use + to add a folder.");
     listener.then(() => run("load")).catch(() => { error = "Couldn’t connect to the library."; });
-    return () => { void listener.then(stop => stop()); };
+    return () => {
+      void listener.then(stop => stop());
+      void drag.then(stop => stop(), () => {});
+    };
   });
 </script>
 
@@ -119,18 +148,28 @@
       managingTags = true;
       localStorage.setItem("libraryView",JSON.stringify({tags:true}));
     }}><Icon name="tags" />Tags</button>
-    <div class="label">
-      Folders
-      <button title="Add folder" aria-label="Add music folder" disabled={busy} onclick={() => run("add")}><Icon name="add" /></button>
+    <div class="folders" bind:this={folderArea} class:hovering>
+      <div class="label">
+        Folders
+        <button title="Add folder" aria-label="Add music folder" disabled={busy} onclick={() => run("add")}><Icon name="add" /></button>
+      </div>
+      <nav aria-label="Music folders">
+        {#each folders as folder (folder.id)}
+          <FolderBranch root={folder.id} label={name(folder.path)} path="" current={selected === folder.id ? subfolder : null}
+            choose={path => navigate(null,folder.id,path)} {revision} />
+        {:else}
+          <small>Drop folders here</small>
+        {/each}
+      </nav>
+      {#if hovering}
+        <div class="drop-hint">{busy ? "Library busy" : "Drop to add folders"}</div>
+      {/if}
     </div>
-    <nav aria-label="Music folders">
-      {#each folders as folder (folder.id)}
-        <FolderBranch root={folder.id} label={name(folder.path)} path="" current={selected === folder.id ? subfolder : null}
-          choose={path => navigate(null,folder.id,path)} {revision} />
-      {:else}
-        <small>No folders yet</small>
-      {/each}
-    </nav>
+    {#if folderNotice}
+      <div class="folder-notice" role="status">{folderNotice}
+        <button aria-label="Dismiss folder message" onclick={() => folderNotice = ""}><Icon name="close" /></button>
+      </div>
+    {/if}
     {#if progress?.running}
       <button onclick={() => commands.cancelScan().catch(() => error = "Couldn’t stop the scan.")}>
         <Icon name="close" />Cancel scan
@@ -221,7 +260,12 @@
   aside > button { width: 100%; justify-content: start; padding: 10px 12px; gap: 12px; }
   aside button.active { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
   .back { align-self: start; color: var(--accent); padding-left: 0; }
-  .label { display: flex; align-items: center; justify-content: space-between; margin: 22px 0 4px 12px; text-transform: uppercase; font-size: 11px; letter-spacing: 1.5px; color: #99a39c; font-weight: 600; }
+  .folders { display: flex; flex-direction: column; flex: 1; min-height: 102px; position: relative; margin-top: 22px; border-radius: 8px; }
+  .hovering { outline: 2px dashed var(--accent); background: color-mix(in srgb, var(--accent) 9%, transparent); }
+  .drop-hint { position: absolute; inset: auto 4px 4px; padding: 8px; background: var(--accent); color: #13231e; border-radius: 6px; text-align: center; font-size: 13px; font-weight: 600; }
+  .folder-notice { display: flex; align-items: center; padding: 8px 0 8px 10px; color: #ffcb82; font-size: 13px; }
+  .folder-notice button { padding: 6px; margin-left: auto; }
+  .label { display: flex; align-items: center; justify-content: space-between; margin: 0 0 4px 12px; text-transform: uppercase; font-size: 11px; letter-spacing: 1.5px; color: #99a39c; font-weight: 600; }
   nav { overflow: auto; flex: 1; min-height: 60px; }
   aside { overflow-y: auto; }
   nav small { margin: 8px 12px; display: block; }
