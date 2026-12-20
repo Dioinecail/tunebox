@@ -56,6 +56,10 @@ npm start
   Identical images share 64 px and 300 px JPEG thumbnails under the app’s
   local cache directory (`artwork`). Unreferenced thumbnails are cleaned
   at startup and after scans. Missing or unsupported art shows a music note.
+- Click the large cover at the top of an album to fill the Tunebox window.
+  Scroll to zoom around the pointer, drag with the left mouse button to pan,
+  click **Fit** to recenter, or press **Esc** to return to the album.
+  Full-resolution covers are cached on demand.
 
 The library and playback settings live in
 `%APPDATA%\com.cptcrabhands.tunebox\tunebox.sqlite3`. Migrations run

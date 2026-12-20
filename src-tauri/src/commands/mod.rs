@@ -134,6 +134,16 @@ async fn get_folders(library: State<'_, Library>) -> Result<Vec<Folder>, Command
 }
 
 #[tauri::command]
+async fn get_album_cover(
+    artwork: State<'_, Artwork>,
+    name: String,
+    credit: String,
+    full: bool,
+) -> Result<Option<String>, CommandError> {
+    Ok(artwork.album(name, credit, full).await)
+}
+
+#[tauri::command]
 async fn get_cover(
     artwork: State<'_, Artwork>,
     id: u32,
@@ -251,6 +261,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
         get_folders,
         rescan,
         get_cover,
+        get_album_cover,
         cancel_scan,
         scan_progress,
         get_tracks,

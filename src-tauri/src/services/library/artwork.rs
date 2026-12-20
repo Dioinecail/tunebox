@@ -26,12 +26,14 @@ struct Cache {
 
 enum Job {
     Cover(u32, oneshot::Sender<Option<String>>),
+    Album(String, String, bool, oneshot::Sender<Option<String>>),
     Clean,
 }
 
 pub struct Artwork {
     visible: SyncSender<Job>,
     playing: SyncSender<Job>,
+    albums: SyncSender<Job>,
 }
 
 impl Artwork {
@@ -42,14 +44,22 @@ impl Artwork {
             gate: RwLock::new(()),
         });
         // Reserve one worker for playback. A fast scroll can't queue work ahead of it.
-        let worker = |large: bool| -> std::io::Result<SyncSender<Job>> {
+        let worker = |name: &str, large: bool| -> std::io::Result<SyncSender<Job>> {
             let (tx, rx) = mpsc::sync_channel(if large { 4 } else { 32 });
             let cache = cache.clone();
             std::thread::Builder::new()
-                .name(if large { "cover-player" } else { "cover-list" }.into())
+                .name(name.into())
                 .spawn(move || {
                     while let Ok(job) = rx.recv() {
                         match job {
+                            Job::Album(name, credit, full, reply) => {
+                                let path =
+                                    cache.album(&name, &credit, full).unwrap_or_else(|error| {
+                                        tracing::warn!(%error,"Album artwork unavailable");
+                                        None
+                                    });
+                                let _ = reply.send(path);
+                            }
                             Job::Cover(id, reply) => {
                                 let path = cache.cover(id, large).unwrap_or_else(|error| {
                                     tracing::warn!(%error,id,"Artwork unavailable");
@@ -68,8 +78,9 @@ impl Artwork {
             Ok(tx)
         };
         let result = Self {
-            visible: worker(false)?,
-            playing: worker(true)?,
+            visible: worker("cover-list", false)?,
+            playing: worker("cover-player", true)?,
+            albums: worker("cover-album", true)?,
         };
         result.clean();
         Ok(result)
@@ -85,6 +96,14 @@ impl Artwork {
         sender.try_send(Job::Cover(id, tx)).ok()?;
         rx.await.ok().flatten()
     }
+
+    pub async fn album(&self, name: String, credit: String, full: bool) -> Option<String> {
+        let (tx, rx) = oneshot::channel();
+        self.albums
+            .try_send(Job::Album(name, credit, full, tx))
+            .ok()?;
+        rx.await.ok().flatten()
+    }
 }
 
 fn stamp(path: &Path) -> Option<(u64, i64)> {
@@ -96,6 +115,25 @@ fn valid(hash: &str) -> bool {
 }
 
 impl Cache {
+    fn album(&self, name: &str, credit: &str, full: bool) -> super::Result<Option<String>> {
+        // Prefer known covers; a compilation may have art on only one track.
+        let ids = self
+            .library
+            .read()?
+            .prepare(
+                "SELECT id FROM library_tracks WHERE record_name=? AND credit=? AND missing=0
+             ORDER BY art_hash IS NULL,id",
+            )?
+            .query_map((name, credit), |r| r.get::<_, u32>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        for id in ids {
+            if let Some(path) = self.load(id, true, full)? {
+                return Ok(Some(path));
+            }
+        }
+        Ok(None)
+    }
+
     fn file(&self, hash: &str, size: u32) -> PathBuf {
         self.dir.join(format!("{hash}-{size}.jpg"))
     }
@@ -104,12 +142,13 @@ impl Cache {
         valid(hash) && SIZES.iter().all(|&s| self.file(hash, s).is_file())
     }
 
-    fn store(&self, bytes: &[u8]) -> Option<String> {
+    fn store(&self, bytes: &[u8], full: bool) -> Option<String> {
         if bytes.is_empty() || bytes.len() as u64 > MAX_BYTES {
             return None;
         }
         let hash = blake3::hash(bytes).to_hex().to_string();
-        if self.cached(&hash) {
+        let preview = self.dir.join(format!("{hash}-full.jpg"));
+        if self.cached(&hash) && (!full || preview.is_file()) {
             return Some(hash);
         }
         let mut reader = ImageReader::new(Cursor::new(bytes))
@@ -122,6 +161,20 @@ impl Cache {
         reader.limits(limits);
         let image = reader.decode().ok()?;
         fs::create_dir_all(&self.dir).ok()?;
+        if full && !preview.is_file() {
+            let mut temp = tempfile::NamedTempFile::new_in(&self.dir).ok()?;
+            // Preserve the entire picture, including non-square scans.
+            if image::guess_format(bytes).ok() == Some(image::ImageFormat::Jpeg) {
+                std::io::Write::write_all(&mut temp, bytes).ok()?;
+            } else {
+                JpegEncoder::new_with_quality(&mut temp, 95)
+                    .encode_image(&image.to_rgb8())
+                    .ok()?;
+            }
+            if temp.persist_noclobber(&preview).is_err() && !preview.is_file() {
+                return None;
+            }
+        }
         for size in SIZES {
             let path = self.file(&hash, size);
             if path.is_file() {
@@ -148,7 +201,7 @@ impl Cache {
         Some(hash)
     }
 
-    fn extract(&self, path: &Path, files: &[PathBuf; 2]) -> Option<String> {
+    fn extract(&self, path: &Path, files: &[PathBuf; 2], full: bool) -> Option<String> {
         if let Ok(audio) = Probe::open(path).and_then(|p| {
             p.options(
                 ParseOptions::new()
@@ -160,7 +213,7 @@ impl Cache {
             for front in [true, false] {
                 for pic in audio.tags().iter().flat_map(|t| t.pictures()) {
                     if (pic.pic_type() == PictureType::CoverFront) == front
-                        && let Some(hash) = self.store(pic.data())
+                        && let Some(hash) = self.store(pic.data(), full)
                     {
                         return Some(hash);
                     }
@@ -171,7 +224,7 @@ impl Cache {
             if let Ok(f) = fs::File::open(file) {
                 let mut bytes = Vec::new();
                 if f.take(MAX_BYTES + 1).read_to_end(&mut bytes).is_ok()
-                    && let Some(hash) = self.store(&bytes)
+                    && let Some(hash) = self.store(&bytes, full)
                 {
                     return Some(hash);
                 }
@@ -181,6 +234,10 @@ impl Cache {
     }
 
     fn cover(&self, id: u32, large: bool) -> super::Result<Option<String>> {
+        self.load(id, large, false)
+    }
+
+    fn load(&self, id: u32, large: bool, full: bool) -> super::Result<Option<String>> {
         let _guard = self.gate.read().unwrap();
         let row = self
             .library
@@ -206,14 +263,15 @@ impl Cache {
         let files = ["cover.jpg", "folder.jpg"].map(|name| path.with_file_name(name));
         let fingerprint = format!("{:?}", files.each_ref().map(|p| stamp(p)));
         let hash = if previous.as_ref() == Some(&fingerprint)
-            && hash.as_ref().is_none_or(|h| self.cached(h))
-        {
+            && hash.as_ref().is_none_or(|h| {
+                self.cached(h) && (!full || self.dir.join(format!("{h}-full.jpg")).is_file())
+            }) {
             hash
         } else {
             if stamp(&path) != Some(expected) {
                 return Ok(None);
             }
-            let found = self.extract(&path, &files);
+            let found = self.extract(&path, &files, full);
             let updated = self.library.write()?.execute(
                 "UPDATE tracks SET art_hash=?,art_stamp=?
                  WHERE id=? AND path=? AND size=? AND mtime=? AND missing=0",
@@ -232,9 +290,12 @@ impl Cache {
             found
         };
         Ok(hash.map(|h| {
-            self.file(&h, SIZES[usize::from(large)])
-                .to_string_lossy()
-                .into_owned()
+            let file = if full {
+                self.dir.join(format!("{h}-full.jpg"))
+            } else {
+                self.file(&h, SIZES[usize::from(large)])
+            };
+            file.to_string_lossy().into_owned()
         }))
     }
 
@@ -255,7 +316,10 @@ impl Cache {
             let Some((hash, suffix)) = name.to_str().and_then(|s| s.split_once('-')) else {
                 continue;
             };
-            if valid(hash) && matches!(suffix, "64.jpg" | "300.jpg") && !keep.contains(hash) {
+            if valid(hash)
+                && matches!(suffix, "64.jpg" | "300.jpg" | "full.jpg")
+                && !keep.contains(hash)
+            {
                 let _ = fs::remove_file(item.path());
             }
         }
@@ -313,6 +377,21 @@ mod tests {
         assert_eq!(get(1, false), file(&cover, 64));
         assert_eq!(get(1, false), get(2, false));
         assert_eq!(fs::read_dir(&cache.dir).unwrap().count(), 4);
+        cache
+            .library
+            .write()
+            .unwrap()
+            .execute(
+                "UPDATE tracks SET album='Demo',album_artist='Compilation' WHERE id=?",
+                [rows[1].id],
+            )
+            .unwrap();
+        assert!(cache.album("Demo", "Other", true).unwrap().is_none());
+        let preview = cache.album("Demo", "Compilation", false).unwrap().unwrap();
+        assert_eq!(image::image_dimensions(preview).unwrap(), (300, 300));
+        let full = cache.album("Demo", "Compilation", true).unwrap().unwrap();
+        assert_eq!(image::image_dimensions(&full).unwrap(), (64, 40));
+        assert_eq!(fs::read(&full).unwrap(), cover);
         for size in SIZES {
             assert_eq!(
                 image::image_dimensions(file(&cover, size)).unwrap(),
@@ -328,6 +407,7 @@ mod tests {
         assert_eq!(get(2, true), file(&folder, 300));
         cache.clean().unwrap();
         assert!(!file(&cover, 64).exists());
+        assert!(!Path::new(&full).exists());
         fs::remove_file(root.join("folder.jpg")).unwrap();
         assert!(cache.cover(rows[1].id, false).unwrap().is_none());
     }

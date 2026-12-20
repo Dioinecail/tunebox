@@ -3,6 +3,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { commands, type Category, type Group, type Folder, type Progress } from "../bindings";
   import GroupList from "./GroupList.svelte";
+  import AlbumHeader from "./AlbumHeader.svelte";
   import FolderBranch from "./FolderBranch.svelte";
   import Icon from "./Icon.svelte";
   import TrackList from "./TrackList.svelte";
@@ -136,7 +137,7 @@
       <button disabled={busy || !folders.length} onclick={() => run("scan")}><Icon name="refresh" />Rescan</button>
     {/if}
   </aside>
-  <main>
+  <main class:album-view={group?.kind === "Album"}>
     {#if error}
       <div class="status" role="alert">{error}<button onclick={() => run("load")}>Reload</button></div>
     {/if}
@@ -155,16 +156,21 @@
       </div>
     {:else}
       {#if group}<button class="back" onclick={() => navigate(category)}>← All {category}s</button>{/if}
-      <div class="heading">
-        <h1 title={title}>{title}</h1>
-        {#if active && !subfolder}
-          <button disabled={busy} onclick={() => removeDialog.showModal()}>Remove folder</button>
-        {:else if !category && !active}
-          <button class="primary" disabled={busy} onclick={() => run("add")}><Icon name="add" />Add folder</button>
-        {/if}
-      </div>
+      {#if group?.kind === "Album"}
+        {#key JSON.stringify(group)}
+          <AlbumHeader album={group} {revision} />
+        {/key}
+      {:else}
+        <div class="heading">
+          <h1 title={title}>{title}</h1>
+          {#if active && !subfolder}
+            <button disabled={busy} onclick={() => removeDialog.showModal()}>Remove folder</button>
+          {:else if !category && !active}
+            <button class="primary" disabled={busy} onclick={() => run("add")}><Icon name="add" />Add folder</button>
+          {/if}
+        </div>
+      {/if}
       {#if active}<small title={active.path}>{active.path}{subfolder ? "\\" + subfolder.replace(/\//g,"\\") : ""}</small>{/if}
-      {#if group?.credit}<small>{group.credit}</small>{/if}
       {#key JSON.stringify([category,group,selected,subfolder,initialTag])}
         {#if category && !group}
           <GroupList kind={category} {revision} choose={openGroup} />
@@ -222,6 +228,8 @@
   main { padding: 26px clamp(16px,3vw,44px) 0; }
   .heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 5px; }
   .heading button { flex: none; }
+  .album-view { overflow-y: auto; }
+  .album-view :global(.list) { min-height: 104px; }
   .empty { margin: auto; text-align: center; padding-bottom: 32px; }
   .empty p { margin: 10px auto 24px; font-size: 15px; }
   .record {

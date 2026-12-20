@@ -20,6 +20,7 @@ export const commands = {
 	getFolders: (options?: InvokeOptions) => __TAURI_INVOKE<Folder[]>("get_folders", undefined, options),
 	rescan: (options?: InvokeOptions) => __TAURI_INVOKE<null>("rescan", undefined, options),
 	getCover: (id: number, large: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("get_cover", { id, large }, options),
+	getAlbumCover: (name: string, credit: string, full: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("get_album_cover", { name, credit, full }, options),
 	cancelScan: (options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_scan", undefined, options),
 	scanProgress: (options?: InvokeOptions) => __TAURI_INVOKE<Progress>("scan_progress", undefined, options),
 	getTracks: (view: Browse_Deserialize, offset: number, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<Track_Serialize[]>("get_tracks", { view, offset, limit }, options),
