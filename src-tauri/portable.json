@@ -1,0 +1,6 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "identifier": "com.cptcrabhands.tunebox.portable",
+  "app": { "appDirectoriesOverride": "Data" },
+  "bundle": { "active": false }
+}

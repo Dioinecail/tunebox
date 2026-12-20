@@ -23,6 +23,22 @@ npm install --prefix .tools node@24
 npm start
 ```
 
+## Portable Windows build
+
+After installing the build prerequisites and dependencies above, run
+`npm run portable` (or `.\scripts\portable.ps1`). This builds the x64 release
+without an installer and writes `Tunebox_<version>_x64-portable.zip` under
+`src-tauri\target\x86_64-pc-windows-msvc\release\bundle\portable\`.
+
+Extract the whole `Tunebox` folder to a writable location and launch
+`tunebox.exe`. Windows needs the WebView2 Runtime. The portable build uses
+its own `Data` folder beside the executable and can run alongside an installed
+copy. The ZIP contains no personal data or music. Music paths are absolute,
+so moving between computers may require relinking files.
+
+To upgrade, quit the portable app, back up `Data`, then replace the executable
+with the new portable version. Keep `Data` in place.
+
 ## Using the library
 
 - **Add folder** indexes audio files in the selected folder and its subfolders.
