@@ -3,6 +3,8 @@ mod db;
 mod desktop;
 mod error;
 mod services;
+#[cfg(windows)]
+mod taskbar;
 
 use services::player::{Event, Player};
 use std::sync::{Arc, Mutex};
@@ -49,6 +51,8 @@ pub fn run() {
                         let media = media.clone();
                         let snapshot = state.clone();
                         let _ = handle.run_on_main_thread(move || {
+                            #[cfg(windows)]
+                            taskbar::update(&snapshot);
                             if let Ok(mut guard) = media.lock()
                                 && let Some(controls) = guard.as_mut()
                                 && let Err(e) = desktop::update_media(controls, &snapshot, changed)
@@ -78,6 +82,10 @@ pub fn run() {
             )?;
             player.monitor_devices()?;
             app.manage(player);
+            #[cfg(windows)]
+            if let Err(e) = taskbar::install(app.handle()) {
+                tracing::warn!(%e, "Taskbar preview controls unavailable");
+            }
             let cache = app.path().app_cache_dir()?.join("artwork");
             app.manage(services::library::artwork::Artwork::start(
                 library.clone(),

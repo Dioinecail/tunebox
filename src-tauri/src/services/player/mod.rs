@@ -84,7 +84,7 @@ pub struct PlayerState {
     pub track: Option<CurrentTrack>,
     pub position_ms: u32,
     volume: u8,
-    queue_len: u32,
+    pub queue_len: u32,
     queue_index: u32,
     queue_revision: u32,
     shuffle: bool,
