@@ -5,8 +5,21 @@
   import { untrack } from "svelte";
   import ViewToggle, { gridPreference } from "./ViewToggle.svelte";
   import CollectionTile from "./CollectionTile.svelte";
+  import { send } from "../stores/player";
 
   let { kind, revision, choose }: {kind: Category; revision: number; choose: (group: Group) => void} = $props();
+  function play(group: Group) {
+    void send(commands.playContext({
+      View: {
+        view: {
+          folder: null, subfolder: "", group, query: "",
+          sort: group.kind === "Album" ? "Album" : "Title",
+          descending: false, tag_ids: [], match_all: false
+        },
+        start: null
+      }
+    }));
+  }
   let search = $state("");
   const tiles = gridPreference(untrack(() => `groups:${kind}`));
   let query = $state("");
@@ -58,7 +71,8 @@
     {#each rows.slice(0,100) as {group, songs, cover_id}}
       {#if $tiles}
         <CollectionTile name={group.name || `Unknown ${kind}`} subtitle={group.artists}
-          count={songs} cover={cover_id} {kind} open={() => choose(group)} />
+          count={songs} cover={cover_id} {kind} open={() => choose(group)}
+          play={kind === "Genre" ? undefined : () => play(group)} />
       {:else}
         <button class="item" onclick={() => choose(group)}>
           {#if kind === "Album"}<Cover id={cover_id} size={46} />{:else}<Icon name={kind} />{/if}

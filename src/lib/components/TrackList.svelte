@@ -391,8 +391,19 @@
   .tiles .row:has(input:checked), .tiles .current { background: color-mix(in srgb,var(--accent) 13%,transparent); }
   .tiles .row input { position: absolute; top: 16px; left: 12px; z-index: 1; filter: drop-shadow(0 1px 3px #0009); }
   .tiles .row .action:first-of-type { width: 100%; }
-  .tiles .overlay { border-radius: 8px; background: #0005; }
-  .tiles .overlay :global(svg) { width: 32px; height: 32px; }
+  .tiles .overlay {
+    inset: auto 5px 5px auto;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #13231e;
+    box-shadow: 0 2px 8px #0008;
+    transition: opacity .12s;
+  }
+  .tiles .overlay :global(svg) { width: 16px; height: 16px; }
+  .tiles .row .overlay { opacity: 0; }
+  .tiles .row:hover .overlay, .tiles .row .action:focus-visible .overlay { opacity: 1; }
   .tiles .song { display: flex; flex-direction: column; align-items: start; gap: 3px; padding: 8px 4px 0; height: auto; font-size: 13px; }
   .tiles .title { width: calc(100% - 32px); font-weight: 600; }
   .tiles .album { display: block; max-width: 100%; color: #96a29a; }

@@ -44,7 +44,9 @@ with the new portable version. Keep `Data` in place.
 - Use the **List view** and **Grid view** buttons in the toolbar to switch
   between rows and artwork cards. Tunebox remembers the layout separately for
   each section, including playlist contents and album tracks. Switching keeps
-  your search, sort, filters and song selections.
+  your search, sort, filters and song selections. In Grid view, hovering a
+  song, artist or album cover shows a play button at the bottom right of the
+  artwork to play that song, all of the artist’s songs or the whole album.
 - Drag one or more folders from Windows Explorer onto **Folders** in the left
   sidebar, or use **+**. Tunebox indexes audio in each folder and its subfolders.
   It skips duplicates and folders already covered by a listed parent. Adding
