@@ -170,9 +170,10 @@ or an unreadable next file can still cause an audible break.
 - **Ctrl+,** opens Settings. **Space** toggles playback and **Ctrl+Left/Right**
   navigates the queue. Shortcuts leave text fields and dialogs alone. Windows
   media controls show the title and artist and accept transport commands.
-- Hover over Tunebox on the Windows taskbar to use **Previous**, **Play/Pause**
-  and **Next** in the thumbnail preview, even while minimized. The controls
-  are disabled when the queue is empty. Closing to the notification area hides
+- Hover over Tunebox on the Windows taskbar to use **Previous**, **Play/Pause**,
+  **Next** and **Stop** in the thumbnail preview, even while minimized. The
+  controls are disabled when the queue is empty; **Stop** is disabled while
+  playback is already stopped. Closing to the notification area hides
   the taskbar button until the window is restored.
 - **Settings → Audio output** follows the Windows default or remembers a
   device by name. If unavailable, Tunebox tries the default. Check the active

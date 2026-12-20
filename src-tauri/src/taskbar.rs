@@ -31,22 +31,24 @@ use windows::{
 const PREVIOUS: u32 = 1;
 const TOGGLE: u32 = 2;
 const NEXT: u32 = 3;
+const STOP: u32 = 4;
 
 struct Icons(HIMAGELIST);
 
 impl Icons {
     fn load() -> Result<Self, Box<dyn std::error::Error>> {
-        let images: [&[u8]; 4] = [
+        let images: [&[u8]; 5] = [
             include_bytes!("../icons/taskbar/previous.png"),
             include_bytes!("../icons/taskbar/play.png"),
             include_bytes!("../icons/taskbar/pause.png"),
             include_bytes!("../icons/taskbar/next.png"),
+            include_bytes!("../icons/taskbar/stop.png"),
         ];
         // Explorer can cache an individual HICON while the preview is open.
         // Switch image indices instead so the play/pause glyph redraws live.
         unsafe {
             let size = GetSystemMetrics(SM_CXSMICON);
-            let handle = ImageList_Create(size, size, ILC_COLOR32, 4, 0);
+            let handle = ImageList_Create(size, size, ILC_COLOR32, images.len() as i32, 0);
             if handle.is_invalid() {
                 return Err("Could not create taskbar image list".into());
             }
@@ -78,13 +80,16 @@ impl Drop for Icons {
 struct Controls {
     enabled: bool,
     playing: bool,
+    stoppable: bool,
 }
 
 impl Controls {
     fn from_player(state: &PlayerState) -> Self {
+        let enabled = state.queue_len > 0;
         Self {
-            enabled: state.queue_len > 0,
+            enabled,
             playing: state.status == Status::Playing,
+            stoppable: enabled && state.track.is_some() && state.status != Status::Stopped,
         }
     }
 
@@ -97,6 +102,7 @@ impl Controls {
             TOGGLE if self.playing => Some(Command::Pause),
             TOGGLE => Some(Command::Resume),
             NEXT => Some(Command::Next),
+            STOP if self.stoppable => Some(Command::Stop),
             _ => None,
         }
     }
@@ -120,16 +126,12 @@ impl Toolbar {
         if previous == Some(state) {
             return;
         }
-        let button = |id, label: &str, index| {
+        let button = |id, label: &str, index, enabled| {
             let mut button = THUMBBUTTON {
                 dwMask: THB_BITMAP | THB_TOOLTIP | THB_FLAGS,
                 iId: id,
                 iBitmap: index,
-                dwFlags: if state.enabled {
-                    THBF_ENABLED
-                } else {
-                    THBF_DISABLED
-                },
+                dwFlags: if enabled { THBF_ENABLED } else { THBF_DISABLED },
                 ..Default::default()
             };
             for (dst, ch) in button.szTip.iter_mut().zip(label.encode_utf16()) {
@@ -138,13 +140,14 @@ impl Toolbar {
             button
         };
         let buttons = [
-            button(PREVIOUS, "Previous", 0),
+            button(PREVIOUS, "Previous", 0, state.enabled),
             if state.playing {
-                button(TOGGLE, "Pause", 2)
+                button(TOGGLE, "Pause", 2, state.enabled)
             } else {
-                button(TOGGLE, "Play", 1)
+                button(TOGGLE, "Play", 1, state.enabled)
             },
-            button(NEXT, "Next", 3),
+            button(NEXT, "Next", 3, state.enabled),
+            button(STOP, "Stop", 4, state.stoppable),
         ];
         // Explorer copies the records during the call. Setup may run before
         // or after TaskbarButtonCreated, so handle an already registered bar.
@@ -256,8 +259,9 @@ mod tests {
         let mut controls = Controls {
             enabled: false,
             playing: false,
+            stoppable: false,
         };
-        for id in [PREVIOUS, TOGGLE, NEXT] {
+        for id in [PREVIOUS, TOGGLE, NEXT, STOP] {
             assert!(controls.command(id).is_none());
         }
         controls.enabled = true;
@@ -267,8 +271,11 @@ mod tests {
         ));
         assert!(matches!(controls.command(NEXT), Some(Command::Next)));
         assert!(matches!(controls.command(TOGGLE), Some(Command::Resume)));
+        assert!(controls.command(STOP).is_none());
         controls.playing = true;
         assert!(matches!(controls.command(TOGGLE), Some(Command::Pause)));
+        controls.stoppable = true;
+        assert!(matches!(controls.command(STOP), Some(Command::Stop)));
         assert!(controls.command(42).is_none());
     }
 }
