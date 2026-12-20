@@ -6,13 +6,13 @@
 </script>
 
 <script lang="ts">
-  let { name, credit, close }: { name: string; credit?: string; close?: () => void } = $props();
+  let { name, owner, credit, close }: { name: string; owner?: string; credit?: string; close?: () => void } = $props();
   const navigate = getGroupNavigation();
-  let kind: Group["kind"] = $derived(credit === undefined ? "Artist" : "Album");
+  let kind: Group["kind"] = $derived(owner === undefined ? "Artist" : "Album");
 </script>
 
 <button type="button" title={name} aria-label="Open {kind.toLowerCase()} {name}"
-  onclick={() => { close?.(); navigate({ kind, name, credit: credit ?? "" }); }}>
+  onclick={() => { close?.(); navigate({ kind, name, credit: owner ?? "", artists: credit ?? owner ?? "" }); }}>
   {name}
 </button>
 

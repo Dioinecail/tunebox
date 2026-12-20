@@ -46,6 +46,7 @@ pub struct Track {
     pub(super) artist: String,
     album: Option<String>,
     album_credit: String,
+    album_owner: String,
     genre: Option<String>,
     year: Option<u32>,
     date_added: f64,
@@ -77,6 +78,7 @@ fn track(row: &Row) -> rusqlite::Result<Track> {
         artist: row.get("artist")?,
         album: row.get("album")?,
         album_credit: row.get("credit")?,
+        album_owner: row.get("album_owner")?,
         genre: row.get("genre")?,
         year: row.get("year")?,
         date_added: row.get("date_added")?,
@@ -253,7 +255,7 @@ impl Library {
         let db = self.read()?;
         let mut stmt=db.prepare("SELECT t.id FROM library_tracks t JOIN library_tracks seed ON seed.id=?1
             WHERE t.record_name=seed.record_name AND seed.record_name<>''
-            AND t.credit=seed.credit
+            AND t.album_owner=seed.album_owner
             ORDER BY coalesce(t.disc_no,1), t.track_no IS NULL,t.track_no,t.title COLLATE NOCASE,t.id")?;
         Ok(stmt
             .query_map([id], |r| Ok(TrackRef::Local(r.get(0)?)))?

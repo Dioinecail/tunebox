@@ -57,12 +57,12 @@
   {:else}
     {#each rows.slice(0,100) as {group, songs, cover_id}}
       {#if $tiles}
-        <CollectionTile name={group.name || `Unknown ${kind}`} subtitle={group.credit}
+        <CollectionTile name={group.name || `Unknown ${kind}`} subtitle={group.artists}
           count={songs} cover={cover_id} {kind} open={() => choose(group)} />
       {:else}
         <button class="item" onclick={() => choose(group)}>
           {#if kind === "Album"}<Cover id={cover_id} size={46} />{:else}<Icon name={kind} />{/if}
-          <span>{group.name || `Unknown ${kind}`}{#if group.credit}<small>{group.credit}</small>{/if}</span>
+          <span>{group.name || `Unknown ${kind}`}{#if group.artists}<small>{group.artists}</small>{/if}</span>
           <small>{songs} {songs === 1 ? "song" : "songs"}</small>
           <Icon name="right" />
         </button>

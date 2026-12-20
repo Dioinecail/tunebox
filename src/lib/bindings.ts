@@ -46,7 +46,7 @@ export const commands = {
 	removeEntries: (id: number, entries: number[], options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_entries", { id, entries }, options),
 	reorderPlaylist: (id: number, entries: number[], options?: InvokeOptions) => __TAURI_INVOKE<null>("reorder_playlist", { id, entries }, options),
 	relinkTrack: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("relink_track", { id }, options),
-	getGroups: (kind: Category, query: string, descending: boolean, offset: number, options?: InvokeOptions) => __TAURI_INVOKE<GroupRow[]>("get_groups", { kind, query, descending, offset }, options),
+	getGroups: (kind: Category, query: string, descending: boolean, offset: number, options?: InvokeOptions) => __TAURI_INVOKE<GroupRow_Serialize[]>("get_groups", { kind, query, descending, offset }, options),
 	getChildren: (folder: number, path: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("get_children", { folder, path }, options),
 	countTracks: (view: Browse_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<number>("count_tracks", { view }, options),
 	getTrackDetail: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<TrackDetail_Serialize | null>("get_track_detail", { id }, options),
@@ -111,7 +111,7 @@ export type Browse = Browse_Serialize | Browse_Deserialize;
 export type Browse_Deserialize = {
 	folder?: number | null,
 	subfolder: string,
-	group?: Group | null,
+	group?: Group_Deserialize | null,
 	query: string,
 	sort: Sort,
 	descending: boolean,
@@ -122,7 +122,7 @@ export type Browse_Deserialize = {
 export type Browse_Serialize = {
 	folder: number | null,
 	subfolder: string,
-	group: Group | null,
+	group: Group_Serialize | null,
 	query: string,
 	sort: Sort,
 	descending: boolean,
@@ -217,16 +217,50 @@ export type FolderImport = {
 	invalid: number,
 };
 
-export type Group = {
-	kind: Category,
-	name: string,
-	credit: string,
-};
+export type Group = Group_Serialize | Group_Deserialize;
 
-export type GroupRow = {
-	group: Group,
+export type GroupRow = GroupRow_Serialize | GroupRow_Deserialize;
+
+export type GroupRow_Deserialize = {
+	group: Group_Deserialize,
 	songs: number,
 	cover_id: number,
+};
+
+export type GroupRow_Serialize = {
+	group: Group_Serialize,
+	songs: number,
+	cover_id: number,
+};
+
+export type Group_Deserialize = {
+	kind: Category,
+	name: string,
+	/**
+	 *  Album artist when tagged; empty when tracks carry individual artists.
+	 *  Together with `name` this identifies the album.
+	 */
+	credit: string,
+	/**
+	 *  Display label: the album artist, or the album's artists joined by
+	 *  commas. Truncated visually when it does not fit.
+	 */
+	artists?: string,
+};
+
+export type Group_Serialize = {
+	kind: Category,
+	name: string,
+	/**
+	 *  Album artist when tagged; empty when tracks carry individual artists.
+	 *  Together with `name` this identifies the album.
+	 */
+	credit: string,
+	/**
+	 *  Display label: the album artist, or the album's artists joined by
+	 *  commas. Truncated visually when it does not fit.
+	 */
+	artists: string,
 };
 
 export type PlayerState = PlayerState_Serialize | PlayerState_Deserialize;
@@ -408,6 +442,7 @@ export type Track_Deserialize = {
 	artist: string,
 	album?: string | null,
 	album_credit: string,
+	album_owner: string,
 	genre?: string | null,
 	year?: number | null,
 	date_added: number | null,
@@ -424,6 +459,7 @@ export type Track_Serialize = {
 	artist: string,
 	album: string | null,
 	album_credit: string,
+	album_owner: string,
 	genre: string | null,
 	year: number | null,
 	date_added: number | null,

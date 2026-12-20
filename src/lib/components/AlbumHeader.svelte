@@ -5,6 +5,7 @@
 
   let { album, revision }: { album: Group; revision: number } = $props();
   let title = $derived(album.name || "Unknown Album");
+  let subtitle = $derived(album.artists || album.credit);
   let thumbnail = $state("");
   let image = $state("");
   let dialog: HTMLDialogElement;
@@ -64,7 +65,7 @@
   </button>
   <div class="text">
     <h1 title={title}>{title}</h1>
-    <div title={album.credit}>{album.credit}</div>
+    <div title={subtitle}>{subtitle}</div>
   </div>
 </div>
 

@@ -121,7 +121,7 @@ impl Cache {
             .library
             .read()?
             .prepare(
-                "SELECT id FROM library_tracks WHERE record_name=? AND credit=? AND missing=0
+                "SELECT id FROM library_tracks WHERE record_name=? AND album_owner=? AND missing=0
              ORDER BY art_hash IS NULL,id",
             )?
             .query_map((name, credit), |r| r.get::<_, u32>(0))?

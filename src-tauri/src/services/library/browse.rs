@@ -27,7 +27,13 @@ pub enum Category {
 pub struct Group {
     pub kind: Category,
     pub name: String,
+    /// Album artist when tagged; empty when tracks carry individual artists.
+    /// Together with `name` this identifies the album.
     pub credit: String,
+    /// Display label: the album artist, or the album's artists joined by
+    /// commas. Truncated visually when it does not fit.
+    #[serde(default)]
+    pub artists: String,
 }
 
 #[derive(Serialize, Type)]
@@ -60,7 +66,7 @@ impl Browse {
             // Album direction never reverses the running order of a record.
             Sort::Album => {
                 return format!(
-                    "record_name{dir},credit{dir},coalesce(disc_no,1),track_no IS NULL,track_no,title COLLATE NOCASE,id"
+                    "record_name{dir},album_owner{dir},coalesce(disc_no,1),track_no IS NULL,track_no,title COLLATE NOCASE,id"
                 );
             }
             Sort::Genre => "style",
@@ -91,7 +97,7 @@ impl Browse {
             match group.kind {
                 Category::Artist => sql.push_str(" AND artist COLLATE NOCASE=?"),
                 Category::Genre => sql.push_str(" AND style=?"),
-                Category::Album => sql.push_str(" AND record_name=? AND credit=?"),
+                Category::Album => sql.push_str(" AND record_name=? AND album_owner=?"),
             }
             args.push(group.name.clone().into());
             if matches!(group.kind, Category::Album) {
@@ -134,6 +140,15 @@ impl Browse {
     }
 }
 
+// SQLite aggregates a JSON array so artist names containing commas stay intact.
+fn join_artists(raw: String) -> String {
+    let mut names: Vec<String> = serde_json::from_str(&raw).unwrap_or_default();
+    names.retain(|name| !name.trim().is_empty());
+    names.sort_by_cached_key(|name| name.to_lowercase());
+    names.dedup_by(|a, b| a.to_lowercase() == b.to_lowercase());
+    names.join(", ")
+}
+
 fn relative(path: &str) -> String {
     let normalized = key(path);
     let part = normalized.trim_matches('/');
@@ -169,7 +184,7 @@ impl Library {
         args.extend([Value::from(limit.min(250)), offset.into()]);
         let db = self.read()?;
         let mut stmt = db.prepare_cached(&format!(
-            "SELECT id,title,artist,album,credit,genre,year,date_added,mtime,duration_ms,missing,tag_error,custom_tags
+            "SELECT id,title,artist,album,credit,album_owner,genre,year,date_added,mtime,duration_ms,missing,tag_error,custom_tags
             {filter} ORDER BY {} LIMIT ? OFFSET ?",
             view.order()
         ))?;
@@ -190,29 +205,44 @@ impl Library {
             ..Default::default()
         }
         .filter();
-        let (field, artist) = match kind {
-            Category::Album => ("record_name", "credit"),
-            Category::Artist => ("artist COLLATE NOCASE", "''"),
-            Category::Genre => ("style", "''"),
+        let (field, owner, artists_sql) = match kind {
+            Category::Album => (
+                "record_name",
+                "album_owner",
+                "json_group_array(DISTINCT artist)",
+            ),
+            Category::Artist => ("artist COLLATE NOCASE", "''", "''"),
+            Category::Genre => ("style", "''", "''"),
         };
         let direction = if descending { "DESC" } else { "ASC" };
         let db = self.read()?;
         let mut stmt = db.prepare_cached(&format!(
-            "SELECT {field},{artist},count(*),coalesce(min(id) FILTER(WHERE missing=0 AND art_hash IS NOT NULL),min(id) FILTER(WHERE missing=0),min(id)) {filter}
+            "SELECT {field},{owner},{artists_sql},count(*),coalesce(min(id) FILTER(WHERE missing=0 AND art_hash IS NOT NULL),min(id) FILTER(WHERE missing=0),min(id)) {filter}
             GROUP BY 1,2 ORDER BY 1 {direction},2 {direction} LIMIT 101 OFFSET ?"
         ))?;
         Ok(stmt
             .query_map(
                 params_from_iter(args.into_iter().chain([offset.into()])),
                 |r| {
+                    let owner: String = r.get(1)?;
+                    let artists = if matches!(kind, Category::Album) {
+                        if owner.is_empty() {
+                            join_artists(r.get(2)?)
+                        } else {
+                            owner.clone()
+                        }
+                    } else {
+                        String::new()
+                    };
                     Ok(GroupRow {
                         group: Group {
                             kind,
                             name: r.get(0)?,
-                            credit: r.get(1)?,
+                            credit: owner,
+                            artists,
                         },
-                        songs: r.get(2)?,
-                        cover_id: r.get(3)?,
+                        songs: r.get(3)?,
+                        cover_id: r.get(4)?,
                     })
                 },
             )?
@@ -360,23 +390,39 @@ mod tests {
             UPDATE tracks SET genre=NULL,track_no=NULL,disc_no=NULL,artist='Guest',album_artist=NULL;
             UPDATE tracks SET album_artist='Various' WHERE id IN (1,2);
             UPDATE tracks SET artist='Solo' WHERE id=2;
+            UPDATE tracks SET artist='Session' WHERE id=4;
             UPDATE tracks SET album=NULL WHERE id=5;").unwrap();
         let albums = lib
             .groups(Category::Album, String::new(), false, 0)
             .unwrap();
         assert_eq!(albums.len(), 3);
         assert_eq!(albums[0].group.name, "");
-        assert_eq!(albums[1].group.credit, "Guest");
+        // Tracks without an album artist share one album and list their artists.
+        assert_eq!(albums[1].group.credit, "");
+        assert_eq!(albums[1].group.artists, "Guest, Session");
+        assert_eq!(albums[1].songs, 2);
         assert_eq!(albums[2].group.credit, "Various");
+        assert_eq!(albums[2].group.artists, "Various");
         assert_eq!(albums[2].songs, 2);
         let tracks = lib.tracks(&Browse::default(), 0, 5).unwrap();
         for track in tracks {
-            let expected = if track.id <= 2 { "Various" } else { "Guest" };
-            assert_eq!(track.album_credit, expected);
+            let (credit, owner) = if track.id <= 2 {
+                ("Various", "Various")
+            } else if track.id == 4 {
+                ("Session", "")
+            } else {
+                ("Guest", "")
+            };
+            assert_eq!(track.album_credit, credit);
+            assert_eq!(track.album_owner, owner);
         }
         assert_eq!(
             lib.album(1).unwrap(),
             [TrackRef::Local(1), TrackRef::Local(2)]
+        );
+        assert_eq!(
+            lib.album(3).unwrap(),
+            [TrackRef::Local(3), TrackRef::Local(4)]
         );
         let genres = lib
             .groups(Category::Genre, String::new(), false, 0)
