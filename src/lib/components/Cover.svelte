@@ -29,7 +29,10 @@
 </script>
 
 <script lang="ts">
-  let { id, size = 36, large = false }: { id?: number; size?: number; large?: boolean } = $props();
+  let { id, size = 36, large = false, tile = false, fallback = "music" }: {
+    id?: number; size?: number; large?: boolean; tile?: boolean;
+    fallback?: "music" | "Artist" | "Album" | "Genre" | "playlists";
+  } = $props();
   let element: HTMLSpanElement;
   let visible = $state(false);
   let src = $state("");
@@ -47,11 +50,12 @@
     void $revision;
     const track = id;
     const priority = large;
+    const highResolution = large || tile;
     if (!track || !visible) return;
     let active = true;
     const load = async () => {
       try {
-        const path = await commands.getCover(track,priority);
+        const path = await commands.getCover(track,highResolution);
         if (active) src = path ? convertFileSrc(path) : "";
       } catch { /* Keep the placeholder when the cache is unavailable. */ }
     };
@@ -63,13 +67,15 @@
   });
 </script>
 
-<span bind:this={element} aria-hidden="true" style:width="{size}px">
-  <Icon name="music" />
+<span bind:this={element} class:tile aria-hidden="true" style:width={tile ? "100%" : `${size}px`}>
+  <Icon name={fallback} />
   {#if src}<img {src} alt="" decoding="async" onerror={() => src = ""} />{/if}
 </span>
 
 <style>
   span { position: relative; flex: none; aspect-ratio: 1; display: grid; place-items: center; border-radius: 15%; overflow: hidden; color: #98a49f; background: #2a332e; }
   span :global(svg) { width: 48%; height: 48%; }
+  .tile { border-radius: 8px; background: linear-gradient(145deg, color-mix(in srgb,var(--accent) 17%,#202723), #222a27); }
+  .tile :global(svg) { width: 34%; height: 34%; color: var(--accent); opacity: .65; }
   img { position: absolute; inset: 0; width: 100%; height: 100%; }
 </style>

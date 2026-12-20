@@ -2,15 +2,15 @@
   import Cover from "./Cover.svelte";
   import GroupLink from "./GroupLink.svelte";
 
-  let { id, number, title, artist, play, unavailable, path, close }: {
+  let { id, number, title, artist, play, unavailable, path, close, tile = false }: {
     id: number; number: number; title: string; artist: string; play: () => void;
-    unavailable: boolean; path?: string; close?: () => void;
+    unavailable: boolean; path?: string; close?: () => void; tile?: boolean;
   } = $props();
 </script>
 
-<div class="song">
+<div class="song" class:tile>
   <span>{number}</span>
-  <Cover {id} />
+  <Cover {id} {tile} />
   <div class="text">
     <button disabled={unavailable} title={path ?? title} aria-label="Play {number}: {title}" onclick={play}>{title}</button>
     <small>
@@ -29,4 +29,7 @@
   button::after { content: ""; position: absolute; inset: 0; }
   span, small { color: #a3afa8; font-size: 13px; }
   @media(max-width: 660px) { .song { gap: 4px; padding: 4px; } }
+  .song.tile { flex: 0 0 100%; flex-direction: column; align-items: stretch; padding: 0; gap: 8px; }
+  .tile span { position: absolute; top: 6px; left: 6px; z-index: 1; border-radius: 4px; background: #000b; color: white; padding: 2px 6px; pointer-events: none; }
+  .tile button { font-weight: 600; }
 </style>

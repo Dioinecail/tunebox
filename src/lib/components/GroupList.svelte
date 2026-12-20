@@ -2,9 +2,13 @@
   import { commands, type Category, type Group, type GroupRow } from "../bindings";
   import Icon from "./Icon.svelte";
   import Cover from "./Cover.svelte";
+  import { untrack } from "svelte";
+  import ViewToggle, { gridPreference } from "./ViewToggle.svelte";
+  import CollectionTile from "./CollectionTile.svelte";
 
   let { kind, revision, choose }: {kind: Category; revision: number; choose: (group: Group) => void} = $props();
   let search = $state("");
+  const tiles = gridPreference(untrack(() => `groups:${kind}`));
   let query = $state("");
   let offset = $state(0);
   let rows = $state.raw<GroupRow[]>([]);
@@ -43,20 +47,26 @@
     localStorage.setItem(`groups:${kind}`, descending ? "desc" : "asc");
     offset = 0;
   }}>{descending ? "Z–A" : "A–Z"}<Icon name={descending ? "down" : "up"} /></button>
+  <ViewToggle layout={tiles} />
 </div>
-<div class="items" bind:this={list}>
+<div class="items" class:tiles={$tiles} bind:this={list}>
   {#if failed}
     <p>Couldn’t load this view. <button onclick={() => retry++}>Retry</button></p>
   {:else if loading}
     <p>Loading…</p>
   {:else}
     {#each rows.slice(0,100) as {group, songs, cover_id}}
-      <button class="item" onclick={() => choose(group)}>
-        {#if kind === "Album"}<Cover id={cover_id} size={46} />{:else}<Icon name={kind} />{/if}
-        <span>{group.name || `Unknown ${kind}`}{#if group.credit}<small>{group.credit}</small>{/if}</span>
-        <small>{songs} {songs === 1 ? "song" : "songs"}</small>
-        <Icon name="right" />
-      </button>
+      {#if $tiles}
+        <CollectionTile name={group.name || `Unknown ${kind}`} subtitle={group.credit}
+          count={songs} cover={cover_id} {kind} open={() => choose(group)} />
+      {:else}
+        <button class="item" onclick={() => choose(group)}>
+          {#if kind === "Album"}<Cover id={cover_id} size={46} />{:else}<Icon name={kind} />{/if}
+          <span>{group.name || `Unknown ${kind}`}{#if group.credit}<small>{group.credit}</small>{/if}</span>
+          <small>{songs} {songs === 1 ? "song" : "songs"}</small>
+          <Icon name="right" />
+        </button>
+      {/if}
     {:else}<p>No {kind.toLowerCase()}s found.</p>{/each}
   {/if}
 </div>
@@ -72,6 +82,9 @@
   .tools, .pages { display: flex; align-items: center; gap: 12px; margin: 14px 0; }
   input { min-width: 0; width: 270px; padding: 10px 14px; background: #1c211e; border: 1px solid #323933; border-radius: 9px; font: inherit; font-size: 14px; }
   .items { flex: 1; overflow: auto; }
+  .tiles { display: grid; align-content: start; grid-template-columns: repeat(auto-fill,minmax(min(158px,100%),1fr)); }
+  .tiles p { grid-column: 1/-1; }
+  .tools button { flex: none; }
   .item { width: 100%; text-align: left; gap: 16px; padding: 14px; border-bottom: 1px solid #292e2b; color: var(--accent); }
   span, small { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
   span { flex: 1; color: #eef4ee; font-size: 16px; }

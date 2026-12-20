@@ -5,6 +5,10 @@
   import { send } from "../stores/player";
   import Icon from "./Icon.svelte";
   import EntrySong from "./EntrySong.svelte";
+  import ViewToggle, { gridPreference } from "./ViewToggle.svelte";
+  import CollectionTile from "./CollectionTile.svelte";
+  const collections = gridPreference("playlists");
+  const songs = gridPreference("playlist-songs");
   import PlaylistDialog from "./PlaylistDialog.svelte";
 
   let { revision, scanning }: { revision: number; scanning: boolean } = $props();
@@ -174,6 +178,7 @@
       })}>Export…</button>
       <button disabled={busy} onclick={() => edit("Delete")}>Delete</button>
     {/if}
+    <ViewToggle layout={songs} />
   </div>
 {:else if !loading}
   <div class="heading">
@@ -187,12 +192,13 @@
   <div class="tools">
     <input type="search" placeholder="Search playlists and tags" aria-label="Search playlists and tags" bind:value={search} />
     <TagFilter {tags} bind:ids bind:all />
+    <ViewToggle layout={collections} />
   </div>
 {/if}
 {#if error}
   <p role="alert">{error} <button onclick={() => { error = ""; version++; }}>Refresh</button></p>
 {:else if status}<p role="status">{status}</p>{/if}
-<div class="list">
+<div class="list" class:tiles={active ? $songs : $collections}>
   {#if loading && !entries.length}
     <p>Loading playlists…</p>
   {:else if active}
@@ -218,7 +224,7 @@
           }}
           onlostpointercapture={() => dragging = over = undefined}><Icon name="grip" /></span>
         <input type="checkbox" aria-label="Select {i+1}: {row.title}" value={row.id} bind:group={checked} />
-        <EntrySong id={row.track_id} number={i+1} title={row.title} artist={row.artist}
+        <EntrySong id={row.track_id} number={i+1} title={row.title} artist={row.artist} tile={$songs}
           unavailable={row.unavailable} path={row.path} play={() => play(row.id)} />
         {#if row.unavailable}
           <button disabled={busy || scanning} title="Choose a replacement for this song in all playlists"
@@ -235,10 +241,15 @@
     {/each}
   {:else}
     {#each matching as list (list.id)}
-      <button class="playlist" disabled={busy} onclick={() => open(list.id)}>
-        <Icon name="playlists" /><span>{list.name}{#if list.tag_ids.length}<small>{names(list)}</small>{/if}</span>
-        <small>{list.count} {list.count === 1 ? "song" : "songs"}</small><Icon name="right" />
-      </button>
+      {#if $collections}
+        <CollectionTile name={list.name} subtitle={names(list)} count={list.count} cover={list.cover_id}
+          kind="playlists" disabled={busy} open={() => open(list.id)} />
+      {:else}
+        <button class="playlist" disabled={busy} onclick={() => open(list.id)}>
+          <Icon name="playlists" /><span>{list.name}{#if list.tag_ids.length}<small>{names(list)}</small>{/if}</span>
+          <small>{list.count} {list.count === 1 ? "song" : "songs"}</small><Icon name="right" />
+        </button>
+      {/if}
     {:else}
       <p>{lists.length ? "No playlists match this filter." : "Create your first playlist or import a local M3U or M3U8 file."}</p>
     {/each}
@@ -269,4 +280,11 @@
     .entry { gap: 0; flex-wrap: wrap; }
     .entry button { padding: 4px; }
   }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(178px,100%),1fr)); align-content: start; }
+  .tiles p { grid-column: 1/-1; }
+  .tiles .entry { min-width: 0; padding: 8px; gap: 3px; border: none; border-radius: 12px; flex-wrap: wrap; align-content: start; }
+  .tiles .entry :global(.song) { order: -1; }
+  .tiles .entry button { padding: 5px; }
+  .tiles .grip { padding: 7px 2px; }
+  .tiles .entry.over { box-shadow: inset 2px 0 var(--accent); }
 </style>

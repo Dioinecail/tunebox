@@ -35,7 +35,7 @@ export const commands = {
 	saveTag: (id: number | null, info: TagInfo_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<number>("save_tag", { id, info }, options),
 	mergeTags: (source: number, destination: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("merge_tags", { source, destination }, options),
 	deleteTag: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_tag", { id }, options),
-	getPlaylists: (options?: InvokeOptions) => __TAURI_INVOKE<Playlist[]>("get_playlists", undefined, options),
+	getPlaylists: (options?: InvokeOptions) => __TAURI_INVOKE<Playlist_Serialize[]>("get_playlists", undefined, options),
 	importPlaylist: (options?: InvokeOptions) => __TAURI_INVOKE<number | null>("import_playlist", undefined, options),
 	exportPlaylist: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("export_playlist", { id }, options),
 	playlistEntries: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<PlaylistEntry[]>("playlist_entries", { id }, options),
@@ -271,12 +271,7 @@ export type PlayerState_Serialize = {
 	error: string | null,
 };
 
-export type Playlist = {
-	id: number,
-	name: string,
-	count: number,
-	tag_ids: number[],
-};
+export type Playlist = Playlist_Serialize | Playlist_Deserialize;
 
 export type PlaylistEntry = {
 	id: number,
@@ -285,6 +280,22 @@ export type PlaylistEntry = {
 	artist: string,
 	path: string,
 	unavailable: boolean,
+};
+
+export type Playlist_Deserialize = {
+	id: number,
+	name: string,
+	count: number,
+	cover_id?: number | null,
+	tag_ids: number[],
+};
+
+export type Playlist_Serialize = {
+	id: number,
+	name: string,
+	count: number,
+	cover_id: number | null,
+	tag_ids: number[],
 };
 
 export type Progress = {

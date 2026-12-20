@@ -11,6 +11,7 @@ pub struct Playlist {
     pub id: u32,
     pub name: String,
     pub count: u32,
+    pub cover_id: Option<u32>,
     pub tag_ids: Vec<u32>,
 }
 
@@ -73,7 +74,8 @@ impl Library {
         let db = self.read()?;
         let mut stmt = db.prepare(
             "SELECT p.id,p.name,count(e.id),
-                (SELECT json_group_array(tag_id) FROM playlist_tags WHERE playlist_id=p.id)
+                (SELECT json_group_array(tag_id) FROM playlist_tags WHERE playlist_id=p.id),
+                (SELECT track_id FROM playlist_tracks WHERE playlist_id=p.id ORDER BY position LIMIT 1)
              FROM playlists p LEFT JOIN playlist_tracks e
             ON e.playlist_id=p.id GROUP BY p.id ORDER BY p.name_key",
         )?;
@@ -83,6 +85,7 @@ impl Library {
                     id: r.get(0)?,
                     name: r.get(1)?,
                     count: r.get(2)?,
+                    cover_id: r.get(4)?,
                     tag_ids: serde_json::from_str(&r.get::<_, String>(3)?)
                         .map_err(|_| rusqlite::Error::InvalidQuery)?,
                 })

@@ -2,6 +2,8 @@
   import { onMount } from "svelte";
   import { commands, type Tag_Serialize as Tag } from "../bindings";
   import Icon from "./Icon.svelte";
+  import ViewToggle, { gridPreference } from "./ViewToggle.svelte";
+  const tiles = gridPreference("tags");
 
   let { browse }: { browse: (id: number) => void } = $props();
   let tags = $state.raw<Tag[]>([]);
@@ -54,8 +56,11 @@
   <h1>Tags</h1>
   <button class="primary" disabled={busy} onclick={() => edit("New tag")}><Icon name="add" />New tag</button>
 </div>
-<input type="search" aria-label="Search tags" placeholder="Search tags" bind:value={query} />
-<div class="tags">
+<div class="heading">
+  <input type="search" aria-label="Search tags" placeholder="Search tags" bind:value={query} />
+  <ViewToggle layout={tiles} />
+</div>
+<div class="tags" class:tiles={$tiles}>
   {#if failed}
     <p>Couldn’t load tags. <button onclick={load}>Retry</button></p>
   {:else}
@@ -114,7 +119,13 @@
   small { display: block; color: #a5afa9; font-size: 13px; }
   i { width: 12px; height: 12px; border-radius: 50%; flex: none; }
   input:not([type=color]),select { width: 100%; margin: 16px 0; font: inherit; padding: 10px 12px; background: #1c211e; border: 1px solid #384039; border-radius: 8px; }
-  input[type=search] { max-width: 320px; font-size: 14px; }
+  input[type=search] { max-width: 320px; min-width: 0; flex: 1; font-size: 14px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(230px,100%),1fr)); gap: 10px; align-content: start; }
+  .tiles p { grid-column: 1/-1; }
+  .tiles .row { min-width: 0; background: #1b211e; border: 1px solid #303631; border-radius: 12px; padding: 8px; gap: 2px; }
+  .tiles .tag { flex: 0 0 100%; min-width: 0; }
+  .tiles .row button { padding: 8px; }
+  .tiles i { width: 22px; height: 22px; }
   footer { margin-top: 20px; justify-content: end; }
   p[role=alert] { color: #ffad93; }
 </style>

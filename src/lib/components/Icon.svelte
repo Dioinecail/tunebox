@@ -1,5 +1,7 @@
 <script lang="ts">
   const paths = {
+    grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+    list: "M3 5h2m4 0h12M3 12h2m4 0h12M3 19h2m4 0h12",
     tags: "M3 3h8l9 9-8 8-9-9ZM7.5 7.5h.2M15 3l7 7",
     playlists: "M3 5h18M3 11h10M3 17h7m9-7v8a3 3 0 1 1-3-3h3m0-5 3 1",
     grip: "M8 5h.5M15 5h.5M8 12h.5M15 12h.5M8 19h.5M15 19h.5",

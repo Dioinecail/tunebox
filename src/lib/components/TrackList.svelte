@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { onMount, untrack, tick } from "svelte";
+  import ViewToggle, { gridPreference } from "./ViewToggle.svelte";
   import { commands, type Group, type Sort, type Tag_Serialize as Tag, type Track_Serialize as Track, type TrackDetail_Serialize as Detail } from "../bindings";
   import TagEditor from "./TagEditor.svelte";
   import TagFilter from "./TagFilter.svelte";
@@ -67,7 +68,9 @@
     Title:"Title", Artist:"Artist", Album:"Album", Genre:"Genre", Year:"Year", Added:"Date added", Modified:"Date modified", Tag:"Tags"
   };
   // Library keys this component by the current screen and selection.
-  const pref = untrack(() => `sort:${group?.kind ?? (folder ? "Folders" : "All")}`);
+  const section = untrack(() => group?.kind ?? (folder ? "Folders" : "All"));
+  const pref = `sort:${section}`;
+  const tiles = gridPreference(`tracks:${section}`);
   const saved = localStorage.getItem(pref)?.split(":");
   let sort = $state<Sort>(saved && Object.keys(sorts).includes(saved[0]) ? saved[0] as Sort :
     untrack(() => group?.kind === "Album" ? "Album" : "Title"));
@@ -84,8 +87,9 @@
       default: return track.album;
     }
   }
-  const rowHeight = 52;
-  const page = 50;
+  let width = $state(0);
+  let columns = $derived($tiles ? Math.max(1, Math.floor(width / 158)) : 1);
+  let rowHeight = $derived($tiles ? Math.floor(width / columns) + 76 : 52);
   let search = $state("");
   let query = $state("");
   let view = $derived({ folder, subfolder, group, query, sort, descending, tag_ids: tagIds, match_all: matchAll });
@@ -94,13 +98,36 @@
   let scroll = $state(0);
   let height = $state(0);
   let list: HTMLDivElement;
-  let start = $derived(Math.max(0, Math.floor(scroll / rowHeight / page) * page - page));
-  let limit = $derived(Math.min(250, 3 * page + Math.ceil(height / rowHeight)));
+  let first = $derived(Math.floor(scroll / rowHeight) * columns);
+  // Leave room for the visible cards and a partially visible last row within
+  // the backend's 250-song request limit, even on a large display.
+  let visible = $derived((Math.ceil(height / rowHeight) + 1) * columns);
+  let page = $derived(Math.max(1, Math.min(50, Math.floor((250 - visible) / 3))));
+  let start = $derived(Math.max(0, Math.floor(first / page) * page - page));
+  let limit = $derived(Math.min(250, 3 * page + visible));
   let rows = $state.raw<Track[]>([]);
   let offset = $state(0);
   let failure = $state("");
   let dialog: HTMLDialogElement;
   let detail = $state<Detail | null>();
+
+  // Anchor the first visible song when the layout or number of columns changes.
+  let previous: { columns: number; rowHeight: number } | undefined;
+  $effect.pre(() => {
+    const before = previous;
+    previous = { columns, rowHeight };
+    if (!before || !list) return;
+    const index = Math.floor(untrack(() => scroll) / before.rowHeight) * before.columns;
+    const top = Math.floor(index / columns) * rowHeight;
+    let live = true;
+    void tick().then(() => {
+      if (live && list) {
+        list.scrollTop = top;
+        scroll = list.scrollTop;
+      }
+    });
+    return () => { live = false; };
+  });
 
   $effect(() => {
     const value = search.trim();
@@ -179,6 +206,7 @@
     </button>
   </div>
   {#if total !== undefined}<span>{total.toLocaleString()} {total === 1 ? "song" : "songs"}</span>{/if}
+  <ViewToggle layout={tiles} />
   <button class="play-all" disabled={!total || search.trim() !== query} onclick={() => send(commands.playContext({ View: { view, start: null } }))}>
     <Icon name="play" />{query || tagIds.length ? "Play results" : folder ? "Play folder" : "Play all"}
   </button>
@@ -198,12 +226,14 @@
 {:else if message}
   <div class="selection" role="status"><span>{message}</span><button aria-label="Dismiss" onclick={() => message = ""}><Icon name="close" /></button></div>
 {/if}
-<div class="grid columns" aria-hidden="true">
-  <span>Title</span><span>Artist</span><span class="album">{sorts[column]}</span><Icon name="clock" />
-</div>
+{#if !$tiles}
+  <div class="grid columns" aria-hidden="true">
+    <span>Title</span><span>Artist</span><span class="album">{sorts[column]}</span><Icon name="clock" />
+  </div>
+{/if}
 <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to scroll the virtual viewport independently of individual rows.) -->
 <div class="list" role="region" aria-label="Songs" tabindex="0"
-  bind:this={list} bind:clientHeight={height} onscroll={() => scroll = list.scrollTop}>
+  bind:this={list} bind:clientWidth={width} bind:clientHeight={height} onscroll={() => scroll = list.scrollTop}>
   {#if failure}
     <p>{failure} <button onclick={() => retry++}>Retry</button></p>
   {:else if total === undefined}
@@ -211,17 +241,19 @@
   {:else if !total}
     <p>{query || tagIds.length ? "No songs match this filter." : scanning ? "Looking for music…" : "No audio files found. Add music to the folder and rescan."}</p>
   {:else}
-    <div class="space" style:height="{total * rowHeight}px">
-      <div class="window" style:top="{offset * rowHeight}px">
+    <div class="space" style:height="{Math.ceil(total / columns) * rowHeight}px">
+      <div class="window" class:tiles={$tiles} style:top="{Math.floor(offset / columns) * rowHeight}px"
+        style:grid-template-columns="repeat({columns}, minmax(0, 1fr))">
         {#each rows as track, i (track.id)}
           {@const current = activeId === track.id}
-          <div class="row" class:missing={track.missing} class:current class:selected={selected === track.id} style:height="{rowHeight}px">
+          <div class="row" class:missing={track.missing} class:current class:selected={selected === track.id}
+            style:grid-column={i === 0 ? offset % columns + 1 : undefined} style:height="{rowHeight}px">
             <input type="checkbox" aria-label="Select {track.title}" checked={checked.has(track.id)}
               onchange={e => { if (e.currentTarget.checked) checked.set(track.id, offset+i); else checked.delete(track.id); }} />
             <button class="action" disabled={track.missing}
               aria-label="{current && playing ? 'Pause' : 'Play'} {track.title}"
               onclick={() => current ? send(playing ? commands.pause() : commands.resume()) : play(track.id)}>
-              <Cover id={track.id} size={34} />
+              <Cover id={track.id} size={34} tile={$tiles} />
               <span class="overlay"><Icon name={current && playing ? "pause" : "play"} /></span>
             </button>
             <div class="grid song" role="group" oncontextmenu={e => { e.preventDefault(); actions(track); }}>
@@ -313,10 +345,11 @@
   select { background: #161917; border: none; padding: 8px; border-radius: 9px; color: #eef4ee; font: inherit; }
   .tools, label { display: flex; align-items: center; gap: 10px; color: #9aa59e; font-size: 13px; }
   .tools { margin: 14px 0; justify-content: space-between; flex-wrap: wrap; }
-  label { min-width: 0; background: #1c211e; border-radius: 9px; border: 1px solid #323933; padding: 8px 12px; }
+  label { flex: 1 1 126px; max-width: 340px; min-width: 0; background: #1c211e; border-radius: 9px; border: 1px solid #323933; padding: 8px 12px; }
+  label input { width: 100%; }
   label:focus-within { border-color: var(--accent); }
   input { background: transparent; min-width: 0; border: none; font: 14px "Segoe UI", sans-serif; outline: none; }
-  .list { overflow: auto; flex: 1; min-height: 0; }
+  .list { overflow: auto; flex: 1; min-height: 0; scrollbar-gutter: stable; overflow-anchor: none; }
   .space { position: relative; overflow: hidden; }
   .window { position: absolute; width: 100%; left: 0; }
   .grid {
@@ -336,7 +369,7 @@
   /* Keep the row's play/selection target underneath the two navigation buttons. */
   .title::after { content: ""; position: absolute; inset: 0; }
   .action { width: 34px; padding: 8px; color: #96a29a; }
-  .action :global(svg) { width: 15px; }
+  .action > :global(svg), .overlay :global(svg) { width: 15px; }
   .action:hover:enabled { color: var(--accent); }
   .row .action:first-of-type { position: relative; padding: 0; flex: none; }
   .overlay { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; background: #0009; color: white; border-radius: 5px; }
@@ -353,4 +386,16 @@
     .grid { grid-template-columns: minmax(0,1.3fr) minmax(0,1fr) 45px; gap: 8px; padding-inline: 4px; }
     .album { display: none; }
   }
+  .tiles { display: grid; }
+  .tiles .row { min-width: 0; position: relative; flex-direction: column; padding: 8px; border: none; border-radius: 12px; align-items: stretch; }
+  .tiles .row:has(input:checked), .tiles .current { background: color-mix(in srgb,var(--accent) 13%,transparent); }
+  .tiles .row input { position: absolute; top: 16px; left: 12px; z-index: 1; filter: drop-shadow(0 1px 3px #0009); }
+  .tiles .row .action:first-of-type { width: 100%; }
+  .tiles .overlay { border-radius: 8px; background: #0005; }
+  .tiles .overlay :global(svg) { width: 32px; height: 32px; }
+  .tiles .song { display: flex; flex-direction: column; align-items: start; gap: 3px; padding: 8px 4px 0; height: auto; font-size: 13px; }
+  .tiles .title { width: calc(100% - 32px); font-weight: 600; }
+  .tiles .album { display: block; max-width: 100%; color: #96a29a; }
+  .tiles .duration { position: absolute; right: 6px; bottom: calc(100% + 6px); color: white; background: #000b; padding: 2px 5px; font-size: 12px; border-radius: 4px; pointer-events: none; }
+  .tiles .action:last-child { position: absolute; top: calc(100% - 86px); right: 6px; }
 </style>
