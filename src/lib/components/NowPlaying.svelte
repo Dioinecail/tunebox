@@ -3,6 +3,7 @@
   import { player, send, transportError } from "../stores/player";
   import Icon from "./Icon.svelte";
   import Cover from "./Cover.svelte";
+  import GroupLink from "./GroupLink.svelte";
   let previewCover: HTMLDialogElement;
   import QueuePanel from "./QueuePanel.svelte";
 
@@ -36,7 +37,7 @@
   <dialog bind:this={previewCover} aria-label="Now playing artwork">
     <button aria-label="Close artwork" onclick={() => previewCover.close()}><Cover id={track?.id} size={300} large /></button>
     <h2>{track?.title}</h2>
-    <small>{track?.artist}</small>
+    {#if track}<small><GroupLink name={track.artist} close={() => { previewCover.close(); queueOpen = false; }} /></small>{/if}
   </dialog>
   {#if queueOpen}
     <QueuePanel close={() => queueOpen = false} />
@@ -54,7 +55,10 @@
       </button>
       <div class="metadata">
         <strong title={track?.title}>{track?.title ?? "Nothing playing"}</strong>
-        <small>{track?.artist ?? "Double-click a song to play"}</small>
+        <small>
+          {#if track}<GroupLink name={track.artist} close={() => queueOpen = false} />
+          {:else}Double-click a song to play{/if}
+        </small>
       </div>
     </div>
     <div class="transport">
@@ -103,6 +107,7 @@
   .cover, dialog button { flex: none; padding: 0; }
   dialog { text-align: center; width: 350px; }
   dialog h2 { margin: 16px 0 4px; }
+  dialog small { display: flex; justify-content: center; }
   .metadata { min-width: 0; }
   strong, small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   strong { font-size: 14px; font-weight: 600; }

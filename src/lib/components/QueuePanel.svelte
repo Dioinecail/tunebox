@@ -4,7 +4,7 @@
   import { commands, type QueueRow } from "../bindings";
   import { player, send } from "../stores/player";
   import Icon from "./Icon.svelte";
-  import Cover from "./Cover.svelte";
+  import EntrySong from "./EntrySong.svelte";
 
   let { close }: { close: () => void } = $props();
   let count = $derived($player?.queue_len ?? 0);
@@ -63,11 +63,8 @@
           {#each rows as entry, i (entry.key)}
             {@const index = offset + i}
             <div class="entry" class:active={index === cursor} style:height="{height}px">
-              <button class="song" disabled={entry.missing} title={entry.title} onclick={() => send(commands.queuePlay(entry.key))}>
-                <span>{index + 1}</span>
-                <Cover id={entry.track_id} />
-                <span class="text">{entry.title}<small>{entry.missing ? "Unavailable" : entry.artist}</small></span>
-              </button>
+              <EntrySong id={entry.track_id} number={index+1} title={entry.title} artist={entry.artist}
+                unavailable={entry.missing} play={() => send(commands.queuePlay(entry.key))} {close} />
               <button title="Move up" aria-label="Move {entry.title} up" disabled={!index} onclick={() => send(commands.queueMove(entry.key, index - 1))}><Icon name="up" /></button>
               <button title="Move down" aria-label="Move {entry.title} down" disabled={index === count - 1} onclick={() => send(commands.queueMove(entry.key, index + 1))}><Icon name="down" /></button>
               <button title="Remove" aria-label="Remove {entry.title}" onclick={() => send(commands.queueRemove(entry.key))}><Icon name="close" /></button>
@@ -87,11 +84,7 @@
   .viewport { max-height: min(55vh, 580px); overflow: auto; }
   .space { position: relative; overflow: hidden; }
   .rows { position: absolute; width: 100%; }
-  .active { background: #293722; }
-  .active .song { color: var(--accent); }
+  .active { background: #293722; color: var(--accent); }
   button { padding: 7px; }
-  .song { flex: 1; text-align: left; justify-content: flex-start; min-width: 0; gap: 14px; }
-  .text, small { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
-  small { margin-top: 2px; color: #9ba59f; }
   p { margin: 24px; }
 </style>

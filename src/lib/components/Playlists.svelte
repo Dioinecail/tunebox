@@ -4,7 +4,7 @@
   import TagFilter from "./TagFilter.svelte";
   import { send } from "../stores/player";
   import Icon from "./Icon.svelte";
-  import Cover from "./Cover.svelte";
+  import EntrySong from "./EntrySong.svelte";
   import PlaylistDialog from "./PlaylistDialog.svelte";
 
   let { revision, scanning }: { revision: number; scanning: boolean } = $props();
@@ -201,11 +201,8 @@
           ondragstart={e => { dragging = i; e.dataTransfer?.setData("text/plain",String(row.id)); }}
           ondragend={() => dragging = over = undefined}><Icon name="grip" /></span>
         <input type="checkbox" aria-label="Select {i+1}: {row.title}" value={row.id} bind:group={checked} />
-        <button class="song" title={row.path} disabled={row.unavailable} aria-label="Play {i+1}: {row.title}" onclick={() => play(row.id)}>
-          <small>{i+1}</small>
-          <Cover id={row.track_id} />
-          <span>{row.title}<small>{row.unavailable ? `Unavailable · ${row.path}` : row.artist}</small></span>
-        </button>
+        <EntrySong id={row.track_id} number={i+1} title={row.title} artist={row.artist}
+          unavailable={row.unavailable} path={row.path} play={() => play(row.id)} />
         {#if row.unavailable}
           <button disabled={busy || scanning} title="Choose a replacement for this song in all playlists"
             onclick={() => run(async () => {
@@ -242,11 +239,10 @@
   .list { flex: 1; overflow-y: auto; min-height: 0; }
   .playlist,.entry { border-bottom: 1px solid #303631; }
   .playlist { width: 100%; font-size: 16px; color: var(--accent); padding: 18px 10px; gap: 16px; }
-  .playlist span,.song span { flex: 1; text-align: left; color: #edf3f0; }
+  .playlist span { flex: 1; text-align: left; color: #edf3f0; }
   .entry.over { box-shadow: inset 0 2px var(--accent); }
   .entry.chosen { background: color-mix(in srgb, var(--accent) 10%, transparent); }
   .entry button { padding: 8px; }
-  .song { min-width: 0; flex: 1; gap: 14px; }
   .grip { display: flex; cursor: grab; padding-block: 12px; color: #9aa59e; }
   small { display: block; color: #a3afa8; font-size: 13px; }
   input[type=checkbox] { accent-color: var(--accent); }
@@ -255,6 +251,5 @@
   @media(max-width: 660px) {
     .entry { gap: 0; flex-wrap: wrap; }
     .entry button { padding: 4px; }
-    .song { gap: 4px; min-width: 80px; }
   }
 </style>

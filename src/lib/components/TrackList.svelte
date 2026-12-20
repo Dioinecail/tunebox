@@ -5,6 +5,7 @@
   import TagFilter from "./TagFilter.svelte";
   import Icon from "./Icon.svelte";
   import Cover from "./Cover.svelte";
+  import GroupLink from "./GroupLink.svelte";
   import PlaylistDialog from "./PlaylistDialog.svelte";
   import { SvelteMap } from "svelte/reactivity";
   const checked = new SvelteMap<number,number>();
@@ -223,21 +224,28 @@
               <Cover id={track.id} size={34} />
               <span class="overlay"><Icon name={current && playing ? "pause" : "play"} /></span>
             </button>
-            <button class="grid song" aria-pressed={selected === track.id}
-              oncontextmenu={e => { e.preventDefault(); actions(track); }}
-              onclick={e => {
-                selected = track.id;
-                if (e.detail === 0) track.missing ? inspect(track.id) : play(track.id);
-              }}
-              ondblclick={() => track.missing ? inspect(track.id) : play(track.id)}>
-              <span class="title" title={track.title}>
-                {#if track.missing}<em>Missing</em>{:else if track.tag_error}<em>Tag error</em>{/if}
-                {track.title}
+            <div class="grid song" role="group" oncontextmenu={e => { e.preventDefault(); actions(track); }}>
+              <button class="title" title={track.title} aria-pressed={selected === track.id}
+                onclick={e => {
+                  selected = track.id;
+                  if (e.detail === 0) track.missing ? inspect(track.id) : play(track.id);
+                }}
+                ondblclick={() => track.missing ? inspect(track.id) : play(track.id)}>
+                <span>
+                  {#if track.missing}<em>Missing</em>{:else if track.tag_error}<em>Tag error</em>{/if}
+                  {track.title}
+                </span>
+              </button>
+              <GroupLink name={track.artist} />
+              <span class="album" title={value(track) ?? ""}>
+                {#if column === "Album" && track.album}
+                  <GroupLink name={track.album} credit={track.album_credit} />
+                {:else}
+                  {value(track) || "—"}
+                {/if}
               </span>
-              <span title={track.artist}>{track.artist}</span>
-              <span class="album" title={value(track) ?? ""}>{value(track) || "—"}</span>
               <span class="duration">{duration(track.duration_ms)}</span>
-            </button>
+            </div>
             <button class="action" title="Song actions" aria-label="Actions for {track.title}" onclick={() => actions(track)}>
               <Icon name="more" />
             </button>
@@ -253,7 +261,7 @@
   {#if target}
     {@const song = target}
     <h2>{song.title}</h2>
-    <p>{song.artist}</p>
+    <p><GroupLink name={song.artist} close={() => menu.close()} /></p>
     <button onclick={() => { menu.close(); void editor.open({ Tracks:[song.id] }); }}><Icon name="tags" />Edit tags</button>
     <button onclick={() => { menu.close(); void destination.open([song.id]); }}><Icon name="playlists" />Add to playlist</button>
     {#if song.missing}<button disabled={scanning} onclick={() => relink(song.id)}><Icon name="folder" />Relink file…</button>{/if}
@@ -271,12 +279,16 @@
   <button class="close" aria-label="Close details" onclick={() => dialog.close()}><Icon name="close" /></button>
   {#if detail}
     <h2>{detail.track.title}</h2>
-    <p>{detail.track.artist}</p>
+    <p><GroupLink name={detail.track.artist} close={() => dialog.close()} /></p>
     {#if detail.track.missing}<p>This file is missing.</p>{/if}
     {#if detail.track.tag_error}<p>Couldn’t read tags: {detail.track.tag_error}</p>{/if}
     <dl>
       <dt>Custom tags</dt><dd>{detail.track.custom_tags.split("\n").join(" · ") || "—"}</dd>
-      <dt>Album</dt><dd>{detail.track.album || "—"}</dd>
+      <dt>Album</dt><dd>
+        {#if detail.track.album}
+          <GroupLink name={detail.track.album} credit={detail.track.album_credit} close={() => dialog.close()} />
+        {:else}—{/if}
+      </dd>
       <dt>Album artist</dt><dd>{detail.album_artist || "—"}</dd>
       <dt>Track / disc</dt><dd>{detail.track_no ?? "—"} / {detail.disc_no ?? "—"}</dd>
       <dt>Genre</dt><dd>{detail.genre || "—"}</dd>
@@ -319,8 +331,10 @@
   .row:hover, .row.selected { background: #1e2520; }
   .row.current { background: #263022; }
   .current .title, .current .action:first-child { color: var(--accent); }
-  .song { height: 100%; flex: 1; min-width: 0; font-weight: 400; border-radius: 0; }
-  .song:hover:enabled { background: transparent; }
+  .song { position: relative; height: 100%; flex: 1; min-width: 0; font-size: 14px; color: #bac2bd; }
+  .title:hover:enabled { background: transparent; }
+  /* Keep the row's play/selection target underneath the two navigation buttons. */
+  .title::after { content: ""; position: absolute; inset: 0; }
   .action { width: 34px; padding: 8px; color: #96a29a; }
   .action :global(svg) { width: 15px; }
   .action:hover:enabled { color: var(--accent); }
@@ -328,7 +342,7 @@
   .overlay { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; background: #0009; color: white; border-radius: 5px; }
   .current .overlay, .row:hover .overlay, .action:focus-visible .overlay { opacity: 1; }
   span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .title { color: #eef4ee; font-weight: 500; }
+  .title { color: #eef4ee; justify-content: start; min-width: 0; padding: 0; }
   .duration { text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; }
   .missing { opacity: .65; }
   em { font-style: normal; font-size: 12px; margin-right: 5px; color: #ffcb82; }

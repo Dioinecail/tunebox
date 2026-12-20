@@ -29,6 +29,9 @@
     group = target;
     localStorage.setItem("libraryView", JSON.stringify({kind,folder,path,target}));
   }
+  export function openGroup(target: Group) {
+    navigate(target.kind, null, "", target);
+  }
   let active = $derived(folders.find(f => f.id === selected));
   let progress = $state<Progress>();
   let pending = $state(false);
@@ -164,7 +167,7 @@
       {#if group?.credit}<small>{group.credit}</small>{/if}
       {#key JSON.stringify([category,group,selected,subfolder,initialTag])}
         {#if category && !group}
-          <GroupList kind={category} {revision} choose={target => navigate(category,null,"",target)} />
+          <GroupList kind={category} {revision} choose={openGroup} />
         {:else}
           <TrackList folder={selected} {subfolder} {group} {revision} {initialTag} scanning={progress.running} refresh={() => revision++} />
         {/if}

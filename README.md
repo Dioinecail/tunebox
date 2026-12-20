@@ -30,6 +30,9 @@ npm start
 - Browse **Artists**, **Albums** or **Genres**. Searching these views finds
   groups with matching songs. Opening a group shows all its songs. Expand
   a folder to browse its indexed subfolders; each selection includes descendants.
+- Click an artist or album name in a song row to open its full library view
+  without changing playback. Artist names also work in playlists, the queue
+  and Now Playing. Double-click the song title to play it.
 - Search by title, artist, album, album artist, genre or custom tag. Words can match
   different fields, including parts of words. Use **••• → Song details** for
   tags, file paths, dates and metadata errors.

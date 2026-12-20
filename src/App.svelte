@@ -1,10 +1,13 @@
 <script lang="ts">
   import StartupVolume from "./lib/components/StartupVolume.svelte";
   import Library from "./lib/components/Library.svelte";
+  import { setGroupNavigation } from "./lib/components/GroupLink.svelte";
   import NowPlaying from "./lib/components/NowPlaying.svelte";
   import Equalizer from "./lib/components/Equalizer.svelte";
   import Icon from "./lib/components/Icon.svelte";
   let settings: HTMLDialogElement;
+  let library: Library;
+  setGroupNavigation(group => library.openGroup(group));
 </script>
 
 <header>
@@ -16,7 +19,7 @@
   <Equalizer />
   <button onclick={() => settings.showModal()}><Icon name="settings" />Settings</button>
 </header>
-<Library />
+<Library bind:this={library} />
 <NowPlaying />
 <dialog bind:this={settings} aria-label="Settings">
   <button class="close" aria-label="Close settings" onclick={() => settings.close()}><Icon name="close" /></button>

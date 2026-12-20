@@ -169,7 +169,7 @@ impl Library {
         args.extend([Value::from(limit.min(250)), offset.into()]);
         let db = self.read()?;
         let mut stmt = db.prepare_cached(&format!(
-            "SELECT id,title,artist,album,genre,year,date_added,mtime,duration_ms,missing,tag_error,custom_tags
+            "SELECT id,title,artist,album,credit,genre,year,date_added,mtime,duration_ms,missing,tag_error,custom_tags
             {filter} ORDER BY {} LIMIT ? OFFSET ?",
             view.order()
         ))?;
@@ -298,6 +298,11 @@ mod tests {
         assert_eq!(albums[1].group.credit, "Guest");
         assert_eq!(albums[2].group.credit, "Various");
         assert_eq!(albums[2].songs, 2);
+        let tracks = lib.tracks(&Browse::default(), 0, 5).unwrap();
+        for track in tracks {
+            let expected = if track.id <= 2 { "Various" } else { "Guest" };
+            assert_eq!(track.album_credit, expected);
+        }
         assert_eq!(
             lib.album(1).unwrap(),
             [TrackRef::Local(1), TrackRef::Local(2)]
