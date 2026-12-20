@@ -7,7 +7,7 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 /** Commands */
 export const commands = {
 	setEqEnabled: (enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_eq_enabled", { enabled }, options),
-	setEqSettings: (curve: EqCurve, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_eq_settings", { curve }, options),
+	setEqSettings: (curve: EqCurve_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_eq_settings", { curve }, options),
 	listEqProfiles: (options?: InvokeOptions) => __TAURI_INVOKE<EqProfile[]>("list_eq_profiles", undefined, options),
 	saveEqProfile: (name: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_eq_profile", { name }, options),
 	loadEqProfile: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("load_eq_profile", { id }, options),
@@ -163,12 +163,21 @@ export type CurrentTrack_Serialize = {
 	duration_ms: number | null,
 };
 
-export type EqCurve = {
+export type EqCurve = EqCurve_Serialize | EqCurve_Deserialize;
+
+export type EqCurve_Deserialize = {
 	preamp: number | null,
 	bands: [(number | null), (number | null), (number | null), (number | null), (number | null), (number | null), (number | null), (number | null), (number | null), (number | null)],
+	frequencies?: [number, number, number, number, number, number, number, number, number, number],
 };
 
-export type EqError = "InvalidName" | "DuplicateName" | "InvalidGain" | "MissingProfile" | "UnsupportedLayout" | "Storage" | "Unavailable";
+export type EqCurve_Serialize = {
+	preamp: number | null,
+	bands: [(number | null), (number | null), (number | null), (number | null), (number | null), (number | null), (number | null), (number | null), (number | null), (number | null)],
+	frequencies: [number, number, number, number, number, number, number, number, number, number],
+};
+
+export type EqError = "InvalidName" | "DuplicateName" | "InvalidGain" | "InvalidFrequency" | "MissingProfile" | "UnsupportedLayout" | "Storage" | "Unavailable";
 
 export type EqProfile = {
 	id: number,
@@ -179,14 +188,14 @@ export type EqState = EqState_Serialize | EqState_Deserialize;
 
 export type EqState_Deserialize = {
 	enabled: boolean,
-	curve: EqCurve,
+	curve: EqCurve_Deserialize,
 	profile_id?: number | null,
 	dirty: boolean,
 };
 
 export type EqState_Serialize = {
 	enabled: boolean,
-	curve: EqCurve,
+	curve: EqCurve_Serialize,
 	profile_id: number | null,
 	dirty: boolean,
 };
@@ -213,6 +222,7 @@ export type PlayerState = PlayerState_Serialize | PlayerState_Deserialize;
 export type PlayerState_Deserialize = {
 	eq: EqState_Deserialize,
 	eq_clipping: boolean,
+	output_rate?: number | null,
 	revision: number,
 	status: Status,
 	track?: CurrentTrack_Deserialize | null,
@@ -229,6 +239,7 @@ export type PlayerState_Deserialize = {
 export type PlayerState_Serialize = {
 	eq: EqState_Serialize,
 	eq_clipping: boolean,
+	output_rate: number | null,
 	revision: number,
 	status: Status,
 	track: CurrentTrack_Serialize | null,

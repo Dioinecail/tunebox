@@ -70,6 +70,7 @@ pub struct CurrentTrack {
 pub struct PlayerState {
     eq: EqState,
     eq_clipping: bool,
+    output_rate: Option<u32>,
     revision: u32,
     status: Status,
     track: Option<CurrentTrack>,
@@ -125,6 +126,7 @@ impl Player {
                 EqState::default()
             }),
             eq_clipping: false,
+            output_rate: None,
             revision: 0,
             status: if track.is_some() {
                 Status::Paused
@@ -652,6 +654,7 @@ impl Engine {
                     });
                     self.state.position_ms = offset;
                     self.state.status = Status::Playing;
+                    self.state.output_rate = Some(device.rate);
                     self.session = Some(Session {
                         eq: Equalizer::new(device.rate, &self.state.eq),
                         clipped_at: None,

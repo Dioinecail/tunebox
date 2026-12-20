@@ -1,22 +1,28 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { listen } from "@tauri-apps/api/event";
-  import { commands, type EqCurve, type EqError, type EqProfile } from "../bindings";
+  import { commands, type EqCurve_Serialize as EqCurve, type EqError, type EqProfile } from "../bindings";
+  import EqResponse from "./EqResponse.svelte";
   import { player } from "../stores/player";
   import Icon from "./Icon.svelte";
 
-  const labels = ["31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"];
-  const flat: EqCurve = { preamp: 0, bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] };
+  const flat: EqCurve = {
+    preamp: 0, bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    frequencies: [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
+  };
   const errors: Record<EqError, string> = {
     InvalidName: "Choose a name with 1–64 characters.",
     DuplicateName: "That profile name is already in use.",
     InvalidGain: "One or more gains are outside the supported range.",
+    InvalidFrequency: "Enter a whole frequency from 20 to 20,000 Hz.",
     MissingProfile: "This profile no longer exists.",
     UnsupportedLayout: "This profile uses a different EQ layout.",
     Storage: "Couldn’t access the saved profiles.",
     Unavailable: "The audio player is unavailable.",
   };
   let panel: HTMLDialogElement;
+  let open = $state(false);
+  let rate = $derived($player?.output_rate ?? 48000);
   let profiles = $state<EqProfile[]>([]);
   let eq = $derived($player?.eq);
   let selected = $derived(profiles.find(p => p.id === eq?.profile_id));
@@ -47,6 +53,7 @@
   // Show the local drag until the same curve arrives from the player.
   $effect(() => {
     if (draft && eq && draft.preamp === eq.curve.preamp &&
+        draft.frequencies.every((hz, i) => hz === eq?.curve.frequencies[i]) &&
         draft.bands.every((gain, i) => gain === eq?.curve.bands[i])) draft = null;
   });
 
@@ -77,6 +84,17 @@
     change({ ...curve, bands });
   }
 
+  function frequency(index: number, input: HTMLInputElement) {
+    if (!input.validity.valid) {
+      input.value = String(curve.frequencies[index]);
+      error = errors.InvalidFrequency;
+      return;
+    }
+    const frequencies: EqCurve["frequencies"] = [...curve.frequencies];
+    frequencies[index] = input.valueAsNumber;
+    change({ ...curve, frequencies });
+  }
+
   async function run(action: () => Promise<unknown>) {
     if (busy) return;
     busy = true;
@@ -104,11 +122,11 @@
   }
 </script>
 
-<button class="open" class:enabled={eq?.enabled} onclick={() => panel.showModal()}>
+<button class="open" class:enabled={eq?.enabled} onclick={() => { open = true; panel.showModal(); }}>
   <Icon name="eq" />Equalizer
 </button>
 
-<dialog bind:this={panel} aria-labelledby="eq-title" onclose={() => { mode = null; error = ""; }}>
+<dialog bind:this={panel} aria-labelledby="eq-title" onclose={() => { open = false; mode = null; error = ""; }}>
   <div class="heading">
     <h2 id="eq-title">Equalizer</h2>
     <button class="toggle" role="switch" aria-label="Enable equalizer" aria-checked={!!eq?.enabled}
@@ -148,21 +166,32 @@
   {/if}
   {#if error}<p role="alert">{error}</p>{/if}
 
-  <div class="bands" class:bypassed={!eq?.enabled}>
-    <div class="scale" aria-hidden="true"><span>+12</span><span>0</span><span>−12</span></div>
-    {#each labels as label, i}
-      {@const gain = curve.bands[i] ?? 0}
-      <label>
-        <span>{db(gain)}</span>
-        <input type="range" min="-12" max="12" step="0.5" value={gain} disabled={busy}
-          aria-label="{label} Hz" aria-valuetext="{db(gain)} dB"
-          style:--level="{50 + gain * 100 / 24}%"
-          oninput={e => band(i, e.currentTarget.valueAsNumber)} ondblclick={() => band(i, 0)} />
-        {label}
-      </label>
-    {/each}
-    <div class="units" aria-hidden="true">dB<span>Hz</span></div>
+  <div class="editor">
+    {#if open}<EqResponse {curve} {rate} />{/if}
+    <div class="sliders">
+      <div class="bands" class:bypassed={!eq?.enabled}>
+        <div class="scale" aria-hidden="true"><span>+12</span><span>0</span><span>−12</span></div>
+        {#each curve.frequencies as hz, i}
+          {@const gain = curve.bands[i] ?? 0}
+          <div class="band">
+            <span>{db(gain)}</span>
+            <input type="range" min="-12" max="12" step="0.5" value={gain} disabled={busy}
+              aria-label="{hz} Hz" aria-valuetext="{db(gain)} dB"
+              style:--level="{50 + gain * 100 / 24}%"
+              oninput={e => band(i, e.currentTarget.valueAsNumber)} ondblclick={() => band(i, 0)} />
+            <input type="number" min="20" max="20000" step="1" required value={hz} disabled={busy}
+              aria-label="Band {i+1} frequency in Hz" title="Center frequency in Hz (20–20000)"
+              onfocus={e => e.currentTarget.select()} onchange={e => frequency(i, e.currentTarget)}
+              onkeydown={e => { if (e.key === "Enter") e.currentTarget.blur(); }} />
+          </div>
+        {/each}
+        <div class="units" aria-hidden="true">dB<span>Hz</span></div>
+      </div>
+    </div>
   </div>
+  {#if curve.frequencies.some(hz => hz >= rate / 2)}
+    <p>Bands at or above {rate / 2} Hz are skipped at this output rate.</p>
+  {/if}
 
   <label class="preamp">
     Preamp
@@ -190,9 +219,9 @@
 <style>
   .open { margin-left: auto; }
   .open.enabled { color: var(--accent); }
-  dialog { width: min(700px, 89vw); padding: clamp(16px, 3vw, 28px); font: 14px "Segoe UI", sans-serif; letter-spacing: normal; }
+  dialog { width: min(760px, 89vw); max-height: 94vh; box-sizing: border-box; padding: clamp(14px, 2vw, 24px); font: 14px "Segoe UI", sans-serif; letter-spacing: normal; }
   .heading, .toggle, .profiles, form, .actions, .preamp, .meter { display: flex; align-items: center; gap: 8px; }
-  .heading { margin-bottom: 20px; }
+  .heading { margin-bottom: 10px; }
   .heading h2 { margin-right: auto; font-size: 24px; }
   .toggle span { display: flex; align-items: center; background: #47504c; border-radius: 20px; padding: 3px; width: 30px; }
   .toggle span::after { content: ""; border-radius: 50%; background: white; width: 15px; height: 15px; }
@@ -205,26 +234,29 @@
   select { width: min(240px, 45%); }
   input[type=text] { min-width: 100px; flex: 1; }
   small { margin-left: auto; color: #eacd93; font-size: 13px; }
+  .editor { background: #111512; border-radius: 12px; margin-block: 12px; }
+  .sliders { overflow-x: auto; }
   .bands {
-    --length: clamp(128px, 27vh, 210px);
+    --length: clamp(90px, 22vh, 195px);
     --gain: var(--accent);
-    margin-block: 20px;
-    padding: 18px 8px;
-    background: #111512;
-    border-radius: 12px;
+    padding: 8px 8px 12px;
+    min-width: 550px;
     display: grid;
     grid-template-columns: 28px repeat(10,minmax(0,1fr)) 22px;
     font: 12px "Segoe UI", sans-serif;
     font-variant-numeric: tabular-nums;
   }
   .bypassed { --gain: #a7b4ac; }
-  .bands label, .scale, .units { display: flex; flex-direction: column; align-items: center; justify-content: space-between; }
-  .bands label { gap: 10px; }
-  .bands label span { color: var(--gain); }
+  .band, .scale, .units { display: flex; flex-direction: column; align-items: center; justify-content: space-between; }
+  .band { gap: 7px; }
+  .band span { color: var(--gain); }
+  input[type=number] { box-sizing: border-box; width: calc(100% - 4px); max-width: 56px; text-align: center; padding: 5px 0; background: #1c231f; color: inherit; border: 1px solid #36403a; border-radius: 5px; font: inherit; }
+  input[type=number]::-webkit-inner-spin-button { appearance: none; }
+  input[type=number]:invalid { border-color: #ff9a77; }
   .scale, .units { color: #96a49b; }
   .scale { align-self: center; height: var(--length); }
   input[type=range] { cursor: pointer; margin: 0; accent-color: var(--accent); }
-  .bands input { appearance: none; background: transparent; writing-mode: vertical-lr; direction: rtl; width: 24px; height: var(--length); }
+  .bands input[type=range] { appearance: none; background: transparent; writing-mode: vertical-lr; direction: rtl; width: 24px; height: var(--length); }
   .bands input::-webkit-slider-runnable-track {
     width: 5px; border-radius: 4px;
     background: linear-gradient(to top, #374039 min(50%,var(--level)), var(--gain) min(50%,var(--level)), var(--gain) max(50%,var(--level)), #374039 max(50%,var(--level)));
@@ -235,10 +267,10 @@
   .preamp { gap: 18px; }
   .preamp input { flex: 1; min-width: 60px; }
   .preamp span { width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
-  .meter { color: #a6b0ac; font-size: 13px; margin: 16px 0; }
+  .meter { color: #a6b0ac; font-size: 13px; margin: 10px 0; }
   .meter::before { content: ""; border-radius: 50%; width: 7px; height: 7px; background: currentColor; }
   .hot, p { color: #ff9a77; }
-  .actions { border-top: 1px solid #333c36; padding-top: 16px; }
+  .actions { border-top: 1px solid #333c36; padding-top: 10px; }
   .actions button:first-child { margin-right: auto; }
   @media(max-width: 600px) {
     .bands { font-size: 11px; padding-inline: 2px; }

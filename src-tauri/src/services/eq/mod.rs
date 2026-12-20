@@ -9,17 +9,36 @@ use specta::Type;
 
 pub use dsp::Equalizer;
 
-const LAYOUT: u32 = 1;
+const LAYOUT: u32 = 2;
 const LIVE_KEY: &str = "eq_live_v1";
 
-#[derive(Debug, Default, Clone, Copy, PartialEq, Serialize, Deserialize, Type)]
+fn default_frequencies() -> [u32; 10] {
+    [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Type)]
 pub struct EqCurve {
     pub preamp: f64,
     pub bands: [f64; 10],
+    #[serde(default = "default_frequencies")]
+    pub frequencies: [u32; 10],
+}
+
+impl Default for EqCurve {
+    fn default() -> Self {
+        Self {
+            preamp: 0.,
+            bands: [0.; 10],
+            frequencies: default_frequencies(),
+        }
+    }
 }
 
 impl EqCurve {
     fn validate(self) -> Result<Self, EqError> {
+        if self.frequencies.iter().any(|hz| !(20..=20000).contains(hz)) {
+            return Err(EqError::InvalidFrequency);
+        }
         if !(-24.0..=12.0).contains(&self.preamp)
             || self.bands.iter().any(|v| !(-12.0..=12.0).contains(v))
         {
@@ -60,6 +79,7 @@ pub enum EqError {
     InvalidName,
     DuplicateName,
     InvalidGain,
+    InvalidFrequency,
     MissingProfile,
     UnsupportedLayout,
     Storage,
@@ -82,14 +102,21 @@ fn read_curve(db: &Connection, id: u32) -> Result<EqCurve, EqError> {
         )
         .optional()?
         .ok_or(EqError::MissingProfile)?;
-    if version != LAYOUT {
-        return Err(EqError::UnsupportedLayout);
-    }
-    EqCurve {
+    let mut curve = EqCurve {
         preamp,
-        bands: serde_json::from_str(&bands).map_err(|_| EqError::InvalidGain)?,
+        ..Default::default()
+    };
+    match version {
+        1 => curve.bands = serde_json::from_str(&bands).map_err(|_| EqError::InvalidGain)?,
+        LAYOUT => {
+            let pairs: [(u32, f64); 10] =
+                serde_json::from_str(&bands).map_err(|_| EqError::InvalidGain)?;
+            curve.frequencies = pairs.map(|(hz, _)| hz);
+            curve.bands = pairs.map(|(_, gain)| gain);
+        }
+        _ => return Err(EqError::UnsupportedLayout),
     }
-    .validate()
+    curve.validate()
 }
 
 fn name_key(db: &Connection, name: &str, except: Option<u32>) -> Result<String, EqError> {
@@ -180,8 +207,11 @@ impl EqState {
         let tx = db.transaction()?;
         match edit {
             Edit::Save(name) => {
-                let bands =
-                    serde_json::to_string(&self.curve.bands).map_err(|_| EqError::Storage)?;
+                // Layout 2 pairs each gain with its center frequency, keeping ten entries.
+                let pairs = std::array::from_fn::<_, 10, _>(|i| {
+                    (self.curve.frequencies[i], self.curve.bands[i])
+                });
+                let bands = serde_json::to_string(&pairs).map_err(|_| EqError::Storage)?;
                 if let Some(name) = name {
                     let name = name.trim();
                     let key = name_key(&tx, name, None)?;
@@ -191,8 +221,8 @@ impl EqState {
                 } else {
                     let id = self.profile_id.ok_or(EqError::MissingProfile)?;
                     if tx.execute(
-                        "UPDATE eq_profiles SET preamp=?,bands=? WHERE id=? AND layout_version=?",
-                        (self.curve.preamp, bands, id, LAYOUT),
+                        "UPDATE eq_profiles SET preamp=?,bands=?,layout_version=?3 WHERE id=?4 AND layout_version IN (1,?3)",
+                        (self.curve.preamp, bands, LAYOUT, id),
                     )? == 0
                     {
                         return Err(EqError::MissingProfile);

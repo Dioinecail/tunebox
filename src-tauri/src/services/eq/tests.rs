@@ -22,8 +22,10 @@ fn profiles_keep_original_curves_after_unsaved_restart() {
         ..Default::default()
     };
     a.bands[1] = 5.;
+    a.frequencies[1] = 77;
     let mut b = EqCurve::default();
     b.bands[7] = -4.5;
+    b.frequencies[7] = 3500;
     let (player, library) = open();
     assert!(!EqState::restore(&library).unwrap().enabled);
     edit(&player, Edit::Curve(a)).unwrap();
@@ -70,6 +72,11 @@ fn profiles_keep_original_curves_after_unsaved_restart() {
 
 #[test]
 fn rejects_nonfinite_out_of_bounds_and_wrong_length() {
+    for hz in [0, 19, 20001, u32::MAX] {
+        let mut curve = EqCurve::default();
+        curve.frequencies[2] = hz;
+        assert_eq!(curve.validate(), Err(EqError::InvalidFrequency));
+    }
     for invalid in [f64::NAN, f64::INFINITY, -13., 12.5] {
         let mut curve = EqCurve::default();
         curve.bands[9] = invalid;
@@ -84,4 +91,32 @@ fn rejects_nonfinite_out_of_bounds_and_wrong_length() {
         .validate(),
         Err(EqError::InvalidGain)
     );
+}
+
+#[test]
+fn legacy_profiles_and_live_settings_use_original_centers_until_edited() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = crate::db::open(dir.path()).unwrap();
+    db.execute_batch(r#"
+        INSERT INTO eq_profiles(name,name_key,layout_version,preamp,bands)
+        VALUES('Legacy','legacy',1,-2,'[0,3,0,0,0,0,0,0,0,0]');
+        INSERT INTO settings(key,value) VALUES('eq_live_v1',
+        '{"enabled":true,"curve":{"preamp":-2,"bands":[0,3,0,0,0,0,0,0,0,0]},"profile_id":1,"dirty":false}');
+    "#).unwrap();
+    let library = Library::new(dir.path(), Arc::new(Mutex::new(db))).unwrap();
+    let mut state = EqState::restore(&library).unwrap();
+    assert!(!state.dirty);
+    assert_eq!(state.curve.frequencies, default_frequencies());
+    let mut changed = state.curve;
+    changed.frequencies[1] = 90;
+    state.apply(&library, Edit::Curve(changed)).unwrap();
+    assert!(state.dirty);
+    state.persist(&library.write().unwrap()).unwrap();
+    let mut state = EqState::restore(&library).unwrap();
+    assert_eq!(state.curve, changed);
+    assert!(state.dirty);
+    state.apply(&library, Edit::Save(None)).unwrap();
+    state.apply(&library, Edit::Load(1)).unwrap();
+    assert_eq!(state.curve, changed);
+    assert!(!state.dirty);
 }

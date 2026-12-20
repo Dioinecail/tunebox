@@ -139,7 +139,14 @@ do not wait behind buffered audio. Playback continues across WebView reloads.
 
 Open **Equalizer** in the header. It starts flat and bypassed. Turn it on
 to hear the ten bands (±12 dB) and preamp (−24 to +12 dB). Double-click
-a slider to zero it, or choose **Reset to flat** to zero all eleven.
+a slider to zero it. Edit a frequency below a slider in whole Hz (20–20,000)
+and press Enter or click away to apply. **Reset to flat** zeros all eleven
+gains and restores the original center frequencies.
+
+The curve previews the combined response of the bands and preamp, even
+while bypassed. Dots mark the center frequencies. It uses the last output
+sample rate (48 kHz before playback) and skips bands at or above half that
+rate. Profiles save both frequencies and gains.
 If the peak indicator lights up, lower the preamp. It measures the signal
 before master volume.
 

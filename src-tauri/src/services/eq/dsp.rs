@@ -1,8 +1,6 @@
 use super::{EqCurve, EqState};
 use std::f64::consts::{SQRT_2, TAU};
 
-const FREQUENCIES: [u32; 10] = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
-
 // Peaking EQ, transposed direct form II. Stereo shares coefficients only.
 struct Biquad {
     b: [f64; 3],
@@ -45,7 +43,8 @@ struct Bank {
 
 impl Bank {
     fn new(rate: u32, curve: EqCurve) -> Self {
-        let filters = FREQUENCIES
+        let filters = curve
+            .frequencies
             .into_iter()
             .zip(curve.bands)
             .filter(|(hz, db)| 2 * hz < rate && *db != 0.)
@@ -135,13 +134,16 @@ mod tests {
     #[test]
     fn center_gains_match_and_channels_are_independent() {
         for rate in [44100, 48000] {
-            for (band, hz) in FREQUENCIES.into_iter().enumerate() {
+            let mut frequencies = EqCurve::default().frequencies;
+            frequencies[5] = 1473;
+            for (band, hz) in frequencies.into_iter().enumerate() {
                 for db in [-6., 6.] {
                     let mut settings = EqState {
                         enabled: true,
                         ..Default::default()
                     };
                     settings.curve.bands[band] = db;
+                    settings.curve.frequencies = frequencies;
                     let mut eq = Equalizer::new(rate, &settings);
                     let mut input = 0.;
                     let mut output = 0.;
