@@ -7,6 +7,7 @@
   import Icon from "./Icon.svelte";
   import Cover from "./Cover.svelte";
   import GroupLink from "./GroupLink.svelte";
+  import GridLabel from "./GridLabel.svelte";
   import PlaylistDialog from "./PlaylistDialog.svelte";
   import { SvelteMap } from "svelte/reactivity";
   const checked = new SvelteMap<number,number>();
@@ -263,15 +264,16 @@
                   if (e.detail === 0) track.missing ? inspect(track.id) : play(track.id);
                 }}
                 ondblclick={() => track.missing ? inspect(track.id) : play(track.id)}>
-                <span>
+                {#snippet songTitle()}
                   {#if track.missing}<em>Missing</em>{:else if track.tag_error}<em>Tag error</em>{/if}
                   {track.title}
-                </span>
+                {/snippet}
+                {#if $tiles}<GridLabel>{@render songTitle()}</GridLabel>{:else}<span>{@render songTitle()}</span>{/if}
               </button>
-              <GroupLink name={track.artist} />
+              <GroupLink name={track.artist} tile={$tiles} />
               <span class="album" title={value(track) ?? ""}>
                 {#if column === "Album" && track.album}
-                  <GroupLink name={track.album} artists="" />
+                  <GroupLink name={track.album} artists="" tile={$tiles} />
                 {:else}
                   {value(track) || "—"}
                 {/if}
@@ -367,7 +369,7 @@
   .song { position: relative; height: 100%; flex: 1; min-width: 0; font-size: 14px; color: #bac2bd; }
   .title:hover:enabled { background: transparent; }
   /* Keep the row's play/selection target underneath the two navigation buttons. */
-  .title::after { content: ""; position: absolute; inset: 0; }
+  .title::before { content: ""; position: absolute; inset: 0; }
   .action { width: 34px; padding: 8px; color: #96a29a; }
   .action > :global(svg), .overlay :global(svg) { width: 15px; }
   .action:hover:enabled { color: var(--accent); }

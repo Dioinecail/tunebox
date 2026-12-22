@@ -1,5 +1,6 @@
 <script lang="ts">
   import Cover from "./Cover.svelte";
+  import GridLabel from "./GridLabel.svelte";
   import Icon from "./Icon.svelte";
   import type { Category } from "../bindings";
   let { name, subtitle, count, cover, kind, open, play, disabled = false }: {
@@ -17,14 +18,13 @@
       </button>
     {/if}
   </div>
-  <div class="info" aria-hidden="true">
-    <strong>{name}</strong>
-    {#if subtitle}<span>{subtitle}</span>{/if}
-    <small>{count} {count === 1 ? "song" : "songs"}</small>
-  </div>
   <button class="open" type="button" {disabled}
     aria-label={`Open ${name}${subtitle ? ` · ${subtitle}` : ""} · ${count} ${count === 1 ? "song" : "songs"}`}
-    title={subtitle ? `${name} · ${subtitle}` : name} onclick={open}></button>
+    title={subtitle ? `${name} · ${subtitle}` : name} onclick={open}>
+    <strong><GridLabel>{name}</GridLabel></strong>
+    {#if subtitle}<span><GridLabel>{subtitle}</GridLabel></span>{/if}
+    <small>{count} {count === 1 ? "song" : "songs"}</small>
+  </button>
 </div>
 
 <style>
@@ -36,8 +36,8 @@
   .card:hover .play, .card:has(:focus-visible) .play { opacity: 1; pointer-events: auto; }
   .play:hover:enabled { background: color-mix(in srgb, var(--accent) 85%, white); color: #13231e; }
   .play :global(svg) { width: 16px; height: 16px; }
-  .info { display: flex; flex-direction: column; align-items: start; min-width: 0; gap: 3px; }
-  .open { position: absolute; inset: 0; z-index: 1; padding: 0; border-radius: 12px; }
+  .open { display: flex; flex-direction: column; align-items: start; width: 100%; gap: 3px; padding: 0; text-align: left; font: inherit; }
+  .open::before { content: ""; position: absolute; inset: 0; border-radius: 12px; }
   .open:hover:enabled { background: transparent; color: inherit; }
   strong, span, small { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   strong { color: #eef4ee; margin-top: 5px; font-weight: 600; }

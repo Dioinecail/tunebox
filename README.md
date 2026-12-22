@@ -47,6 +47,8 @@ with the new portable version. Keep `Data` in place.
   your search, sort, filters and song selections. In Grid view, hovering a
   song, artist or album cover shows a play button at the bottom right of the
   artwork to play that song, all of the artist’s songs or the whole album.
+  Hover over a shortened title, album name or artist name to scroll through
+  the full text. Moving the pointer away resets the line.
 - Drag one or more folders from Windows Explorer onto **Folders** in the left
   sidebar, or use **+**. Tunebox indexes audio in each folder and its subfolders.
   It skips duplicates and folders already covered by a listed parent. Adding

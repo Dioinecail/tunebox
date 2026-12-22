@@ -6,14 +6,15 @@
 </script>
 
 <script lang="ts">
-  let { name, artists, close }: { name: string; artists?: string; close?: () => void } = $props();
+  import GridLabel from "./GridLabel.svelte";
+  let { name, artists, close, tile = false }: { name: string; artists?: string; close?: () => void; tile?: boolean } = $props();
   const navigate = getGroupNavigation();
   let kind: Group["kind"] = $derived(artists === undefined ? "Artist" : "Album");
 </script>
 
 <button type="button" title={name} aria-label="Open {kind.toLowerCase()} {name}"
   onclick={() => { close?.(); navigate({ kind, name, artists: artists ?? "" }); }}>
-  {name}
+  {#if tile}<GridLabel>{name}</GridLabel>{:else}{name}{/if}
 </button>
 
 <style>
