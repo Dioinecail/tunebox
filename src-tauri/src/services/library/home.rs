@@ -1,4 +1,4 @@
-use super::{Category, GroupRow, Library, Result, Track, browse::Group, join_artists, track};
+use super::{Category, GroupRow, Library, Result, Track, artist_names, browse::Group, track};
 use crate::services::queue::TrackRef;
 use rusqlite::{Connection, OptionalExtension, Params, Row};
 use serde::Serialize;
@@ -42,24 +42,24 @@ pub struct Home {
     pub fresh: Vec<GroupRow>,
 }
 
-const COLUMNS: &str = "t.id,t.title,t.artist,t.album,t.genre,t.year,t.date_added,t.mtime,t.duration_ms,t.missing,t.tag_error,t.custom_tags";
+pub(super) const COLUMNS: &str = "t.id,t.title,t.artist,t.album,t.genre,t.year,t.date_added,t.mtime,t.duration_ms,t.missing,t.tag_error,t.custom_tags";
 
-const ALBUM: &str = "record_name,json_group_array(DISTINCT artist),count(*),
+pub(super) const ALBUM: &str = "record_name,json_group_array(DISTINCT artist),count(*),
     coalesce(min(id) FILTER(WHERE missing=0 AND art_hash IS NOT NULL),min(id) FILTER(WHERE missing=0),min(id))";
 
-fn album(row: &Row) -> rusqlite::Result<GroupRow> {
+pub(super) fn album(row: &Row) -> rusqlite::Result<GroupRow> {
     Ok(GroupRow {
         group: Group {
             kind: Category::Album,
             name: row.get(0)?,
-            artists: join_artists(row.get(1)?),
+            artists: artist_names(row.get(1)?),
         },
         songs: row.get(2)?,
         cover_id: row.get(3)?,
     })
 }
 
-fn rows<T, P: Params>(
+pub(super) fn rows<T, P: Params>(
     db: &Connection,
     sql: &str,
     params: P,

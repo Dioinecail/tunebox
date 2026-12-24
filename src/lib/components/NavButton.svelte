@@ -1,13 +1,13 @@
 <script lang="ts">
   import type { ComponentProps, Snippet } from "svelte";
   import Icon from "./Icon.svelte";
-  let { icon, label, active = false, onclick, children }: {
-    icon: ComponentProps<typeof Icon>["name"]; label: string; active?: boolean; onclick: () => void; children?: Snippet;
+  let { icon, label, picture, active = false, onclick, children }: {
+    icon: ComponentProps<typeof Icon>["name"]; label: string; /** Shown instead of the icon. */ picture?: string; active?: boolean; onclick: () => void; children?: Snippet;
   } = $props();
 </script>
 
 <button class:active title={label} aria-current={active ? "page" : undefined} {onclick}>
-  <span class="face"><Icon name={icon} /><span class="text">{label}</span>{@render children?.()}</span>
+  <span class="face">{#if picture}<img src={picture} alt="" />{:else}<Icon name={icon} />{/if}<span class="text">{label}</span>{@render children?.()}</span>
 </button>
 
 <style>
@@ -17,9 +17,10 @@
     display: flex; align-items: center; gap: 13px; padding: 12px 14px; border-radius: inherit;
     transition: background-color .3s, color .2s;
   }
-  .face :global(svg) { transition: transform .4s var(--spring); }
+  .face :global(svg), img { transition: transform .4s var(--spring); }
+  img { width: 22px; height: 22px; margin: -2px; flex: none; border-radius: 50%; object-fit: cover; }
   button:hover .face { color: var(--text); background: color-mix(in oklab, var(--raised) 60%, transparent); }
-  button:hover .face :global(svg) { transform: scale(1.14) rotate(-4deg); }
+  button:hover .face :global(svg), button:hover img { transform: scale(1.14) rotate(-4deg); }
   .active .face, button.active:hover .face { color: var(--text); background: linear-gradient(var(--raised), var(--bg)); font-weight: 680; }
 
   /* The rim is brightest along the bottom edge and dissolves towards the top. */

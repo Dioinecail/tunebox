@@ -1,3 +1,4 @@
+import { measure } from "./canvas";
 import type { RGB } from "./palette";
 
 /** How the last picture moves before it is drawn again. Rates are per second. */
@@ -203,9 +204,7 @@ export class Feedback {
 
   resize() {
     const { gl, canvas } = this;
-    const scale = Math.min(devicePixelRatio, 1.5);
-    const width = Math.max(1, Math.round(canvas.clientWidth * scale));
-    const height = Math.max(1, Math.round(canvas.clientHeight * scale));
+    const { width, height } = measure(canvas);
     if (this.pictures && canvas.width === width && canvas.height === height) return;
     canvas.width = width;
     canvas.height = height;

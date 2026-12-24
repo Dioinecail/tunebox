@@ -5,6 +5,7 @@
 
 <script lang="ts">
   import { commands, type Category, type Group, type GroupRow } from "../bindings";
+  import Artists from "./Artists.svelte";
   import Icon from "./Icon.svelte";
   import Cover from "./Cover.svelte";
   import { untrack } from "svelte";
@@ -69,7 +70,7 @@
   {:else}
     {#each rows.slice(0,100) as {group, songs, cover_id}}
       {#if $tiles}
-        <CollectionTile name={group.name || `Unknown ${kind}`} subtitle={group.artists}
+        <CollectionTile name={group.name || `Unknown ${kind}`} artists={group.artists}
           count={songs} cover={cover_id} {kind} open={() => choose(group)}
           play={kind === "Genre" ? undefined : () => playGroup(group)}
           menu={e => openMenu(e, { kind: "group", group, cover: cover_id, count: songs })} />
@@ -81,7 +82,7 @@
               <Cover id={cover_id} size={46} /><i><Icon name="play" /></i>
             </button>
           {:else}<Icon name={kind} />{/if}
-          <span>{group.name || `Unknown ${kind}`}{#if group.artists}<small>{group.artists}</small>{/if}</span>
+          <span>{group.name || `Unknown ${kind}`}{#if group.artists?.length}<small><Artists names={group.artists} /></small>{/if}</span>
           <small>{amount(songs)}</small>
           <button class="more" title="Actions" aria-label="Actions for {group.name || `Unknown ${kind}`}" onclick={e => openMenu(e, { kind: "group", group, cover: cover_id, count: songs })}><Icon name="more" /></button>
         </div>
@@ -113,6 +114,8 @@
   .art { position: relative; padding: 0; }
   .art i { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 18%; background: #05070da6; color: white; opacity: 0; transition: opacity .15s; }
   .item:hover .art i, .art:focus-visible i { opacity: 1; }
+  /* The names sit above the button that covers the row and let clicks through. */
+  .item > span { position: relative; pointer-events: none; }
   span, small { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
   span { flex: 1; color: var(--text); font-size: 16px; }
   small { display: block; color: var(--muted); font-size: 13px; }

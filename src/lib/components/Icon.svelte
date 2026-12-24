@@ -5,6 +5,9 @@
     wave: "M3 12c2-7 4-7 6 0s4 7 6 0 4-7 6 0",
     open: "M14 4h6v6m0-6-9 9M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5",
     left: "M15 6l-6 6 6 6",
+    back: "M20 12H4m7-7-7 7 7 7",
+    square: "M4 4h16v16H4ZM8 16l3-3 2 2 3-4 4 5",
+    mix: "M9 5.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M15 5.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13",
     grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
     list: "M3 5h2m4 0h12M3 12h2m4 0h12M3 19h2m4 0h12",
     tags: "M3 3h8l9 9-8 8-9-9ZM7.5 7.5h.2M15 3l7 7",
@@ -45,6 +48,13 @@
     import: "M12 4v11m-4-4 4 4 4-4M5 14v5h14v-5",
     check: "M5 13l4 4L19 7",
     web: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18",
+    person: "M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21c0-5 4-7 8-7s8 2 8 7",
+    wider: "M3 5v14M21 5v14M7 12h10M10 9l-3 3 3 3M14 9l3 3-3 3",
+    narrower: "M3 5v14M21 5v14M6 12h4m-2-3 3 3-3 3M18 12h-4m2-3-3 3 3 3",
+    compact: "M6 2.5h12v19H6ZM9 5.5h6v6H9ZM9 15h6M9 18h4",
+    mini: "M21 10V5H3v14h7M13 13h9v7h-9Z",
+    expand: "M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7",
+    pin: "M9 3h6l-1 6 4 4v2H6v-2l4-4ZM12 15v6",
     clock: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2",
   };
   let { name }: { name: keyof typeof paths } = $props();

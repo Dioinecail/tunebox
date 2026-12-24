@@ -41,6 +41,7 @@ pub enum CommandError {
     ScanBusy,
     InvalidFolder,
     Offline,
+    Window,
 }
 
 impl From<AppError> for CommandError {

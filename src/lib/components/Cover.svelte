@@ -2,6 +2,8 @@
   import { listen } from "@tauri-apps/api/event";
   import { readable } from "svelte/store";
   import { requestCover } from "../covers";
+  import { convertFileSrc } from "@tauri-apps/api/core";
+  import { commands } from "../bindings";
   import Icon from "./Icon.svelte";
 
   const revision = readable(0, set => {
@@ -16,15 +18,18 @@
 </script>
 
 <script lang="ts">
-  let { id, size = 36, large = false, tile = false, round = false, fill = false, fallback = "music" }: {
+  let { id, size = 36, large = false, tile = false, round = false, fill = false, full = false, fallback = "music" }: {
     id?: number; size?: number; large?: boolean; tile?: boolean; round?: boolean;
     /** Crop to the parent's shape instead of staying square. */
     fill?: boolean;
+    /** Replace the thumbnail with the original picture once it has loaded. */
+    full?: boolean;
     fallback?: "music" | "Artist" | "Album" | "Genre" | "playlists";
   } = $props();
   let element: HTMLSpanElement;
   let visible = $state(false);
   let src = $state("");
+  let original = $state("");
   $effect(() => {
     const node = element;
     targets.set(node, value => visible = value);
@@ -33,7 +38,7 @@
   });
   $effect(() => {
     void id;
-    src = "";
+    src = original = "";
   });
   $effect(() => {
     void $revision;
@@ -46,11 +51,19 @@
     const timer = setTimeout(() => withdraw = requestCover(track, highResolution, priority, url => src = url), priority ? 0 : 65);
     return () => { clearTimeout(timer); withdraw(); };
   });
+  $effect(() => {
+    void $revision;
+    const track = id;
+    if (!full || !track || !src) return;
+    let live = true;
+    commands.getFullCover(track).then(path => { if (live && path) original = convertFileSrc(path); }, () => { /* The thumbnail stays. */ });
+    return () => { live = false; };
+  });
 </script>
 
 <span bind:this={element} class:tile class:round class:fill aria-hidden="true" style:width={tile || fill ? "100%" : `${size}px`}>
   <Icon name={fallback} />
-  {#if src}<img {src} alt="" decoding="async" onerror={() => src = ""} />{/if}
+  {#if src}<img src={original || src} alt="" decoding="async" onerror={() => { if (original) original = ""; else src = ""; }} />{/if}
 </span>
 
 <style>

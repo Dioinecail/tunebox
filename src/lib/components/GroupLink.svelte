@@ -7,13 +7,12 @@
 
 <script lang="ts">
   import GridLabel from "./GridLabel.svelte";
-  let { name, artists, close, tile = false }: { name: string; artists?: string; close?: () => void; tile?: boolean } = $props();
+  let { name, kind = "Artist", close, tile = false }: { name: string; kind?: "Artist" | "Album"; close?: () => void; tile?: boolean } = $props();
   const navigate = getGroupNavigation();
-  let kind: Group["kind"] = $derived(artists === undefined ? "Artist" : "Album");
 </script>
 
 <button type="button" title={name} aria-label="Open {kind.toLowerCase()} {name}"
-  onclick={() => { close?.(); navigate({ kind, name, artists: artists ?? "" }); }}>
+  onclick={() => { close?.(); navigate({ kind, name, artists: [] }); }}>
   {#if tile}<GridLabel>{name}</GridLabel>{:else}{name}{/if}
 </button>
 

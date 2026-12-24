@@ -13,6 +13,20 @@ export const commands = {
 	loadEqProfile: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("load_eq_profile", { id }, options),
 	renameEqProfile: (id: number, name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("rename_eq_profile", { id, name }, options),
 	deleteEqProfile: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_eq_profile", { id }, options),
+	getProfile: (options?: InvokeOptions) => __TAURI_INVOKE<Profile_Serialize>("get_profile", undefined, options),
+	saveProfile: (name: string, about: string, layout: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_profile", { name, about, layout }, options),
+	/**
+	 * Let the listener pick a picture of themselves, or one for the top of the
+	 * page. False if they changed their mind.
+	 */
+	pickProfilePicture: (banner: boolean, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("pick_profile_picture", { banner }, options),
+	forgetProfilePicture: (banner: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("forget_profile_picture", { banner }, options),
+	getStats: (span: Span, options?: InvokeOptions) => __TAURI_INVOKE<Stats_Serialize>("get_stats", { span }, options),
+	getFrame: (options?: InvokeOptions) => __TAURI_INVOKE<Look>("get_frame", undefined, options),
+	setFrame: (shape: Shape, pinned: boolean, options?: InvokeOptions) => __TAURI_INVOKE<Look>("set_frame", { shape, pinned }, options),
+	pinWindow: (pinned: boolean, options?: InvokeOptions) => __TAURI_INVOKE<Look>("pin_window", { pinned }, options),
+	/** The miniplayer has no title bar to move it by. */
+	dragWindow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("drag_window", undefined, options),
 	getStartupVolume: (options?: InvokeOptions) => __TAURI_INVOKE<number>("get_startup_volume", undefined, options),
 	outputDevices: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("output_devices", undefined, options),
 	setOutputDevice: (name: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_output_device", { name }, options),
@@ -26,6 +40,8 @@ export const commands = {
 	getFolders: (options?: InvokeOptions) => __TAURI_INVOKE<Folder[]>("get_folders", undefined, options),
 	rescan: (options?: InvokeOptions) => __TAURI_INVOKE<number[]>("rescan", undefined, options),
 	getCover: (id: number, large: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("get_cover", { id, large }, options),
+	/** The original picture instead of a thumbnail. */
+	getFullCover: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("get_full_cover", { id }, options),
 	getAlbumCover: (name: string, full: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("get_album_cover", { name, full }, options),
 	cancelScan: (options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_scan", undefined, options),
 	scanProgress: (options?: InvokeOptions) => __TAURI_INVOKE<Progress>("scan_progress", undefined, options),
@@ -54,8 +70,15 @@ export const commands = {
 	getAlbums: (query: string, options?: InvokeOptions) => __TAURI_INVOKE<AlbumRow_Serialize[]>("get_albums", { query }, options),
 	getHome: (day: number, spin: number, options?: InvokeOptions) => __TAURI_INVOKE<Home_Serialize>("get_home", { day, spin }, options),
 	getSpectrum: (options?: InvokeOptions) => __TAURI_INVOKE<Sound>("get_spectrum", undefined, options),
-	getAlbumArtists: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("get_album_artists", { name }, options),
+	getAlbumArtists: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("get_album_artists", { name }, options),
 	getChildren: (folder: number, path: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("get_children", { folder, path }, options),
+	getArtist: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<Artist_Serialize | null>("get_artist", { name }, options),
+	lookUpArtist: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("look_up_artist", { name }, options),
+	/** Let the listener pick a picture for an artist. False if they changed their mind. */
+	pickPortrait: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("pick_portrait", { name }, options),
+	forgetPortrait: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("forget_portrait", { name }, options),
+	/** Songs that go with these. `online` allows a question about similar artists. */
+	getMix: (ids: number[], online: boolean, options?: InvokeOptions) => __TAURI_INVOKE<number[]>("get_mix", { ids, online }, options),
 	countTracks: (view: Browse_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<number>("count_tracks", { view }, options),
 	getTrackDetail: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<TrackDetail_Serialize | null>("get_track_detail", { id }, options),
 	getDetails: (ids: number[], options?: InvokeOptions) => __TAURI_INVOKE<TrackDetail_Serialize[]>("get_details", { ids }, options),
@@ -135,7 +158,7 @@ export type AlbumRow = AlbumRow_Serialize | AlbumRow_Deserialize;
 /**  Everything the album wall needs to lay out and sort itself. */
 export type AlbumRow_Deserialize = {
 	name: string,
-	artists: string,
+	artists: string[],
 	songs: number,
 	cover_id: number,
 	year?: number | null,
@@ -145,11 +168,89 @@ export type AlbumRow_Deserialize = {
 /**  Everything the album wall needs to lay out and sort itself. */
 export type AlbumRow_Serialize = {
 	name: string,
-	artists: string,
+	artists: string[],
 	songs: number,
 	cover_id: number,
 	year: number | null,
 	added: number | null,
+};
+
+export type Artist = Artist_Serialize | Artist_Deserialize;
+
+export type ArtistSong = ArtistSong_Serialize | ArtistSong_Deserialize;
+
+export type ArtistSong_Deserialize = {
+	track: Track_Deserialize,
+	plays: number,
+};
+
+export type ArtistSong_Serialize = {
+	track: Track_Serialize,
+	plays: number,
+};
+
+export type Artist_Deserialize = {
+	name: string,
+	songs: number,
+	plays: number,
+	duration_ms: number | null,
+	/**  How long the listener has heard this artist, roughly. */
+	heard_ms: number | null,
+	/**  How many of the songs they have played at least once. */
+	heard_songs: number,
+	/**  When they first and last played one of these songs. */
+	first_play?: number | null,
+	last_play?: number | null,
+	/**  1 for the artist they play most. Only for artists they have played. */
+	rank?: number | null,
+	first_year?: number | null,
+	last_year?: number | null,
+	genres: string[],
+	cover_id: number,
+	top: ArtistSong_Deserialize[],
+	/**  The top songs follow what people play elsewhere, not only here. */
+	charted: boolean,
+	most_played: ArtistSong_Deserialize[],
+	albums: AlbumRow_Deserialize[],
+	appears_on: AlbumRow_Deserialize[],
+	similar: SimilarArtist_Deserialize[],
+	picture?: string | null,
+	/**  The listener picked the picture. */
+	chosen: boolean,
+	/**  Nobody has looked online yet, or not for a long time. */
+	stale: boolean,
+};
+
+export type Artist_Serialize = {
+	name: string,
+	songs: number,
+	plays: number,
+	duration_ms: number | null,
+	/**  How long the listener has heard this artist, roughly. */
+	heard_ms: number | null,
+	/**  How many of the songs they have played at least once. */
+	heard_songs: number,
+	/**  When they first and last played one of these songs. */
+	first_play: number | null,
+	last_play: number | null,
+	/**  1 for the artist they play most. Only for artists they have played. */
+	rank: number | null,
+	first_year: number | null,
+	last_year: number | null,
+	genres: string[],
+	cover_id: number,
+	top: ArtistSong_Serialize[],
+	/**  The top songs follow what people play elsewhere, not only here. */
+	charted: boolean,
+	most_played: ArtistSong_Serialize[],
+	albums: AlbumRow_Serialize[],
+	appears_on: AlbumRow_Serialize[],
+	similar: SimilarArtist_Serialize[],
+	picture: string | null,
+	/**  The listener picked the picture. */
+	chosen: boolean,
+	/**  Nobody has looked online yet, or not for a long time. */
+	stale: boolean,
 };
 
 export type Browse = Browse_Serialize | Browse_Deserialize;
@@ -208,35 +309,39 @@ export type CatalogSong_Serialize = {
 
 export type Category = "Artist" | "Album" | "Genre";
 
-export type CommandError = "InvalidTag" | "PlaylistName" | "StaleSelection" | "InvalidFile" | "PlayerUnavailable" | "InvalidVolume" | "StorageUnavailable" | "ScanBusy" | "InvalidFolder" | "Offline";
+export type CommandError = "InvalidTag" | "PlaylistName" | "StaleSelection" | "InvalidFile" | "PlayerUnavailable" | "InvalidVolume" | "StorageUnavailable" | "ScanBusy" | "InvalidFolder" | "Offline" | "Window";
 
 export type Context = Context_Serialize | Context_Deserialize;
 
 export type Context_Deserialize = ({ View: {
 	view: Browse_Deserialize,
 	start?: number | null,
-} }) & { Album?: never; Playlist?: never; Songs?: never } | ({ Album: number }) & { Playlist?: never; Songs?: never; View?: never } | ({ Playlist: {
+} }) & { Album?: never; Mix?: never; Playlist?: never; Songs?: never } | ({ Album: number }) & { Mix?: never; Playlist?: never; Songs?: never; View?: never } | ({ Playlist: {
 	id: number,
 	entry?: number | null,
-} }) & { Album?: never; Songs?: never; View?: never } | 
+} }) & { Album?: never; Mix?: never; Songs?: never; View?: never } | 
 /**  A generated list such as a mix. `start` is a position in `ids`. */
 ({ Songs: {
 	ids: number[],
 	start?: number | null,
-} }) & { Album?: never; Playlist?: never; View?: never };
+} }) & { Album?: never; Mix?: never; Playlist?: never; View?: never } | 
+/**  Songs that go with the first one, which plays on if it already is. */
+({ Mix: number[] }) & { Album?: never; Playlist?: never; Songs?: never; View?: never };
 
 export type Context_Serialize = ({ View: {
 	view: Browse_Serialize,
 	start: number | null,
-} }) & { Album?: never; Playlist?: never; Songs?: never } | ({ Album: number }) & { Playlist?: never; Songs?: never; View?: never } | ({ Playlist: {
+} }) & { Album?: never; Mix?: never; Playlist?: never; Songs?: never } | ({ Album: number }) & { Mix?: never; Playlist?: never; Songs?: never; View?: never } | ({ Playlist: {
 	id: number,
 	entry: number | null,
-} }) & { Album?: never; Songs?: never; View?: never } | 
+} }) & { Album?: never; Mix?: never; Songs?: never; View?: never } | 
 /**  A generated list such as a mix. `start` is a position in `ids`. */
 ({ Songs: {
 	ids: number[],
 	start: number | null,
-} }) & { Album?: never; Playlist?: never; View?: never };
+} }) & { Album?: never; Mix?: never; Playlist?: never; View?: never } | 
+/**  Songs that go with the first one, which plays on if it already is. */
+({ Mix: number[] }) & { Album?: never; Playlist?: never; Songs?: never; View?: never };
 
 export type CoverEdit = "Keep" | "Remove" | 
 /**  A cover from `fetch_cover` or `pick_cover`, by its hash. */
@@ -265,6 +370,18 @@ export type CurrentTrack_Serialize = {
 	title: string,
 	artist: string,
 	duration_ms: number | null,
+};
+
+/**  Days are counted from 1970 in the listener's own calendar. */
+export type Day = {
+	day: number,
+	plays: number,
+	heard_ms: number | null,
+};
+
+export type Decade = {
+	decade: number,
+	plays: number,
 };
 
 export type EditFailure = {
@@ -380,21 +497,15 @@ export type GroupRow_Serialize = {
 export type Group_Deserialize = {
 	kind: Category,
 	name: string,
-	/**
-	 *  Album track artists joined by commas, truncated when they do not fit.
-	 *  Empty for artist and genre groups.
-	 */
-	artists?: string,
+	/**  Who made the songs of an album, by name. Empty for artist and genre groups. */
+	artists?: string[],
 };
 
 export type Group_Serialize = {
 	kind: Category,
 	name: string,
-	/**
-	 *  Album track artists joined by commas, truncated when they do not fit.
-	 *  Empty for artist and genre groups.
-	 */
-	artists: string,
+	/**  Who made the songs of an album, by name. Empty for artist and genre groups. */
+	artists: string[],
 };
 
 export type Home = Home_Serialize | Home_Deserialize;
@@ -425,6 +536,12 @@ export type Home_Serialize = {
 	recent: GroupRow_Serialize[],
 	forgotten: Suggestion_Serialize[],
 	fresh: GroupRow_Serialize[],
+};
+
+export type Look = {
+	shape: Shape,
+	/**  Stays in front of other windows. */
+	pinned: boolean,
 };
 
 export type LyricLine = LyricLine_Serialize | LyricLine_Deserialize;
@@ -513,10 +630,61 @@ export type MusicBeePlaylist = {
 	exists: boolean,
 };
 
+export type OnRepeat = OnRepeat_Serialize | OnRepeat_Deserialize;
+
+export type OnRepeat_Deserialize = {
+	track: Track_Deserialize,
+	day: number,
+	plays: number,
+};
+
+export type OnRepeat_Serialize = {
+	track: Track_Serialize,
+	day: number,
+	plays: number,
+};
+
 export type PassFilter = {
 	enabled: boolean,
 	frequency: number,
 	q: number | null,
+};
+
+/**  A name with how often it was played. */
+export type Played = Played_Serialize | Played_Deserialize;
+
+export type PlayedAlbum = PlayedAlbum_Serialize | PlayedAlbum_Deserialize;
+
+export type PlayedAlbum_Deserialize = {
+	album: GroupRow_Deserialize,
+	plays: number,
+};
+
+export type PlayedAlbum_Serialize = {
+	album: GroupRow_Serialize,
+	plays: number,
+};
+
+/**  A name with how often it was played. */
+export type Played_Deserialize = {
+	name: string,
+	plays: number,
+	heard_ms: number | null,
+	/**  Their most played song, for a cover. */
+	cover_id: number,
+	/**  An artist's photo. */
+	picture?: string | null,
+};
+
+/**  A name with how often it was played. */
+export type Played_Serialize = {
+	name: string,
+	plays: number,
+	heard_ms: number | null,
+	/**  Their most played song, for a cover. */
+	cover_id: number,
+	/**  An artist's photo. */
+	picture: string | null,
 };
 
 export type PlayerState = PlayerState_Serialize | PlayerState_Deserialize;
@@ -594,6 +762,26 @@ export type Playlist_Serialize = {
 	tag_ids: number[],
 };
 
+export type Profile = Profile_Serialize | Profile_Deserialize;
+
+export type Profile_Deserialize = {
+	name: string,
+	about: string,
+	layout?: string | null,
+	/**  Where the pictures are, if the listener chose any. */
+	picture?: string | null,
+	banner?: string | null,
+};
+
+export type Profile_Serialize = {
+	name: string,
+	about: string,
+	layout: string | null,
+	/**  Where the pictures are, if the listener chose any. */
+	picture: string | null,
+	banner: string | null,
+};
+
 export type Progress = {
 	running: boolean,
 	cancelled: boolean,
@@ -662,6 +850,29 @@ export type Release_Serialize = {
 
 export type Repeat = "Off" | "One" | "All";
 
+export type Shape = "Full" | "Compact" | "Mini";
+
+/**  What the library holds, whatever has been played. */
+export type Shelves = {
+	songs: number,
+	albums: number,
+	artists: number,
+	duration_ms: number | null,
+	heard_songs: number,
+};
+
+export type SimilarArtist = SimilarArtist_Serialize | SimilarArtist_Deserialize;
+
+export type SimilarArtist_Deserialize = {
+	artist: GroupRow_Deserialize,
+	picture?: string | null,
+};
+
+export type SimilarArtist_Serialize = {
+	artist: GroupRow_Serialize,
+	picture: string | null,
+};
+
 /**
  *  New values for one song. A missing field stays as it is, and an empty text
  *  or a zero removes it from the file.
@@ -711,6 +922,72 @@ export type Sound = {
 };
 
 export type Source = "MusicBrainz" | "Apple" | "Deezer";
+
+export type Span = "Week" | "Month" | "Year" | "All";
+
+export type Stats = Stats_Serialize | Stats_Deserialize;
+
+export type Stats_Deserialize = {
+	today: number,
+	plays: number,
+	heard_ms: number | null,
+	/**
+	 *  The same number of days before these. `None` if the history doesn't
+	 *  reach that far, which would make any comparison unfair.
+	 */
+	before?: Day | null,
+	songs: number,
+	artists: number,
+	albums: number,
+	/**  Songs heard for the first time. */
+	discovered: number,
+	top_songs: ArtistSong_Deserialize[],
+	top_artists: Played_Deserialize[],
+	top_albums: PlayedAlbum_Deserialize[],
+	genres: Played_Deserialize[],
+	decades: Decade[],
+	/**  Plays by the hour of the day, and by weekday from Sunday. */
+	hours: number[],
+	weekdays: number[],
+	best_day?: Day | null,
+	repeat?: OnRepeat_Deserialize | null,
+	/**  Every day with music, whatever the span. */
+	days: Day[],
+	streak: number,
+	longest_streak: number,
+	library: Shelves,
+};
+
+export type Stats_Serialize = {
+	today: number,
+	plays: number,
+	heard_ms: number | null,
+	/**
+	 *  The same number of days before these. `None` if the history doesn't
+	 *  reach that far, which would make any comparison unfair.
+	 */
+	before: Day | null,
+	songs: number,
+	artists: number,
+	albums: number,
+	/**  Songs heard for the first time. */
+	discovered: number,
+	top_songs: ArtistSong_Serialize[],
+	top_artists: Played_Serialize[],
+	top_albums: PlayedAlbum_Serialize[],
+	genres: Played_Serialize[],
+	decades: Decade[],
+	/**  Plays by the hour of the day, and by weekday from Sunday. */
+	hours: number[],
+	weekdays: number[],
+	best_day: Day | null,
+	repeat: OnRepeat_Serialize | null,
+	/**  Every day with music, whatever the span. */
+	days: Day[],
+	streak: number,
+	longest_streak: number,
+	library: Shelves,
+};
 
 export type Status = "Stopped" | "Playing" | "Paused";
 

@@ -3,6 +3,7 @@ mod health;
 mod output;
 mod persistence;
 mod preload;
+pub mod sketch;
 mod spectrum;
 #[cfg(test)]
 mod tests;
@@ -42,6 +43,8 @@ pub enum Context {
         ids: Vec<u32>,
         start: Option<u32>,
     },
+    /// Songs that go with the first one, which plays on if it already is.
+    Mix(Vec<u32>),
 }
 pub enum Command {
     Device(Option<String>),
@@ -732,6 +735,8 @@ impl Engine {
                 return self.start_current(false, 0);
             }
             Command::Context(context) => {
+                let current = self.queue.current().filter(|_| self.session.is_some());
+                let mut carry_on = false;
                 let tracks = match context {
                     Context::View { view, start } => self.library.selection(&view).map(|items| {
                         let index = start
@@ -744,12 +749,24 @@ impl Engine {
                         ids.into_iter().map(TrackRef::Local).collect(),
                         start.map(|i| i as usize),
                     )),
+                    Context::Mix(ids) => {
+                        carry_on =
+                            current.is_some_and(|entry| ids.first() == Some(&entry.track.id()));
+                        Ok((ids.into_iter().map(TrackRef::Local).collect(), Some(0)))
+                    }
                 };
                 match tracks {
                     Ok((items, start)) if !items.is_empty() => {
                         self.queue.replace(items, start);
                         self.changed();
-                        return self.start_current(false, 0);
+                        if !carry_on {
+                            return self.start_current(false, 0);
+                        }
+                        // It is still the same listen, under another queue key.
+                        if self.listen.entry == current.map(|entry| entry.key) {
+                            self.listen.entry = self.queue.current().map(|entry| entry.key);
+                        }
+                        self.play_on();
                     }
                     _ => {
                         self.state.error = Some("No songs in this selection.".into());
@@ -826,12 +843,8 @@ impl Engine {
                 }
             }
             Command::Resume => {
-                if let Some(s) = &self.session {
-                    self.state.status = Status::Playing;
-                    // A device switch or seek while paused may need a fresh preroll.
-                    if s.output.queued() > 0 {
-                        s.output.pause(false);
-                    }
+                if self.session.is_some() {
+                    self.play_on();
                 } else if self.queue.current().is_some() {
                     let ms = if self.state.status == Status::Paused {
                         self.state.position_ms
@@ -884,6 +897,16 @@ impl Engine {
             }
         }
         Event::State
+    }
+
+    fn play_on(&mut self) {
+        if let Some(s) = &self.session {
+            self.state.status = Status::Playing;
+            // A device switch or seek while paused may need a fresh preroll.
+            if s.output.queued() > 0 {
+                s.output.pause(false);
+            }
+        }
     }
 
     fn changed(&mut self) {

@@ -1,6 +1,8 @@
 <script module lang="ts">
   // Shown while a fresh copy loads, so returning to the wall never blanks it.
   let latest: AlbumRow[] | undefined;
+  // Where the listener was, for when they come back from an artist or album.
+  let left: { scroll: number; opened?: string } | undefined;
 </script>
 
 <script lang="ts">
@@ -14,10 +16,12 @@
   import Icon from "./Icon.svelte";
   import ViewToggle, { type gridPreference } from "./ViewToggle.svelte";
 
-  let { revision, page, layout, reveal, scanning }: {
+  let { revision, page, layout, reveal, resume = false, scanning }: {
     revision: number; page: (group: Group) => void; layout: ReturnType<typeof gridPreference>;
     /** An album to open straight away, chosen on another screen. */
     reveal?: { name: string }; scanning: boolean;
+    /** Carry on where the wall was left. */
+    resume?: boolean;
   } = $props();
   const GAP = 20;
   const MOVE = 460;
@@ -35,10 +39,20 @@
   let outer = $state(0);
   let height = $state(0);
   let scroll = $state(0);
-  let opened = $state<string>();
+  let from = untrack(() => resume && !reveal ? left : undefined);
+  let opened = $state(from?.opened);
   let settling = $state(false);
 
   $effect(() => localStorage.setItem("sort:Wall", order));
+  $effect(() => {
+    const now = { scroll, opened };
+    if (from) {
+      if (!sorted.length || !width || !height) return;
+      const { scroll: top } = from;
+      from = undefined;
+      void tick().then(() => list?.scrollTo({ top, behavior: "instant" }));
+    } else left = now;
+  });
   $effect(() => {
     const value = search.trim();
     if (value === query) return;
@@ -58,7 +72,7 @@
   let sorted = $derived([...albums ?? []].sort((a, b) => {
     // Untitled albums always go last.
     const named = Number(!a.name) - Number(!b.name);
-    const first = order === "artist" ? compare(a.artists, b.artists)
+    const first = order === "artist" ? compare(a.artists.join(), b.artists.join())
       : order === "newest" ? (b.added ?? 0) - (a.added ?? 0)
       : order === "year" ? (b.year ?? 0) - (a.year ?? 0) : 0;
     return named || first || compare(a.name, b.name);
@@ -85,7 +99,7 @@
   });
 
   const initial = (row: AlbumRow) => {
-    const letter = (order === "artist" ? row.artists : row.name).normalize("NFD").trim()[0]?.toUpperCase() ?? "";
+    const letter = (order === "artist" ? row.artists[0] ?? "" : row.name).normalize("NFD").trim()[0]?.toUpperCase() ?? "";
     return /[A-Z]/.test(letter) ? letter : "#";
   };
   let letters = $derived.by(() => {
@@ -163,7 +177,7 @@
         {#each range as row (row)}
           <div class="row" style:transform="translateY({row * step + (row > split ? room : 0)}px)" style:gap="{GAP}px" style:grid-template-columns="repeat({columns}, minmax(0, 1fr))">
             {#each sorted.slice(row * columns, (row + 1) * columns) as entry (entry.name)}
-              <CollectionTile name={entry.name || "Unknown Album"} subtitle={entry.artists} count={entry.songs} cover={entry.cover_id} kind="Album"
+              <CollectionTile name={entry.name || "Unknown Album"} artists={entry.artists} count={entry.songs} cover={entry.cover_id} kind="Album"
                 expanded={opened === entry.name} open={() => toggle(entry.name)} play={() => playGroup(album(entry.name))}
                 menu={e => openMenu(e, { kind: "group", group: album(entry.name, entry.artists), cover: entry.cover_id, count: entry.songs })} />
             {/each}

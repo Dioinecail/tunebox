@@ -1,6 +1,6 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { commands } from "./bindings";
-import { hsl } from "./palette";
+import { swatches as find } from "./swatches";
 
 type Job = { id: number; large: boolean; done: (url: string) => void };
 // The artwork worker has a short queue and drops requests that do not fit, so
@@ -52,27 +52,12 @@ let palettes: { id: number; colors: Promise<string[] | undefined> } | undefined;
 /** Three colors from a song's cover, bright enough to draw with. */
 export function swatches(id: number | undefined) {
   if (!id) return Promise.resolve(undefined);
-  if (palettes?.id !== id) palettes = { id, colors: coverUrl(id).then(url => url ? pick(url) : undefined).catch(() => undefined) };
+  if (palettes?.id !== id) palettes = { id, colors: coverUrl(id).then(async url => url ? find(await pixels(url, 48)) : undefined).catch(() => undefined) };
   return palettes.colors;
 }
 
-async function pick(url: string) {
-  const { votes, saturation, lightness, colorful } = survey(await pixels(url));
-  // Black and white covers get greys.
-  if (colorful < .04) return ["#d8d8d8", "#8c8c8c", "#f4f4f4"];
-  const found: number[] = [];
-  const order = Array.from(votes.keys()).sort((a, b) => votes[b] - votes[a]);
-  for (const sector of order) {
-    const apart = found.every(other => Math.min((sector - other + 24) % 24, (other - sector + 24) % 24) > 2);
-    if (found.length < 3 && apart && votes[sector] > votes[order[0]] * .06) found.push(sector);
-  }
-  // Covers with one or two colors repeat them lighter and darker.
-  return [0, 1, 2].map(i => {
-    const sector = found[i % found.length];
-    const shade = i < found.length ? 0 : i === 2 ? .16 : -.14;
-    return hsl(sector * 15 + 7, Math.min(1, saturation[sector] * 1.15), Math.min(.82, Math.max(.4, Math.min(.7, Math.max(.52, lightness[sector])) + shade)));
-  });
-}
+/** The same three colors for any picture. */
+export const paint = (url: string) => url ? pixels(url, 48).then(find, () => undefined) : Promise.resolve(undefined);
 
 /** The cover's dominant hue as a CSS color, or an empty string. */
 export function tint(url: string): Promise<string> {
@@ -82,17 +67,27 @@ export function tint(url: string): Promise<string> {
   return result;
 }
 
-async function pixels(url: string) {
+let shown: { id: number; cover: Promise<HTMLCanvasElement | undefined> } | undefined;
+
+/** A song's cover as a small square picture to draw with. */
+export function picture(id: number | undefined) {
+  if (!id) return Promise.resolve(undefined);
+  if (shown?.id !== id) shown = { id, cover: coverUrl(id).then(async url => url ? (await sketch(url, 256)).canvas : undefined).catch(() => undefined) };
+  return shown.cover;
+}
+
+const pixels = async (url: string, size = 24) => (await sketch(url, size)).getImageData(0, 0, size, size).data;
+
+async function sketch(url: string, size: number) {
   const image = new Image();
   image.crossOrigin = "anonymous";
   image.src = url;
   await image.decode();
-  const size = 24;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
   const context = canvas.getContext("2d", { willReadFrequently: true })!;
   context.drawImage(image, 0, 0, size, size);
-  return context.getImageData(0, 0, size, size).data;
+  return context;
 }
 
 // Vote for hues by saturation, so a small vivid shape beats a grey backdrop.

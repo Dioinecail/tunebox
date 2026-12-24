@@ -9,7 +9,7 @@ export function view(group: Group | null): Browse {
   };
 }
 
-export const album = (name: string, artists = ""): Group => ({ kind: "Album" as Category, name, artists });
+export const album = (name: string, artists: string[] = []): Group => ({ kind: "Album" as Category, name, artists });
 
 export function playGroup(group: Group | null, start: number | null = null) {
   return send(commands.playContext({ View: { view: view(group), start } }));
@@ -22,6 +22,12 @@ export async function shuffleGroup(group: Group | null) {
 
 export function playSongs(ids: number[], start: number | null = null) {
   return send(commands.playContext({ Songs: { ids, start } }));
+}
+
+/** Play a song and then the rest of its album. */
+export async function playNow(id: number) {
+  const name = (await commands.getTrackDetail(id))?.track.album;
+  return name ? playGroup(album(name), id) : playSongs([id]);
 }
 
 export function time(ms: number | null | undefined) {

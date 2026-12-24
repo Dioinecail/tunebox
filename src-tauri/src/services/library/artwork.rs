@@ -37,6 +37,8 @@ struct Cache {
 enum Job {
     Cover(u32, oneshot::Sender<Option<String>>),
     Album(String, bool, oneshot::Sender<Option<String>>),
+    /// The whole picture for one song, for when it fills the window.
+    Full(u32, oneshot::Sender<Option<String>>),
     Clean,
 }
 
@@ -89,6 +91,13 @@ impl Artwork {
                                 });
                                 let _ = reply.send(path);
                             }
+                            Job::Full(id, reply) => {
+                                let path = cache.load(id, true, true).unwrap_or_else(|error| {
+                                    tracing::warn!(%error,id,"Artwork unavailable");
+                                    None
+                                });
+                                let _ = reply.send(path);
+                            }
                             Job::Clean => {
                                 if let Err(error) = cache.clean() {
                                     tracing::warn!(%error,"Artwork cleanup failed");
@@ -121,6 +130,29 @@ impl Artwork {
         fs::read(preview_file(&self.dir, hash)).ok()
     }
 
+    /// Any picture as a JPEG of a reasonable size.
+    pub fn jpeg(&self, bytes: &[u8]) -> Option<Vec<u8>> {
+        Some(jpeg(bytes)?.0)
+    }
+
+    /// Keep a picture of an artist and return its hash. Cleaning up leaves
+    /// these alone, since no song refers to them.
+    pub fn keep_portrait(&self, bytes: &[u8]) -> Option<String> {
+        let (jpeg, ..) = jpeg(bytes)?;
+        let hash = blake3::hash(&jpeg).to_hex().to_string();
+        publish(&self.dir, &self.portrait_file(&hash), &jpeg)?;
+        Some(hash)
+    }
+
+    pub fn portrait(&self, hash: &str) -> Option<String> {
+        let path = self.portrait_file(hash);
+        (valid(hash) && path.is_file()).then(|| path.to_string_lossy().into_owned())
+    }
+
+    fn portrait_file(&self, hash: &str) -> PathBuf {
+        self.dir.join(format!("artist-{hash}.jpg"))
+    }
+
     pub fn clean(&self) {
         let _ = self.visible.try_send(Job::Clean);
     }
@@ -129,6 +161,12 @@ impl Artwork {
         let (tx, rx) = oneshot::channel();
         let sender = if large { &self.playing } else { &self.visible };
         sender.try_send(Job::Cover(id, tx)).ok()?;
+        rx.await.ok().flatten()
+    }
+
+    pub async fn full(&self, id: u32) -> Option<String> {
+        let (tx, rx) = oneshot::channel();
+        self.albums.try_send(Job::Full(id, tx)).ok()?;
         rx.await.ok().flatten()
     }
 
@@ -172,7 +210,8 @@ fn limits() -> Limits {
     limits
 }
 
-fn prepare(dir: &Path, bytes: &[u8]) -> Option<CoverPreview> {
+/// The picture as a JPEG that isn't larger than needed, and its size.
+fn jpeg(bytes: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
     if bytes.is_empty() || bytes.len() as u64 > MAX_BYTES {
         return None;
     }
@@ -199,21 +238,31 @@ fn prepare(dir: &Path, bytes: &[u8]) -> Option<CoverPreview> {
             .encode_image(&image.to_rgb8())
             .ok()?;
     }
-    let hash = blake3::hash(&jpeg).to_hex().to_string();
-    let path = preview_file(dir, &hash);
+    Some((jpeg, image.width(), image.height()))
+}
+
+fn publish(dir: &Path, path: &Path, bytes: &[u8]) -> Option<()> {
     if !path.is_file() {
         fs::create_dir_all(dir).ok()?;
         let mut temp = tempfile::NamedTempFile::new_in(dir).ok()?;
-        std::io::Write::write_all(&mut temp, &jpeg).ok()?;
-        if temp.persist_noclobber(&path).is_err() && !path.is_file() {
+        std::io::Write::write_all(&mut temp, bytes).ok()?;
+        if temp.persist_noclobber(path).is_err() && !path.is_file() {
             return None;
         }
     }
+    Some(())
+}
+
+fn prepare(dir: &Path, bytes: &[u8]) -> Option<CoverPreview> {
+    let (jpeg, width, height) = jpeg(bytes)?;
+    let hash = blake3::hash(&jpeg).to_hex().to_string();
+    let path = preview_file(dir, &hash);
+    publish(dir, &path, &jpeg)?;
     Some(CoverPreview {
         hash,
         path: path.to_string_lossy().into_owned(),
-        width: image.width(),
-        height: image.height(),
+        width,
+        height,
         size: jpeg.len() as u32,
     })
 }

@@ -4,6 +4,7 @@
 //! the window has to be made again.
 use crate::{
     desktop::{self, Media},
+    frame,
     services::player::Player,
     taskbar,
 };
@@ -97,6 +98,7 @@ impl Place {
             // Nobody asked for the window, so it must not take the keyboard.
             .focused(false)
             .build()?;
+        frame::of(&window).restore(&window)?;
         if let Some(size) = self.size {
             window.set_size(size)?;
         }

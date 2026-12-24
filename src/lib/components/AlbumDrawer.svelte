@@ -22,6 +22,7 @@
   import { still } from "../motion";
   import { album, playGroup, shuffleGroup, songs, time, view } from "../play";
   import { player, send } from "../stores/player";
+  import Artists from "./Artists.svelte";
   import Icon from "./Icon.svelte";
   import Sleeve from "./Sleeve.svelte";
 
@@ -72,7 +73,7 @@
       <header role="group" aria-label="Album" oncontextmenu={menu}>
         <div>
           <h2 title={row.name}>{row.name || "Unknown Album"}</h2>
-          <p title={row.artists}>{row.artists}</p>
+          <p title={row.artists.join(", ")}><Artists names={row.artists} /></p>
           <p>{[row.year, songs(row.songs), length && row.songs <= LISTED ? `${Math.max(1, Math.round(length / 60000))} min` : ""].filter(Boolean).join(" · ")}</p>
         </div>
         <button class="play" aria-label="Play {row.name}" onclick={() => playGroup(album(row.name))}><Icon name="play" /><span>Play</span></button>
@@ -86,7 +87,7 @@
         {#each tracks as track, i (track.id)}
           <li style:--i={Math.min(i, 16)}>
             <button class:current={track.id === current} disabled={track.missing} title="{track.title} · {track.artist}" onclick={() => play(track)}
-              oncontextmenu={e => openMenu(e, { kind: "songs", ids: [track.id], title: track.title, subtitle: track.artist })}>
+              oncontextmenu={e => openMenu(e, { kind: "songs", ids: [track.id], title: track.title, subtitle: track.artist, missing: track.missing, play: () => playGroup(album(row.name), track.id) })}>
               <span class="number">
                 {#if track.id === current && playing}<i class="bars"><b></b><b></b><b></b></i>{:else}<span>{i + 1}</span><Icon name="play" />{/if}
               </span>

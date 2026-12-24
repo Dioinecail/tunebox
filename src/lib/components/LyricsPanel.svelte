@@ -6,7 +6,11 @@
   import { player, send } from "../stores/player";
   import Icon from "./Icon.svelte";
 
-  let { close }: { close: () => void } = $props();
+  let { close, stage = false }: {
+    close: () => void;
+    /** Large, without a frame, for the full window visualizer. */
+    stage?: boolean;
+  } = $props();
   let id = $derived($player?.track?.id);
   let lyrics = $state.raw<Lyrics | null>();
   let offline = $state(false);
@@ -72,13 +76,16 @@
 </script>
 
 <svelte:window onkeydown={event => { if (event.key === "Escape" && !document.querySelector("dialog[open], :popover-open")) close(); }} />
-<aside aria-label="Lyrics">
-  <header>
+{#snippet changes()}
+  <button title="Find other lyrics" aria-label="Find other lyrics" disabled={!id} onclick={() => find()}><Icon name="search" /></button>
+  <button title="Write or edit" aria-label="Write or edit lyrics" disabled={!id} onclick={() => find(true)}><Icon name="edit" /></button>
+{/snippet}
+<aside class:stage aria-label="Lyrics">
+  {#if !stage}<header>
     <h2>Lyrics</h2>
-    <button title="Find other lyrics" aria-label="Find other lyrics" disabled={!id} onclick={() => find()}><Icon name="search" /></button>
-    <button title="Write or edit" aria-label="Write or edit lyrics" disabled={!id} onclick={() => find(true)}><Icon name="edit" /></button>
+    {@render changes()}
     <button title="Close" aria-label="Close lyrics" onclick={close}><Icon name="close" /></button>
-  </header>
+  </header>{/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to scroll the lyrics.) -->
   <div class="lines" class:synced={lyrics?.synced} role="region" aria-label="Lyrics of {$player?.track?.title ?? 'the current song'}" tabindex="0" bind:this={list}
     onwheel={read} onpointerdown={read} ontouchmove={read}>
@@ -109,6 +116,7 @@
     <label title="Sends the title, artist, album and length of the song to lrclib.net">
       <input type="checkbox" checked={$lookup === "on"} onchange={e => lookup.set(e.currentTarget.checked ? "on" : "off")} />Look online</label>
     {#if lyrics}<span>{origins[lyrics.origin]}</span>{/if}
+    {#if stage}<div class="changes">{@render changes()}</div>{/if}
   </footer>
 </aside>
 
@@ -118,7 +126,11 @@
   h2 { font-size: 21px; margin-right: auto; }
   header button { padding: 9px; border-radius: 50%; }
   .lines { position: relative; flex: 1; min-height: 0; overflow: auto; padding: 22px 20px; outline-offset: -4px; }
-  .synced { padding-block: 34% 60%; mask: linear-gradient(transparent, #000 34px calc(100% - 60px), transparent); }
+  /* Room to bring the first and last line to the middle. As padding it could
+     make the list taller than its place. */
+  .synced::before, .synced::after { content: ""; display: block; padding-top: 34%; }
+  .synced::after { padding-top: 60%; }
+  .synced { padding-block: 0; mask: linear-gradient(transparent, #000 34px calc(100% - 60px), transparent); }
   .synced button { display: block; width: 100%; padding: 8px 10px; margin-inline: -10px; text-align: left; border-radius: 12px; font-size: 21px; font-weight: 720; line-height: 1.28; letter-spacing: -.015em; color: var(--muted); overflow-wrap: anywhere; transform-origin: left; transition: color .3s, opacity .3s, transform .45s var(--out); }
   .synced button:disabled { opacity: 1; }
   .synced .past { opacity: .62; }
@@ -132,4 +144,18 @@
   footer span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   label { display: flex; align-items: center; gap: 7px; flex: none; }
   label input { margin: 0; }
+  /* The same soft shade as behind the controls, only as large as the words. */
+  .stage { position: relative; isolation: isolate; overflow: visible; background: none; backdrop-filter: none; border: 0; box-shadow: none; }
+  .stage::before { content: ""; position: absolute; z-index: -1; inset: 0 -18px; border-radius: 60px; background: color-mix(in srgb, var(--bg) 66%, transparent); filter: blur(30px); }
+  .stage .lines { scrollbar-width: none; }
+  .stage .synced button { padding-block: 10px; font-size: clamp(22px, 2.3vw, 40px); font-weight: 780; line-height: 1.2; letter-spacing: -.02em; color: color-mix(in srgb, var(--text) 66%, transparent); }
+  .stage .synced .past { opacity: .7; }
+  .stage .synced .active, .stage .synced button:hover:enabled { color: var(--text); }
+  .stage .text { margin-block: auto; }
+  .stage .text p { font-size: clamp(17px, 1.5vw, 26px); font-weight: 560; }
+  .stage .big { font-size: clamp(22px, 2.2vw, 34px); }
+  .stage footer { border: 0; justify-content: flex-start; color: color-mix(in srgb, var(--text) 78%, transparent); transition: opacity .6s; }
+  :global(.idle) .stage footer { opacity: 0; }
+  .changes { display: flex; margin-left: auto; }
+  .changes button { padding: 9px; border-radius: 50%; color: var(--text); }
 </style>

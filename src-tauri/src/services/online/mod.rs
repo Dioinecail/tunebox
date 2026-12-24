@@ -1,6 +1,7 @@
 //! Lookups on public music services. Nothing here runs by itself: every call
-//! follows a search, a cover pick or an open lyrics panel. Only the words being
-//! looked up are sent.
+//! follows a search, a cover pick, an open lyrics panel, an artist page or a new
+//! mix. Only the words being looked up are sent.
+pub mod artists;
 pub mod catalog;
 pub mod lyrics;
 
@@ -100,7 +101,7 @@ fn year(date: &str) -> Option<u32> {
 }
 
 /// Letters and digits only, so punctuation and case don't count as differences.
-fn fold(text: &str) -> String {
+pub fn fold(text: &str) -> String {
     text.to_lowercase()
         .replace('&', "and")
         .chars()

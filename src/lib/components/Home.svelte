@@ -7,6 +7,7 @@
   import { halo, still } from "../motion";
   import { album, playGroup, playSongs, shuffleGroup, songs } from "../play";
   import { player, send } from "../stores/player";
+  import Artists from "./Artists.svelte";
   import CollectionTile from "./CollectionTile.svelte";
   import Cover from "./Cover.svelte";
   import Icon from "./Icon.svelte";
@@ -78,13 +79,13 @@
 </script>
 
 {#snippet tile(row: GroupRow, detail?: string)}
-  <CollectionTile name={row.group.name || "Unknown Album"} subtitle={row.group.artists} count={row.songs} cover={row.cover_id} kind="Album" {detail}
+  <CollectionTile name={row.group.name || "Unknown Album"} artists={row.group.artists} count={row.songs} cover={row.cover_id} kind="Album" {detail}
     open={() => open(row.group.name)} play={() => playGroup(album(row.group.name))} menu={e => about(e, row)} />
 {/snippet}
 {#snippet key(index: number)}
   {@const track = home!.speed_dial[index]}
   <button class="key halo" class:current={track.id === active} aria-label="Play {track.title} by {track.artist}" title="{track.title} · {track.artist}" onclick={() => dial(index)}
-    oncontextmenu={e => openMenu(e, { kind: "songs", ids: [track.id], title: track.title, subtitle: track.artist })}>
+    oncontextmenu={e => openMenu(e, { kind: "songs", ids: [track.id], title: track.title, subtitle: track.artist, play: () => playSongs(home!.speed_dial.map(t => t.id), index) })}>
     <Cover id={track.id} fill />
     <kbd>{index + 1}</kbd>
     <span class="name">{track.title}</span>
@@ -118,7 +119,7 @@
                   <div class="words">
                     <small>Pick of the day</small>
                     <strong>{row.group.name}</strong>
-                    <span>{row.group.artists}</span>
+                    <span class="by"><Artists names={row.group.artists} /></span>
                   </div>
                   <button class="cover" aria-label="Open {row.group.name}" onclick={() => open(row.group.name)} oncontextmenu={e => about(e, row)}></button>
                   <button class="go" aria-label="Play {row.group.name}" title="Play {row.group.name}" onclick={() => playGroup(album(row.group.name))}><Icon name="play" /></button>
@@ -185,6 +186,7 @@
   .sleeve { position: absolute; top: 24px; left: 24px; width: min(62%, 100% - 132px); transition: transform .6s var(--spring); }
   .spotlight:hover .sleeve { transform: rotate(-3deg) scale(1.03); }
   .spotlight:hover .sleeve :global(.record) { transform: translateX(44%) rotate(60deg); }
+  .by { z-index: 2; pointer-events: none; }
   .words { position: relative; display: grid; gap: 2px; padding-right: 62px; }
   .words > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .words small { font-size: 13px; font-weight: 600; color: color-mix(in srgb, var(--text) 82%, transparent); }

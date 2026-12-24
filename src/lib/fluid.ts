@@ -1,3 +1,4 @@
+import { measure } from "./canvas";
 import type { RGB } from "./palette";
 
 /** A push at a point. Positions are 0–1; velocity is in canvas heights a second. */
@@ -156,9 +157,7 @@ export class Fluid {
 
   resize() {
     const { canvas } = this;
-    const scale = Math.min(devicePixelRatio, 1.5);
-    const width = Math.max(1, Math.round(canvas.clientWidth * scale));
-    const height = Math.max(1, Math.round(canvas.clientHeight * scale));
+    const { width, height } = measure(canvas);
     if (this.dye && canvas.width === width && canvas.height === height) return;
     canvas.width = width;
     canvas.height = height;

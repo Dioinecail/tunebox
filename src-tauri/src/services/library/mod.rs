@@ -1,3 +1,4 @@
+pub mod artists;
 pub mod artwork;
 mod browse;
 pub mod edit;
@@ -6,8 +7,10 @@ pub mod home;
 pub mod lyrics;
 mod metadata;
 pub mod playlists;
+pub mod profile;
 mod recovery;
 mod scan;
+mod similar;
 pub mod tags;
 #[cfg(test)]
 mod tests;
@@ -42,7 +45,7 @@ pub struct Folder {
     pub path: String,
 }
 
-#[derive(Serialize, Type)]
+#[derive(Clone, Serialize, Type)]
 pub struct Track {
     id: u32,
     pub(super) title: String,
@@ -56,6 +59,15 @@ pub struct Track {
     pub(super) missing: bool,
     tag_error: Option<String>,
     custom_tags: String,
+}
+
+impl Track {
+    fn genre(&self) -> Option<&str> {
+        self.genre.as_deref()
+    }
+    fn year(&self) -> Option<u32> {
+        self.year
+    }
 }
 
 #[derive(Serialize, Type)]
@@ -90,12 +102,12 @@ fn track(row: &Row) -> rusqlite::Result<Track> {
 }
 
 // SQLite aggregates a JSON array so artist names containing commas stay intact.
-fn join_artists(raw: String) -> String {
+fn artist_names(raw: String) -> Vec<String> {
     let mut names: Vec<String> = serde_json::from_str(&raw).unwrap_or_default();
     names.retain(|name| !name.trim().is_empty());
     names.sort_by_cached_key(|name| name.to_lowercase());
     names.dedup_by(|a, b| a.to_lowercase() == b.to_lowercase());
-    names.join(", ")
+    names
 }
 
 // Keep the original path for display and file I/O, including extended paths.
@@ -321,14 +333,14 @@ impl Library {
         self.cancel.store(true, Ordering::Relaxed);
     }
 
-    pub fn album_artists(&self, name: &str) -> Result<String> {
+    pub fn album_artists(&self, name: &str) -> Result<Vec<String>> {
         let db = self.read()?;
         let raw: String = db.query_row(
             "SELECT json_group_array(DISTINCT artist) FROM library_tracks WHERE record_name=?",
             [name],
             |r| r.get(0),
         )?;
-        Ok(join_artists(raw))
+        Ok(artist_names(raw))
     }
 
     pub fn album(&self, id: u32) -> Result<Vec<TrackRef>> {

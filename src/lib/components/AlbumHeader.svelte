@@ -3,12 +3,13 @@
   import { commands, type Group } from "../bindings";
   import { openMenu } from "../menu";
   import { album as named, playGroup, shuffleGroup, view } from "../play";
+  import Artists from "./Artists.svelte";
   import Icon from "./Icon.svelte";
 
   let { album, revision }: { album: Group; revision: number } = $props();
   let title = $derived(album.name || "Unknown Album");
-  let fetched = $state("");
-  let subtitle = $derived(fetched || album.artists || "");
+  let fetched = $state.raw<string[]>([]);
+  let artists = $derived(fetched.length ? fetched : album.artists ?? []);
   let thumbnail = $state("");
   let ids = $state.raw<number[]>([]);
   let image = $state("");
@@ -25,13 +26,13 @@
       if (active) thumbnail = path ? convertFileSrc(path) : "";
     }).catch(() => { if (active) thumbnail = ""; });
     commands.getTrackIds(view(named(album.name))).then(all => { if (active) ids = all; }).catch(() => {});
-    commands.getAlbumArtists(album.name).then(artists => {
-      if (active) fetched = artists;
+    commands.getAlbumArtists(album.name).then(names => {
+      if (active) fetched = names;
     }).catch(() => {});
     return () => { active = false; };
   });
 
-  const menu = (event: MouseEvent) => openMenu(event, { kind: "group", group: named(album.name, subtitle), cover: ids[0], count: ids.length });
+  const menu = (event: MouseEvent) => openMenu(event, { kind: "group", group: named(album.name, artists), cover: ids[0], count: ids.length });
 
   function reset() {
     zoom = 1;
@@ -75,7 +76,7 @@
   </button>
   <div class="text">
     <h1 title={title}>{title}</h1>
-    <div title={subtitle}>{subtitle}</div>
+    <div title={artists.join(", ")}><Artists names={artists} /></div>
     <nav aria-label="Album">
       <button class="play" onclick={() => playGroup(named(album.name))}><Icon name="play" />Play</button>
       <button title="Shuffle this album" aria-label="Shuffle this album" onclick={() => shuffleGroup(named(album.name))}><Icon name="shuffle" /></button>

@@ -6,6 +6,13 @@ pub enum TrackRef {
     Local(u32),
 }
 
+impl TrackRef {
+    pub fn id(self) -> u32 {
+        let Self::Local(id) = self;
+        id
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub enum Repeat {
     #[default]

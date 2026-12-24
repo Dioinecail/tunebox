@@ -2,18 +2,22 @@
   import { fly } from "svelte/transition";
   import { commands } from "./lib/bindings";
   import { dialog } from "./lib/desk";
+  import { become, frame, nextShape, room } from "./lib/frame";
   import { position, positions } from "./lib/layout";
   import { lookup } from "./lib/lyrics";
   import { still } from "./lib/motion";
   import { player, send } from "./lib/stores/player";
   import { ambient, ink, nextSource, nextVisual, source, sources } from "./lib/visuals";
+  import CompactPlayer from "./lib/components/CompactPlayer.svelte";
   import ContextMenu from "./lib/components/ContextMenu.svelte";
   import Deck from "./lib/components/Deck.svelte";
   import Dialogs from "./lib/components/Dialogs.svelte";
+  import { artistLookup } from "./lib/online";
   import { setGroupNavigation } from "./lib/components/GroupLink.svelte";
   import Icon from "./lib/components/Icon.svelte";
   import Library from "./lib/components/Library.svelte";
   import LyricsPanel from "./lib/components/LyricsPanel.svelte";
+  import MiniPlayer from "./lib/components/MiniPlayer.svelte";
   import Notice from "./lib/components/Notice.svelte";
   import Preferences from "./lib/components/Preferences.svelte";
   import SlidingTabs from "./lib/components/SlidingTabs.svelte";
@@ -28,16 +32,24 @@
   let stageOpen = $state(false);
   let settings: HTMLDialogElement;
   let library: Library;
-  setGroupNavigation(group => library.openGroup(group));
+  let whole = $derived($frame.shape === "Full");
+  /** Back to the library from wherever the listener is. */
+  async function leave() {
+    stageOpen = false;
+    await become("Full");
+  }
+  setGroupNavigation(async group => { if (!whole) await leave(); library.openGroup(group); });
 
   function shortcut(e: KeyboardEvent) {
     // The visualizer is a dialog too, but playback keys should work over it.
     if (e.defaultPrevented || e.altKey || e.metaKey || document.querySelector("dialog[open]:not(.stage), :popover-open") ||
       (e.target instanceof HTMLElement && e.target.closest("input,textarea,select,[contenteditable=true]"))) return;
-    if (e.ctrlKey && e.key === "," && !stageOpen) settings.showModal();
+    if (e.ctrlKey && e.key === "," && !stageOpen && whole) settings.showModal();
+    else if (!e.ctrlKey && e.key.toLowerCase() === "m") { if (!e.repeat) { stageOpen = false; void nextShape(); } }
+    else if (e.key === "Escape" && !whole) void become("Full");
     else if (!e.ctrlKey && e.key.toLowerCase() === "v" && (stageOpen || $ambient)) nextVisual();
     else if (!e.ctrlKey && e.key.toLowerCase() === "c" && (stageOpen || $ambient)) nextSource();
-    else if (!e.ctrlKey && e.key.toLowerCase() === "l" && !stageOpen) panel = panel === "lyrics" ? undefined : "lyrics";
+    else if (!e.ctrlKey && e.key.toLowerCase() === "l" && !stageOpen && whole) panel = panel === "lyrics" ? undefined : "lyrics";
     else if (!$player?.queue_len) return;
     else if (e.ctrlKey && e.key === "ArrowRight") void send(commands.next());
     else if (e.ctrlKey && e.key === "ArrowLeft") void send(commands.prev());
@@ -50,17 +62,23 @@
 
 <!-- The browser's own menu offers to reload and print the page. Keep it for text. -->
 <svelte:window onkeydown={shortcut} oncontextmenu={e => { if (!(e.target as Element).closest("input,textarea,pre,.text")) e.preventDefault(); }} />
-<Library bind:this={library} settings={() => settings.showModal()} />
-<Deck bind:panel bind:stageOpen />
-{#if panel}
-  {#key panel}
-    <div class="side" transition:fly={{ x: 60, duration: $still ? 0 : 320 }}>
-      {#if panel === "queue"}<QueuePanel close={() => panel = undefined} />{:else}<LyricsPanel close={() => panel = undefined} />{/if}
-    </div>
-  {/key}
-{/if}
-<Notice />
-<ContextMenu />
+<!-- Behind a small player it keeps its size and stays as it was, but isn't drawn. -->
+<div class="whole" class:away={!whole} inert={!whole} style:width={whole ? undefined : `${$room[0]}px`} style:height={whole ? undefined : `${$room[1]}px`}>
+  <Library bind:this={library} settings={() => settings.showModal()} {leave} />
+  <Deck bind:panel bind:stageOpen />
+  {#if panel}
+    {#key panel}
+      <div class="side" transition:fly={{ x: 60, duration: $still ? 0 : 320 }}>
+        {#if panel === "queue"}<QueuePanel close={() => panel = undefined} />{:else}<LyricsPanel close={() => panel = undefined} />{/if}
+      </div>
+    {/key}
+  {/if}
+  <!-- Nothing outside the visualizer can be used while it is open, so it brings its own. -->
+  {#if !stageOpen && whole}<Notice />{/if}
+</div>
+{#if $frame.shape === "Compact"}<CompactPlayer />{:else if $frame.shape === "Mini"}<MiniPlayer />{/if}
+{#if !stageOpen && !whole}<Notice />{/if}
+{#if !stageOpen}<ContextMenu />{/if}
 <Dialogs />
 {#if stageOpen}<Stage close={() => stageOpen = false} />{/if}
 <dialog class="settings" bind:this={settings} aria-label="Settings" ontoggle={() => editing = settings.open}>
@@ -86,6 +104,11 @@
       <p>Only while the lyrics panel is open. Sends the title, artist, album and length of the song to lrclib.net. L opens the panel.</p>
     </section>
     <section>
+      <h2>Artists</h2>
+      <label><input type="checkbox" checked={$artistLookup === "on"} onchange={e => artistLookup.set(e.currentTarget.checked ? "on" : "off")} /> Look online for pictures, popular songs and similar artists</label>
+      <p>When you open an artist or start a mix. Sends only the artist’s name to Deezer, and to MusicBrainz if Deezer doesn’t know it. You can also choose your own picture on their page.</p>
+    </section>
+    <section>
       <h2>Playlists</h2>
       <div><button onclick={() => { settings.close(); dialog.set({ at: "musicbee" }); }}><Icon name="import" />Import from MusicBee…</button></div>
     </section>
@@ -95,12 +118,13 @@
 </dialog>
 
 <style>
-  :global(#app) {
-    --gutter: clamp(14px, 3vw, 34px);
-    display: grid; height: 100vh;
-    grid-template: "side deck" auto "side main" minmax(0, 1fr) / clamp(158px, 23vw, 252px) minmax(0, 1fr);
-  }
-  :global([data-player=bottom] #app) { grid-template-areas: "side main" "deck deck"; grid-template-rows: minmax(0, 1fr) auto; }
+  :global(#app) { --gutter: clamp(14px, 3vw, 34px); display: grid; height: 100vh; grid-template: "main" minmax(0, 1fr) / minmax(0, 1fr); }
+  .whole { grid-area: main; display: grid; min-width: 0; min-height: 0; grid-template: "side deck" auto "side main" minmax(0, 1fr) / clamp(158px, 23vw, 252px) minmax(0, 1fr); }
+  :global([data-player=bottom]) .whole { grid-template-areas: "side main" "deck deck"; grid-template-rows: minmax(0, 1fr) auto; }
+  .away { position: fixed; top: 0; left: 0; content-visibility: hidden; }
+  /* The window jumps to its new size while nothing can be seen. */
+  :global(#app) { transition: opacity .22s; }
+  :global(.turning #app) { opacity: 0; transition-duration: .12s; }
   .settings { width: min(660px, 92vw); }
   .settings header { position: sticky; z-index: 3; top: -28px; display: flex; align-items: center; justify-content: space-between; margin: -28px -28px 0; padding: 22px 20px 14px 28px; background: linear-gradient(var(--surface) 78%, transparent); }
   .settings header button { padding: 10px; border-radius: 50%; }

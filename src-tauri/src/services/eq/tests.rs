@@ -57,6 +57,8 @@ fn profiles_keep_original_curves_after_unsaved_restart() {
     assert_eq!(state.curve, EqCurve::default());
     for (id, expected) in [(first, a), (second, b)] {
         edit(&player, Edit::Load(id)).unwrap();
+        // The copy saved in the background may still be on its way.
+        player.flush();
         let state = EqState::restore(&library).unwrap();
         assert!(state.enabled && !state.dirty);
         assert_eq!(state.curve, expected);

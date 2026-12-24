@@ -8,7 +8,7 @@ import { player } from "./stores/player";
 import { look, saved } from "./theme";
 
 export const visuals = [
-  ["ink", "Ink"], ["bars", "Bars"], ["scope", "Scope"],
+  ["ink", "Ink"], ["bokeh", "Bokeh"], ["bars", "Bars"], ["scope", "Scope"],
   ["stars", "Starfield"], ["tunnel", "Tunnel"], ["plasma", "Plasma"],
   ["alchemy", "Alchemy"], ["battery", "Battery"], ["ambience", "Ambience"], ["particle", "Particle"],
   ["plenoptic", "Plenoptic"], ["spikes", "Spikes"], ["thanks", "Thanks"],
@@ -19,14 +19,10 @@ export const visuals = [
 export type Visual = typeof visuals[number][0];
 export const visual = saved("visual", visuals.map(([id]) => id));
 
-const items = visuals.map(([id, name]) => ({
-  id, name,
-  /** The colors it had in Windows Media Player, if it comes from there. */
-  colors: id in originals ? originals[id as keyof typeof originals] : id in looks ? looks[id as keyof typeof looks][0].own.ramp : undefined
-}));
+const old = (id: Visual) => id in originals || id in looks;
 export const groups = [
-  { label: "Soulgem", items: items.filter(item => !item.colors) },
-  { label: "After Windows Media Player", items: items.filter(item => item.colors) }
+  { label: "Soulgem", items: visuals.filter(([id]) => !old(id)) },
+  { label: "After Windows Media Player", items: visuals.filter(([id]) => old(id)) }
 ];
 
 export const sources = [["theme", "Theme"], ["original", "Original"], ["cover", "Album cover"], ["random", "Random"]] as const;
@@ -40,6 +36,13 @@ export const nextSource = () => source.update(id => after(sources, id));
 /** The full window shows only the visualizer, without the record and controls. */
 export const bare = writable(localStorage.getItem("bare") === "on");
 bare.subscribe(on => localStorage.setItem("bare", on ? "on" : "off"));
+
+/** How the full window shows the cover of the playing song. */
+export const shape = saved("stage-cover", ["disc", "square"]);
+/** What the full window shows beside the record. */
+export const beside = saved("stage-beside", ["nothing", "lyrics", "tracks"]);
+/** Which songs the tracklist there holds. */
+export const listing = saved("stage-tracks", ["album", "next"]);
 
 /** The visualizer behind the player can be turned off to save battery. */
 export const ambient = writable(localStorage.getItem("ambient") !== "off");

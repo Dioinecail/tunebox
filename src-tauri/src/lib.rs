@@ -2,6 +2,7 @@ mod commands;
 mod db;
 mod desktop;
 mod error;
+mod frame;
 #[cfg(windows)]
 mod revive;
 mod services;
@@ -26,6 +27,7 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(desktop::open))
         .plugin(tauri_plugin_dialog::init())
         .manage(desktop::FolderDrop::default())
+        .manage(frame::Frame::default())
         .setup(|app| {
             if let Err(e) = desktop::logs(&app.path().app_log_dir()?) {
                 tracing_subscriber::fmt::init();
@@ -104,6 +106,9 @@ pub fn run() {
                 vec![dir, cache],
                 move |p| commands::publish_scan(&handle, p),
             )?);
+            if let Err(e) = library.learn() {
+                tracing::warn!(%e, "Mixes will take longer to make");
+            }
             app.manage(library);
             if settings.tray_enabled()?
                 && let Err(e) = desktop::tray(app.handle(), true)

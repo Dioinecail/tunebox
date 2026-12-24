@@ -12,7 +12,7 @@
   } = $props();
 </script>
 
-<div class="song" class:tile role="group" oncontextmenu={e => openMenu(e, target ?? { kind: "songs", ids: [id], title, subtitle: artist, missing: unavailable })}>
+<div class="song" class:tile role="group" oncontextmenu={e => openMenu(e, target ?? { kind: "songs", ids: [id], title, subtitle: artist, missing: unavailable, play })}>
   <span>{number}</span>
   <Cover {id} {tile} />
   <div class="text">

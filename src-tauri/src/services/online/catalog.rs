@@ -60,10 +60,10 @@ pub struct FoundSongs {
 
 const BRAINZ: &str = "https://musicbrainz.org/ws/2";
 const APPLE: &str = "https://itunes.apple.com";
-const DEEZER: &str = "https://api.deezer.com";
+pub(super) const DEEZER: &str = "https://api.deezer.com";
 
 /// MusicBrainz allows one request a second and is sometimes briefly busy.
-fn brainz(path: &str, query: &[(&str, &str)]) -> Result<Value> {
+pub(super) fn brainz(path: &str, query: &[(&str, &str)]) -> Result<Value> {
     static LAST: Mutex<Option<Instant>> = Mutex::new(None);
     let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
     let mut query = query.to_vec();
@@ -82,7 +82,7 @@ fn brainz(path: &str, query: &[(&str, &str)]) -> Result<Value> {
     }
 }
 
-fn list<'a>(value: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
+pub(super) fn list<'a>(value: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
     value[key].as_array().into_iter().flatten()
 }
 
@@ -299,7 +299,7 @@ fn deezer_album(album: &Value, tracks: &Value) -> Vec<CatalogSong> {
 }
 
 // Search syntax characters would change the meaning of a MusicBrainz query.
-fn terms(name: &str) -> String {
+pub(super) fn terms(name: &str) -> String {
     name.chars()
         .map(|c| if c.is_alphanumeric() { c } else { ' ' })
         .collect::<String>()

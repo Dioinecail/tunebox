@@ -5,11 +5,13 @@
   import { commands, type Folder, type Group, type Progress } from "../bindings";
   import { changes, dialog, places } from "../desk";
   import { still } from "../motion";
+  import { loadProfile, profile } from "../profile";
   import { view } from "../play";
   import { send } from "../stores/player";
   import { loadPlaylists, openPlaylist, playlists } from "../stores/playlists";
   import AlbumHeader from "./AlbumHeader.svelte";
   import AlbumWall from "./AlbumWall.svelte";
+  import ArtistPage from "./ArtistPage.svelte";
   import FolderBranch from "./FolderBranch.svelte";
   import Gem from "./Gem.svelte";
   import GroupList from "./GroupList.svelte";
@@ -17,6 +19,7 @@
   import Icon from "./Icon.svelte";
   import ImportStage from "./ImportStage.svelte";
   import NavButton from "./NavButton.svelte";
+  import Profile from "./Profile.svelte";
   import PlaylistLinks from "./PlaylistLinks.svelte";
   import Playlists from "./Playlists.svelte";
   import SlidingTabs from "./SlidingTabs.svelte";
@@ -24,27 +27,43 @@
   import TrackList from "./TrackList.svelte";
   import { gridPreference } from "./ViewToggle.svelte";
 
-  let { settings }: { settings: () => void } = $props();
+  let { settings, leave }: { settings: () => void; /** A menu or message takes the listener here from the visualizer or a small player. */ leave: () => Promise<void> } = $props();
   const tabs = [["albums", "Albums"], ["artists", "Artists"], ["genres", "Genres"], ["songs", "Songs"]] as const;
   type Tab = (typeof tabs)[number][0];
   type Screen =
-    | { at: "home" } | { at: "playlists" } | { at: "tags" }
+    | { at: "home" } | { at: "playlists" } | { at: "tags" } | { at: "profile" }
     | { at: "library"; tab: Tab; tag?: number }
-    | { at: "group"; group: Group }
+    | { at: "group"; group: Group; songs?: boolean }
     | { at: "folder"; folder: number; path: string };
   let screen = $state.raw<Screen>({ at: "home" });
   let tab = $state<Tab>("albums");
+  let past: Screen[] = [];
   let reveal = $state.raw<{ name: string }>();
+  let returned = $state(false);
   const wall = gridPreference("albums", "grid");
 
   // A new launch starts on Home. Reloading the window stays where it was.
-  function go(next: Screen) {
+  function go(next: Screen, returning = false) {
+    if (!returning && JSON.stringify(next) !== JSON.stringify(screen)) past = [...past.slice(-49), screen];
     screen = next;
+    returned = returning;
     if (next.at === "library") tab = next.tab;
     sessionStorage.setItem("screen", JSON.stringify(next));
   }
   $effect(() => { if (screen.at === "library" && screen.tab !== tab) { reveal = undefined; go({ at: "library", tab }); } });
   export function openGroup(target: Group) { go({ at: "group", group: target }); }
+  /** Go back to where the listener came from. */
+  function back() {
+    const last = past.pop();
+    if (last) go(last, true);
+    else if (screen.at === "group") go({ at: "library", tab: homes[screen.group.kind] }, true);
+  }
+  function side(event: MouseEvent) {
+    // The back button on the side of a mouse.
+    if (event.button !== 3 || document.querySelector("dialog[open]")) return;
+    event.preventDefault();
+    back();
+  }
   function openAlbum(name: string) {
     wall.set(true);
     reveal = { name };
@@ -59,9 +78,10 @@
     loadPlaylists().catch(() => error = "Couldn’t load the playlists.");
   });
   Object.assign(places, {
-    group: openGroup, playlist: showPlaylist,
+    async group(target: Group) { await leave(); openGroup(target); },
+    async playlist(id: number) { await leave(); showPlaylist(id); },
     renamed(kind: Group["kind"], from: string, to: string) {
-      if (screen.at === "group" && screen.group.kind === kind && screen.group.name === from) openGroup({ kind, name: to, artists: "" });
+      if (screen.at === "group" && screen.group.kind === kind && screen.group.name === from) openGroup({ kind, name: to, artists: [] });
     }
   });
   const homes: Record<Group["kind"], Tab> = { Album: "albums", Artist: "artists", Genre: "genres" };
@@ -185,8 +205,9 @@
   onMount(() => {
     try {
       const saved = JSON.parse(sessionStorage.getItem("screen") ?? "null");
-      if (saved?.at) go(saved);
+      if (saved?.at) go(saved, true);
     } catch { sessionStorage.removeItem("screen"); }
+    loadProfile().catch(() => { /* The page works without a name. */ });
     const listener = listen<Progress>("library://scan_progress", event => update(event.payload));
     let timer = 0;
     const bump = () => { clearTimeout(timer); timer = window.setTimeout(() => revision++, 80); };
@@ -210,6 +231,7 @@
     : progress.total ? .5 * Math.min(1, progress.scanned / progress.total) : .04);
 </script>
 
+<svelte:window onmouseup={side} />
 <aside>
   <div class="brand"><Gem /><span>Soulgem</span></div>
   <nav class="main" aria-label="Main">
@@ -217,6 +239,7 @@
     <NavButton icon="library" label="Library" active={screen.at === "library" || screen.at === "group"} onclick={() => { reveal = undefined; go({ at: "library", tab: screen.at === "library" ? "albums" : tab }); }} />
     <NavButton icon="playlists" label="Playlists" active={screen.at === "playlists" && !$playlists.some(p => p.id === $openPlaylist)} onclick={() => showPlaylist(0)} />
     <NavButton icon="tags" label="Tags" active={screen.at === "tags"} onclick={() => go({ at: "tags" })} />
+    <NavButton icon="person" label="Profile" picture={$profile.picture} active={screen.at === "profile"} onclick={() => go({ at: "profile" })} />
   </nav>
   <div class="section playlists">
     <div class="label">
@@ -273,14 +296,19 @@
     <div class="page"><Playlists {revision} scanning={progress.running} /></div>
   {:else if screen.at === "tags"}
     <div class="page"><TagManager browse={tag => go({ at: "library", tab: "songs", tag })} /></div>
+  {:else if screen.at === "profile"}
+    <Profile {revision} open={openGroup} />
   {:else if !folders.length}
     <ImportStage phase="empty" {revision} busy={busy} add={() => run("add")} />
   {:else if screen.at === "home"}
     <Home {revision} open={openAlbum} />
+  {:else if screen.at === "group" && screen.group.kind === "Artist" && !screen.songs}
+    {@const group = screen.group}
+    {#key group.name}<ArtistPage {group} {revision} {back} open={openGroup} all={() => go({ at: "group", group, songs: true })} />{/key}
   {:else if screen.at === "group"}
     {@const group = screen.group}
     <div class="page" class:album={group.kind === "Album"}>
-      <button class="back" onclick={() => go({ at: "library", tab: homes[group.kind] })}><Icon name="left" />All {group.kind.toLowerCase()}s</button>
+      <button class="back" onclick={back}><Icon name="back" />Back</button>
       {#key JSON.stringify(group)}
         {#if group.kind === "Album"}<AlbumHeader album={group} {revision} />
         {:else}<h1 title={group.name}>{group.name || `Unknown ${group.kind}`}</h1>{/if}
@@ -306,7 +334,7 @@
       {#if screen.tab === "songs"}
         {#key tag}<TrackList folder={null} subfolder="" group={null} {revision} initialTag={tag} scanning={progress.running} />{/key}
       {:else if screen.tab === "albums" && $wall}
-        <AlbumWall {revision} {reveal} layout={wall} scanning={progress.running} page={openGroup} />
+        <AlbumWall {revision} {reveal} resume={returned} layout={wall} scanning={progress.running} page={openGroup} />
       {:else}
         {@const kind = screen.tab === "albums" ? "Album" : screen.tab === "artists" ? "Artist" : "Genre"}
         {#key kind}<GroupList {kind} {revision} choose={openGroup} layout={kind === "Album" ? wall : undefined} />{/key}
@@ -353,7 +381,7 @@
   :global([data-player=bottom]) aside { background: linear-gradient(to top, var(--panel)); }
   .brand { display: flex; align-items: center; gap: 11px; padding: 0 8px 22px; font-size: 23px; font-weight: 840; font-stretch: 118%; letter-spacing: -.045em; }
   .brand span { overflow: hidden; }
-  @media(max-width: 640px) { .brand { gap: 8px; padding-inline: 2px 0; font-size: 16px; } }
+  @media(max-width: 760px) { .brand { gap: 8px; padding-inline: 2px 0; font-size: 16px; } }
   .main { display: grid; gap: 7px; flex: none; }
   /* The two lists split the space, each leaving what it doesn't need to the other. */
   .section { display: flex; flex-direction: column; flex: 1; min-height: 96px; max-height: max-content; margin-top: 20px; }

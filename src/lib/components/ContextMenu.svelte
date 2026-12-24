@@ -3,7 +3,8 @@
   import { commands } from "../bindings";
   import { changed, dialog, places, say, warn } from "../desk";
   import { menu, menuClosed, songsOf, type Target } from "../menu";
-  import { album, playGroup, playSongs, shuffleGroup, songs } from "../play";
+  import { startMix } from "../mix";
+  import { album, playGroup, playNow, playSongs, shuffleGroup, songs } from "../play";
   import { send } from "../stores/player";
   import { loadPlaylists, playlists } from "../stores/playlists";
   import Cover from "./Cover.svelte";
@@ -57,6 +58,13 @@
     try { if (await commands.relinkTrack(id)) say("Song relinked"); }
     catch { warn("Couldn’t relink this file. Rescan and try again."); }
   }
+  async function portrait(name: string, forget: boolean) {
+    try {
+      if (forget) await commands.forgetPortrait(name);
+      else if (!await commands.pickPortrait(name)) return;
+      changed();
+    } catch { warn("Couldn’t use this picture. Try another one."); }
+  }
   async function exportList(id: number) {
     try { if (await commands.exportPlaylist(id)) say("Playlist exported"); }
     catch { warn("Couldn’t export this playlist. Choose another folder and try again."); }
@@ -78,12 +86,13 @@
     if (!on) return [];
     const lists: Item = { icon: "playlists", label: "Add to playlist", lists: true };
     const next: Item = { icon: "next", label: "Play next", run: () => queue(true) };
+    const mix: Item = { icon: "mix", label: "Start mix", run: () => ids(found => startMix(found, heading(on))) };
     const later: Item = { icon: "add", label: "Add to queue", run: () => queue(false) };
     if (on.kind === "playlist") {
       const empty = !on.count;
       return [
         [{ icon: "play", label: "Play", off: empty, run: () => send(commands.playContext({ Playlist: { id: on.id, entry: null } })) },
-          { ...next, off: empty }, { ...later, off: empty }],
+          { ...mix, off: empty }, { ...next, off: empty }, { ...later, off: empty }],
         [{ ...lists, label: "Copy into playlist", off: empty },
           { icon: "edit", label: "Rename…", run: () => dialog.set({ at: "rename", id: on.id, name: on.name }) },
           { icon: "tags", label: "Custom tags…", run: () => dialog.set({ at: "tags", target: { Playlist: on.id } }) },
@@ -105,31 +114,38 @@
       // Covers and catalog matches belong to one album at a time.
       return [
         [{ icon: "play", label: `Play ${title}`, run: () => playGroup(group) },
-          { icon: "shuffle", label: "Shuffle", run: () => shuffleGroup(group) }, next, later],
+          { icon: "shuffle", label: "Shuffle", run: () => shuffleGroup(group) }, mix, next, later],
         [lists],
         group.kind === "Album" ? edits : edits.filter(i => i.icon === "edit" || i.icon === "tags"),
-        [{ icon: group.kind, label: `Go to ${title}`, run: () => places.group(group) },
-          ...(group.kind === "Album" && group.artists && !group.artists.includes(",")
-            ? [{ icon: "Artist" as const, label: "Go to artist", run: () => places.group({ kind: "Artist", name: group.artists!, artists: "" }) }] : [])]
+        on.portrait ? [{ icon: "image", label: "Choose a picture…", run: () => portrait(group.name, false) },
+          ...(on.portrait.chosen ? [{ icon: "refresh" as const, label: "Remove your picture", run: () => portrait(group.name, true) }] : [])]
+        : [{ icon: group.kind, label: `Go to ${title}`, run: () => places.group(group) },
+          ...(group.kind === "Album" && group.artists?.length === 1
+            ? [{ icon: "Artist" as const, label: "Go to artist", run: () => places.group({ kind: "Artist", name: group.artists![0], artists: [] }) }] : [])]
       ];
     }
     if (!one) return [
-      [{ icon: "play", label: `Play ${songs(on.ids.length)}`, run: () => playSongs(on.ids) }, next, later],
+      [{ icon: "play", label: `Play ${songs(on.ids.length)}`, run: () => playSongs(on.ids) }, mix, next, later],
       [lists], edits
     ];
     const off = on.missing;
+    const ways: Item[] = [
+      { icon: "Album", label: "Go to album", run: () => detail(song => places.group(album(song.track.album ?? ""))) },
+      { icon: "Artist", label: "Go to artist", run: () => detail(song => places.group({ kind: "Artist", name: song.track.artist, artists: [] })) }
+    ];
+    const lyrics: Item = { icon: "lyrics", label: "Find lyrics…", run: () => dialog.set({ at: "lyrics", id: on.ids[0] }) };
+    const info: Item = { icon: "info", label: "Song details", run: () => dialog.set({ at: "details", id: on.ids[0] }) };
+    if (on.playing) return [ways, [mix, lists], [lyrics, ...edits.slice(0, 2), info]];
     return [
-      [{ icon: "play", label: "Play only this song", off, run: () => send(commands.playTrack(on.ids[0])) },
-        { icon: "Album", label: "Play album", run: () => send(commands.playContext({ Album: on.ids[0] })) }, { ...next, off }, { ...later, off }],
+      [{ icon: "play", label: "Play now", off, run: () => on.play ? on.play() : playNow(on.ids[0]) },
+        { icon: "Album", label: "Play album", run: () => send(commands.playContext({ Album: on.ids[0] })) }, { ...mix, off }, { ...next, off }, { ...later, off }],
       [lists],
       off ? [{ icon: "folder", label: "Relink file…", run: () => relink(on.ids[0]) }, edits[3]] : edits,
-      [{ icon: "lyrics", label: "Find lyrics…", run: () => dialog.set({ at: "lyrics", id: on.ids[0] }) },
-        { icon: "Album", label: "Go to album", run: () => detail(song => places.group(album(song.track.album ?? ""))) },
-        { icon: "Artist", label: "Go to artist", run: () => detail(song => places.group({ kind: "Artist", name: song.track.artist, artists: "" })) },
-        { icon: "info", label: "Song details", run: () => dialog.set({ at: "details", id: on.ids[0] }) }]
+      [lyrics, ...ways, info]
     ];
   });
-  let title = $derived(!target ? "" : target.kind === "songs" ? target.title : target.kind === "group" ? target.group.name || `Unknown ${target.group.kind}` : target.name);
+  const heading = (on: Target) => on.kind === "songs" ? on.title : on.kind === "group" ? on.group.name || `Unknown ${on.group.kind}` : on.name;
+  let title = $derived(target ? heading(target) : "");
   let subtitle = $derived(!target ? "" : target.kind === "songs" ? (target.ids.length > 1 ? songs(target.ids.length) : target.subtitle ?? "") : songs(target.count));
   let cover = $derived(!target ? undefined : target.kind === "songs" ? target.ids[0] : target.cover ?? undefined);
 

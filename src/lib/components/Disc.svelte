@@ -3,10 +3,12 @@
   import Gem from "./Gem.svelte";
   import { still } from "../motion";
 
-  let { id, playing = false, size = "100%", seconds = 4.2, picture = false }: {
+  let { id, playing = false, size = "100%", seconds = 4.2, picture = false, full = false }: {
     id?: number; playing?: boolean; size?: string;
     /** Print the cover across the whole record instead of only its label. */
     picture?: boolean;
+    /** Use the original cover, for a record that fills the window. */
+    full?: boolean;
     /** Time for one turn at full speed. */
     seconds?: number;
   } = $props();
@@ -45,7 +47,7 @@
 
 <div class="disc" class:picture={picture && id} style:width={size} aria-hidden="true">
   <div class="platter" bind:this={platter}>
-    <div class="label">{#if id}<Cover {id} tile round large />{:else}<Gem size={0} />{/if}</div>
+    <div class="label">{#if id}<Cover {id} tile round large {full} />{:else}<Gem size={0} />{/if}</div>
   </div>
   <div class="grooves"></div>
   <div class="sheen"></div>

@@ -20,7 +20,7 @@
     {#if track.tag_error}<p class="warn">Couldn’t read tags: {track.tag_error}</p>{/if}
     <dl>
       <dt>Artist</dt><dd><GroupLink name={track.artist} close={() => sheet.shut()} /></dd>
-      <dt>Album</dt><dd>{#if track.album}<GroupLink name={track.album} artists="" close={() => sheet.shut()} />{:else}—{/if}</dd>
+      <dt>Album</dt><dd>{#if track.album}<GroupLink name={track.album} kind="Album" close={() => sheet.shut()} />{:else}—{/if}</dd>
       <dt>Album artist</dt><dd>{detail.album_artist || "—"}</dd>
       <dt>Track / disc</dt><dd>{detail.track_no ?? "—"} / {detail.disc_no ?? "—"}</dd>
       <dt>Genre</dt><dd>{detail.genre || "—"}</dd>

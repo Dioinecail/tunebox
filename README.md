@@ -132,6 +132,10 @@ in order; existing databases are backed up alongside the original before upgrade
 Right-click a song, album, artist, genre, playlist or a row in the queue, or use
 its **•••**. With several songs checked, the menu applies to all of them.
 
+- **Play now** starts the song where you clicked it and goes on with the rest of
+  that album, playlist or list.
+- **Start mix** plays about 40 songs from your library that go with the song,
+  album, artist, genre or playlist. See [Mixes](#mixes).
 - **Add to playlist** lists your playlists and makes new ones. Playlists can be
   renamed, exported and deleted from their own menu.
 - **Edit file tags…** changes the title, artist, album, album artist, genre, year,
@@ -142,6 +146,40 @@ its **•••**. With several songs checked, the menu applies to all of them.
 - **Auto tag…** looks up the album or song and shows what would change before
   anything is saved.
 - **Custom tags…** are Soulgem’s own and never touch the files.
+
+## Your profile
+
+**Profile** in the side panel shows what you listen to: plays, listening time,
+streaks, top artists, songs and albums, a calendar of your year, the time of day,
+weekdays, genres, decades and how much of your library you have heard. Choose
+between 7 days, 30 days, 12 months and all time.
+
+- **Customize** sets your name, a line about you, your picture and what is behind
+  it. Drag the cards to arrange them, make them wider or narrower, hide the ones
+  you don’t want and add them again later.
+- Everything is counted on this computer from Soulgem’s own play history and stays
+  in your library. A song counts once you have heard enough of it.
+- Point at a column, an hour or a day to see its numbers, or use the arrow keys.
+
+## Artist pages
+
+**Go to artist**, or a click on an artist anywhere, opens their page: top songs,
+the ones you play most, albums, records they appear on and similar artists in your
+library. The card shows your history with them and leans under the pointer; click
+it to see the photo on its back.
+
+Pictures, the order of the top songs and similar artists come from Deezer. Without
+them, the page uses your covers and your own plays. **••• → Choose a picture…** sets
+one yourself. The back arrow, or the back button of a mouse, returns to where you
+were.
+
+## Mixes
+
+Soulgem listens to a part of every song once, quietly in the background, and notes
+how it sounds: tempo, loudness, brightness, harmony and rhythm. A mix weighs this
+together with genre, year, artist, similar artists and the playlists that already
+hold the song. Songs it hasn’t heard yet are chosen by the rest. Each mix is a
+little different; **Save as playlist** keeps one. The notes stay on this computer.
 
 ## Lyrics
 
@@ -165,9 +203,11 @@ the search:
 | Lyrics panel open, song without lyrics | Title, artist, album, length | LRCLIB |
 | **Find lyrics…** | What is in the search fields | LRCLIB |
 | **Find a cover…**, **Auto tag…** | Album, artist, title | MusicBrainz, Cover Art Archive, iTunes, Deezer |
+| Opening an artist, starting a mix | Artist’s name | Deezer; MusicBrainz for names Deezer doesn’t know |
 | **Search the web** | Title and artist | Google, in your browser |
 
-**Settings → Lyrics → Look online** turns the first one off. Requests carry a
+**Settings → Lyrics → Look online** turns the first one off, **Settings → Artists**
+the look at Deezer. Requests carry a
 generic program name and nothing about you or your library.
 
 ## Custom tags
@@ -224,24 +264,37 @@ starts and coasts to a stop when it pauses. Click it, or the wave button, for th
 full-window visualizer. It follows the sound before the volume control, so it also
 moves while muted.
 
-- Choose between **Ink**, **Bars**, **Scope**, **Starfield**, **Tunnel** and
+- Choose between **Ink**, **Bokeh**, **Bars**, **Scope**, **Starfield**, **Tunnel** and
   **Plasma** in **Settings** or at the top of the full window, or press **V**.
 - Fifteen more are drawn after the visualizations of Windows Media Player:
   Alchemy, Battery, Ambience, Particle, Plenoptic, Spikes, Thanks, Blazing Colors,
   Eclectic Colors, Musical Colors, G-Force, Celestial, Winter Wave, PixelTrip and
   Animator. They are new drawings and contain no code or images of the originals.
+- **Bokeh** blurs the album cover into soft lights and shadows that drift past at
+  different depths, follow the pointer and swell with the music.
 - **C** switches where the colors come from: the theme, the **Original** colors,
   the cover of the current song, or **Random**, which draws three new ones with
   every song.
+- Each one has a preview in your current colors that moves while you point at it.
+- **D** switches between the record and the square cover. **L** opens the lyrics
+  beside it and **T** the tracklist: the songs of the album, or what comes next.
+- Right-click the record to go to the album or artist, start a mix and more.
 - **F** or **Visualizer only** hides everything else until you move the mouse.
 - Turn off the header’s version in **Settings** to save power. Soulgem also
   respects the Windows setting for reduced animation.
+
+The button at the right end of the player opens two small players. **M** switches
+between them and **Esc** brings the library back, just as you left it.
+
+- **Compact player**: the cover, the controls and the tracklist in a narrow window.
+- **Miniplayer**: only the cover and the controls. Drag it anywhere. It stays in
+  front of other windows until you click its pin. Both players remember that choice.
 
 Double-click a song to start there in the current list. **Play all**, **Play folder**
 and **Play results** capture the entire selection, including songs beyond the
 visible page. Changing the filter afterwards does not change the queue.
 
-- Right-click a song or use **•••** for **Play only this song**, **Play album**,
+- Right-click a song or use **•••** for **Play now**, **Play album**, **Start mix**,
   **Play next** or **Add to queue**. Albums are grouped by name and played in
   disc and track order.
 - Open **Queue** at the top right of the player to jump to a song, move an
@@ -285,8 +338,9 @@ or an unreadable next file can still cause an audible break.
   **Player position** there moves the player to the bottom of the window.
   **Space** toggles playback, **Ctrl+Left/Right** navigates the queue, **V** and
   **C** change the visualizer and its colors, **F** hides everything but the
-  visualizer and **L** opens the lyrics. Shortcuts leave text fields
-  and dialogs alone. Windows media controls show the title and artist and accept
+  visualizer, **L** opens the lyrics and **M** the small players. In the
+  visualizer, **T** opens the tracklist. Shortcuts leave text fields and dialogs
+  alone. Windows media controls show the title and artist and accept
   transport commands.
 - Hover over Soulgem on the Windows taskbar to use **Previous**, **Play/Pause**,
   **Next** and **Stop** in the thumbnail preview, even while minimized. The

@@ -1,5 +1,8 @@
+mod artists;
 mod eq;
+mod frame;
 mod playlists;
+mod profile;
 mod songs;
 mod tags;
 use crate::services::library::{AlbumRow, Browse, Category, GroupRow, QueueRow, home::Home};
@@ -257,7 +260,7 @@ async fn get_album_cover(
 async fn get_album_artists(
     library: State<'_, Library>,
     name: String,
-) -> Result<String, CommandError> {
+) -> Result<Vec<String>, CommandError> {
     Ok(library.album_artists(&name)?)
 }
 
@@ -268,6 +271,15 @@ async fn get_cover(
     large: bool,
 ) -> Result<Option<String>, CommandError> {
     Ok(artwork.get(id, large).await)
+}
+
+/// The original picture instead of a thumbnail.
+#[tauri::command]
+async fn get_full_cover(
+    artwork: State<'_, Artwork>,
+    id: u32,
+) -> Result<Option<String>, CommandError> {
+    Ok(artwork.full(id).await)
 }
 
 pub fn publish_scan(app: &AppHandle, progress: &Progress) {
@@ -371,6 +383,15 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
         eq::load_eq_profile,
         eq::rename_eq_profile,
         eq::delete_eq_profile,
+        profile::get_profile,
+        profile::save_profile,
+        profile::pick_profile_picture,
+        profile::forget_profile_picture,
+        profile::get_stats,
+        frame::get_frame,
+        frame::set_frame,
+        frame::pin_window,
+        frame::drag_window,
         get_startup_volume,
         output_devices,
         set_output_device,
@@ -384,6 +405,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
         get_folders,
         rescan,
         get_cover,
+        get_full_cover,
         get_album_cover,
         cancel_scan,
         scan_progress,
@@ -413,6 +435,11 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
         get_spectrum,
         get_album_artists,
         get_children,
+        artists::get_artist,
+        artists::look_up_artist,
+        artists::pick_portrait,
+        artists::forget_portrait,
+        artists::get_mix,
         count_tracks,
         get_track_detail,
         songs::get_details,

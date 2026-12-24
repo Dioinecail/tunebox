@@ -18,7 +18,7 @@ use specta::Type;
 
 const PICTURE: u64 = 16 * 1024 * 1024;
 
-async fn work<T: Send + 'static>(
+pub(super) async fn work<T: Send + 'static>(
     task: impl FnOnce() -> Result<T, CommandError> + Send + 'static,
 ) -> Result<T, CommandError> {
     tauri::async_runtime::spawn_blocking(task)
@@ -83,23 +83,32 @@ pub async fn edit_songs(
     .await
 }
 
+/// Ask for a picture file. `None` if the listener picked nothing.
+pub(super) fn ask_picture(app: &AppHandle, title: &str) -> Result<Option<Vec<u8>>, CommandError> {
+    let Some(file) = app
+        .dialog()
+        .file()
+        .set_title(title)
+        .add_filter("Pictures", &["jpg", "jpeg", "png", "webp", "bmp", "gif"])
+        .blocking_pick_file()
+    else {
+        return Ok(None);
+    };
+    let path = file.into_path().map_err(|_| CommandError::InvalidFile)?;
+    if std::fs::metadata(&path).map_or(true, |m| m.len() > PICTURE) {
+        return Err(CommandError::InvalidFile);
+    }
+    std::fs::read(path)
+        .map(Some)
+        .map_err(|_| CommandError::InvalidFile)
+}
+
 #[tauri::command]
 pub async fn pick_cover(app: AppHandle) -> Result<Option<CoverPreview>, CommandError> {
     work(move || {
-        let Some(file) = app
-            .dialog()
-            .file()
-            .set_title("Choose a cover")
-            .add_filter("Pictures", &["jpg", "jpeg", "png", "webp", "bmp", "gif"])
-            .blocking_pick_file()
-        else {
+        let Some(bytes) = ask_picture(&app, "Choose a cover")? else {
             return Ok(None);
         };
-        let path = file.into_path().map_err(|_| CommandError::InvalidFile)?;
-        if std::fs::metadata(&path).map_or(true, |m| m.len() > PICTURE) {
-            return Err(CommandError::InvalidFile);
-        }
-        let bytes = std::fs::read(path).map_err(|_| CommandError::InvalidFile)?;
         app.state::<Artwork>()
             .prepare(&bytes)
             .map(Some)

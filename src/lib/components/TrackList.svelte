@@ -31,7 +31,7 @@
     const several = checked.size > 1 && checked.has(track.id);
     if (!several) selected = track.id;
     openMenu(event, several ? { kind: "songs", ids: selection(), title: "Selected songs", done }
-      : { kind: "songs", ids: [track.id], title: track.title, subtitle: track.artist, missing: track.missing, done: checked.has(track.id) ? done : undefined });
+      : { kind: "songs", ids: [track.id], title: track.title, subtitle: track.artist, missing: track.missing, play: () => play(track.id), done: checked.has(track.id) ? done : undefined });
   }
 
   let { folder, subfolder, group, revision, scanning, initialTag }: {
@@ -251,7 +251,7 @@
               <GroupLink name={track.artist} tile={$tiles} />
               <span class="album" title={value(track) ?? ""}>
                 {#if column === "Album" && track.album}
-                  <GroupLink name={track.album} artists="" tile={$tiles} />
+                  <GroupLink name={track.album} kind="Album" tile={$tiles} />
                 {:else}
                   {value(track) || "—"}
                 {/if}

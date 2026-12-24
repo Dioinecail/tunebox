@@ -74,10 +74,21 @@ impl Source {
     }
 
     pub fn seek(&mut self, ms: u32) -> Result<()> {
+        self.go(ms, SeekMode::Accurate)
+    }
+
+    /// Jump to about this time. An accurate seek can read the file up to there.
+    pub fn skip(&mut self, ms: u32) -> Result<()> {
+        self.go(ms, SeekMode::Coarse)?;
+        self.skip_seconds = 0.;
+        Ok(())
+    }
+
+    fn go(&mut self, ms: u32, mode: SeekMode) -> Result<()> {
         // Decode a short preroll to rebuild codec history (MP3 reservoir, Vorbis overlap).
         let target = ms as f64 / 1000.;
         let pos = self.format.seek(
-            SeekMode::Accurate,
+            mode,
             SeekTo::Time {
                 time: Time::from((target - 0.25).max(0.)),
                 track_id: Some(self.id),

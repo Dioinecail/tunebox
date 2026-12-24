@@ -5,9 +5,15 @@ import { view } from "./play";
 /** What a right-click menu acts on. */
 export type Target =
   | { kind: "songs"; ids: number[]; title: string; subtitle?: string; missing?: boolean;
+      /** Plays the song where it is, so its album or playlist carries on after it. */
+      play?: () => unknown;
+      /** The current song in the visualizer, where the way to its album comes first. */
+      playing?: boolean;
       /** Clears the selection the songs came from. */
       done?: () => void }
-  | { kind: "group"; group: Group; cover?: number | null; count: number }
+  | { kind: "group"; group: Group; cover?: number | null; count: number;
+      /** Set on an artist's own page, where their picture can be changed. */
+      portrait?: { chosen: boolean } }
   | { kind: "playlist"; id: number; name: string; count: number; cover?: number | null };
 
 export const menu = writable<{ target: Target; x: number; y: number } | undefined>();

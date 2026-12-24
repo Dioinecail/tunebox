@@ -204,4 +204,4 @@ const plasma: Scene = () => {
   };
 };
 
-export const scenes: Record<Exclude<Visual, "ink" | Moving>, Scene> = { bars, scope, stars, tunnel, plasma, ...classics };
+export const scenes: Record<Exclude<Visual, "ink" | "bokeh" | Moving>, Scene> = { bars, scope, stars, tunnel, plasma, ...classics };

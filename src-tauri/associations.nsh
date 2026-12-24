@@ -22,14 +22,14 @@
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 !macroend
 
-!macro NSIS_HOOK_POSTINSTALL
+!macro RegisterAudio
   WriteRegStr HKCU "Software\Classes\${PRODUCTNAME}.Audio" "" "${PRODUCTNAME} audio"
   WriteRegStr HKCU "Software\Classes\${PRODUCTNAME}.Audio\DefaultIcon" "" '"$INSTDIR\${MAINBINARYNAME}.exe",0'
   WriteRegStr HKCU "Software\Classes\${PRODUCTNAME}.Audio\shell\open\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"'
   !insertmacro AudioExtensions add
 !macroend
 
-!macro NSIS_HOOK_POSTUNINSTALL
+!macro UnregisterAudio
   DeleteRegKey HKCU "Software\Classes\${PRODUCTNAME}.Audio"
   !insertmacro AudioExtensions remove
 !macroend

@@ -1,4 +1,4 @@
-use super::{Library, Result, Track, TrackRef, join_artists, key, track};
+use super::{Library, Result, Track, TrackRef, artist_names, key, track};
 use rusqlite::{params_from_iter, types::Value};
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -27,10 +27,9 @@ pub enum Category {
 pub struct Group {
     pub kind: Category,
     pub name: String,
-    /// Album track artists joined by commas, truncated when they do not fit.
-    /// Empty for artist and genre groups.
+    /// Who made the songs of an album, by name. Empty for artist and genre groups.
     #[serde(default)]
-    pub artists: String,
+    pub artists: Vec<String>,
 }
 
 #[derive(Serialize, Type)]
@@ -44,7 +43,7 @@ pub struct GroupRow {
 #[derive(Serialize, Type)]
 pub struct AlbumRow {
     pub name: String,
-    pub artists: String,
+    pub artists: Vec<String>,
     pub songs: u32,
     pub cover_id: u32,
     pub year: Option<u32>,
@@ -217,9 +216,9 @@ impl Library {
                 params_from_iter(args.into_iter().chain([offset.into()])),
                 |r| {
                     let artists = if matches!(kind, Category::Album) {
-                        join_artists(r.get(1)?)
+                        artist_names(r.get(1)?)
                     } else {
-                        String::new()
+                        Vec::new()
                     };
                     Ok(GroupRow {
                         group: Group {
@@ -253,7 +252,7 @@ impl Library {
             .query_map(params_from_iter(args), |r| {
                 Ok(AlbumRow {
                     name: r.get(0)?,
-                    artists: join_artists(r.get(1)?),
+                    artists: artist_names(r.get(1)?),
                     songs: r.get(2)?,
                     cover_id: r.get(3)?,
                     year: r.get(4)?,
@@ -403,7 +402,7 @@ mod tests {
         lib.write().unwrap().execute_batch("
             UPDATE tracks SET genre=NULL,track_no=NULL,disc_no=NULL,artist='Guest',album_artist=NULL;
             UPDATE tracks SET album_artist='Various' WHERE id IN (1,2);
-            UPDATE tracks SET artist='Solo' WHERE id=2;
+            UPDATE tracks SET artist='Solo, Jr.' WHERE id=2;
             UPDATE tracks SET artist='Session' WHERE id=4;
             UPDATE tracks SET album=NULL WHERE id=5;").unwrap();
         let albums = lib
@@ -412,16 +411,16 @@ mod tests {
         // Different album artists and track artists stay in one album.
         assert_eq!(albums.len(), 2);
         assert_eq!(albums[0].group.name, "");
-        assert_eq!(albums[0].group.artists, "Guest");
+        assert_eq!(albums[0].group.artists, ["Guest"]);
         assert_eq!(albums[1].group.name, "Record 0");
-        assert_eq!(albums[1].group.artists, "Guest, Session, Solo");
+        assert_eq!(albums[1].group.artists, ["Guest", "Session", "Solo, Jr."]);
         assert_eq!(albums[1].songs, 4);
         assert_eq!(
             lib.album_artists("Record 0").unwrap(),
-            "Guest, Session, Solo"
+            ["Guest", "Session", "Solo, Jr."]
         );
-        assert_eq!(lib.album_artists("").unwrap(), "Guest");
-        assert_eq!(lib.album_artists("Missing").unwrap(), "");
+        assert_eq!(lib.album_artists("").unwrap(), ["Guest"]);
+        assert!(lib.album_artists("Missing").unwrap().is_empty());
         let tracks = lib.tracks(&Browse::default(), 0, 5).unwrap();
         for track in tracks {
             assert_eq!(track.album.is_some(), track.id <= 4);

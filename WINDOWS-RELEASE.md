@@ -1,14 +1,25 @@
-# Soulgem 0.1.0 — Windows release notes
+# Soulgem 1.0.0 — Windows release notes
 
-Run `src-tauri\target\release\bundle\nsis\Soulgem_0.1.0_x64-setup.exe`
+Run `src-tauri\target\release\bundle\nsis\Soulgem_1.0.0_x64-setup.exe`
 as the current user. The installer downloads the WebView2 bootstrapper if
 the runtime is missing. Allow network access for that step. The local build
 is unsigned and Windows may display a warning. The installer registers
 Open With choices for MP3, FLAC, WAV, M4A, AAC, ALAC, OGG and OGA.
 
-Quit Soulgem before upgrading. Run the newer installer under the same
-Windows account. To uninstall, use Windows Settings → Apps. Keep app data
-if you want to reinstall with the same library.
+To update, run the newer installer under the same Windows account. It finds the
+installed Soulgem, shows both versions and replaces the program where it is after
+one click on **Update**. It closes Soulgem if it is running and keeps the library,
+playlists, settings and shortcuts. If the same version is installed, the button
+says **Reinstall**. An installer older than the installed version warns and asks
+what to do.
+
+Every release needs a higher `version` in `src-tauri/tauri.conf.json`, or the
+installer calls it a reinstallation. `src-tauri/installer.nsh` holds these additions
+to Tauri's installer. For scripts, `/S` updates silently and `/P` shows only the
+progress. Both also remove an installed Tunebox.
+
+To uninstall, use Windows Settings → Apps. Keep app data if you want to reinstall
+with the same library.
 
 ## Moving from Tunebox
 
@@ -16,9 +27,12 @@ Soulgem is the same app under a new name. It uses the same data folder, so the
 library, playlists and settings carry over. The database is upgraded on first
 launch and backed up first; older Tunebox builds cannot open it afterwards.
 
-- **Installed:** the installer sees Soulgem as a new program and leaves Tunebox
-  in place. Quit and uninstall Tunebox first, and leave the option to delete
-  application data unticked. Then run the Soulgem installer.
+- **Installed:** run the Soulgem installer. It finds Tunebox, installs Soulgem next
+  to where it was and removes Tunebox with its own uninstaller, which keeps the
+  application data. A desktop shortcut carries over. Windows forgets Tunebox as the
+  default program for audio files, so choose Soulgem there if you had set it. The
+  first Soulgem 0.1.0 installer couldn't do this yet: uninstall Tunebox by hand for
+  that one and leave the option to delete application data unticked.
 - **Portable:** put `soulgem.exe` beside the existing `Data` folder and delete
   `tunebox.exe`.
 
