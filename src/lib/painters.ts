@@ -43,7 +43,7 @@ export function paintScene(canvas: HTMLCanvasElement, name: Flat, strip: boolean
       if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
       // Meters should jump with the music. The others look better gliding.
       const heard = own ? sound.glide(now) : { levels: sound.sample(now), wave: sound.wave };
-      draw({ context, width, height, scale, clock, dt, live, ...heard, ink, tones: original && colors ? colors : ink.css, strip });
+      draw({ context, width, height, scale, clock, dt, live, raw: sound.raw, ...heard, ink, tones: original && colors ? colors : ink.css, strip });
       return live * (own && !strip ? 1 : ink.shine);
     },
     destroy() {}

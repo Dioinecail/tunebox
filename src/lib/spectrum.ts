@@ -86,7 +86,7 @@ export function meter(target: Float32Array, wave: Float32Array) {
     return sum / (to - from);
   }
 
-  return { wave, sample, glide, average };
+  return { raw: target, wave, sample, glide, average };
 }
 export type Sound = ReturnType<typeof meter>;
 

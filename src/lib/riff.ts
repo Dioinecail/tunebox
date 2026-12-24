@@ -8,18 +8,12 @@ export const blush = ["#dba79d"];
 // and cymbals above.
 const FROM = 10, TO = 25;
 
-/** Listens for guitar riffs: how hard they drive, and when the next stroke comes. */
-export function ear() {
-  const before = new Float32Array(TO);
-  let peak = .35, usual = 0, rise = 0, drive = 0, rest = 0, due = 0;
+/** Listens for guitar riffs: how hard they drive, from 0 to 1. */
+function ear() {
+  let peak = .35, drive = 0;
   return (levels: Float32Array, dt: number) => {
-    let sum = 0, top = 0, jump = 0;
-    for (let i = FROM; i < TO; i++) {
-      sum += levels[i];
-      top = Math.max(top, levels[i]);
-      jump += Math.max(0, levels[i] - before[i]);
-      before[i] = levels[i];
-    }
+    let sum = 0, top = 0;
+    for (let i = FROM; i < TO; i++) { sum += levels[i]; top = Math.max(top, levels[i]); }
     const loud = sum / (TO - FROM);
     // Distortion fills the gaps between the notes, so all bands are up at once.
     let full = 0;
@@ -29,16 +23,30 @@ export function ear() {
     peak = Math.max(.35, loud, peak - dt * .012);
     const push = Math.min(1, Math.max(0, (loud / peak - .52) / .4)) ** 1.3 * (.25 + .75 * dense);
     drive += (push - drive) * (1 - Math.exp(-dt * (push > drive ? 15 : 5)));
-    // A stroke stands out from how much the sound usually moves. A snare does as
-    // well, but it is gone again right away, so wait for what follows.
-    const speed = jump / (TO - FROM) / Math.max(dt, .004);
-    rise += (speed - rise) * (1 - Math.exp(-dt * 40));
-    rest += dt;
-    due = rise > usual * 1.7 + .35 && push > .12 ? .08 : due - dt;
-    const stroke = due > 0 && drive > .4 && rest > .1;
-    if (stroke) rest = due = 0;
-    usual += (speed - usual) * (1 - Math.exp(-dt * 2.4));
-    return { drive, stroke };
+    return drive;
+  };
+}
+
+const near = (from: number, to: number, speed: number, dt: number) => from + (to - from) * (1 - Math.exp(-dt * speed));
+
+/** Follows how the sound swells and dies away: 0 for its weakest moment lately, 1
+ *  for its strongest. A distorted guitar is loud all the time and moves by a few
+ *  decibels only, so what counts is the last second and not the whole scale. */
+export function pump() {
+  let [now, high, low, peak] = [-50, -50, -50, -30];
+  return (raw: Float32Array, wave: Float32Array, dt: number) => {
+    let guitar = 0, power = 1e-5;
+    for (let i = FROM; i < TO; i++) guitar += raw[i] / (TO - FROM);
+    for (const at of wave) power += at * at / wave.length;
+    // Both in decibels. The bands are full at 0, and empty 54 below.
+    now = near(now, (guitar - 1) * 27 + 5 * Math.log10(power), 60, dt);
+    high = near(high, now, now > high ? 30 : .8, dt);
+    low = near(low, now, now < low ? 30 : 1.1, dt);
+    peak = Math.max(-30, high, peak - dt * .2);
+    const beat = Math.min(1, Math.max(0, .38 + (now - (high + low) / 2) / Math.max(2.6, (high - low) * .74)));
+    // A quiet part of the song stays smaller than a loud one.
+    const part = Math.min(1, Math.max(0, 1 - (peak - high) / 20));
+    return beat * beat * (3 - 2 * beat) * part;
   };
 }
 
@@ -47,31 +55,33 @@ const TURN = Math.PI * 2;
 /** A wave between a sine and a zigzag: straight flanks with round tips. */
 const wave = (at: number) => Math.asin(.86 * Math.sin(at)) / Math.asin(.86);
 
+/** How many steps a burst takes from the middle to the ends. */
+const STEPS = 5;
+
 export const riff: Scene = () => {
-  const listen = ear();
-  let [hit, goal, torn] = [0, 0, 0];
-  // Everything below moves on without a break. The guitar only decides how wide
-  // the waves swing and how fast they run, so nothing ever jumps.
+  const listen = ear(), follow = pump();
+  let [torn, swell] = [0, 0];
+  // How far the bundle is open: first in the middle, last at the ends.
+  const open = new Float32Array(STEPS);
+  // Everything below moves on without a break. The sound only decides how wide the
+  // strands spread and swing and how fast the waves run, so nothing ever jumps.
   let [drift, run, shake] = [Math.random() * 40, Math.random() * 40, 0];
   // Every other strand runs the other way, a little faster or slower than the rest.
   const strands = Array.from({ length: COUNT }, (_, i) => ({
     way: (i % 2 ? -1 : 1) * (.8 + .4 * Math.random()), tight: .9 + .22 * Math.random(), start: Math.random() * TURN, own: Math.random() * TURN
   }));
 
-  return ({ context: c, width, height, scale, dt, live, levels, tones, strip }) => {
-    const { drive, stroke } = listen(levels, dt);
-    if (stroke) hit = 1;
-    hit *= Math.exp(-dt * 5);
-    // Eased twice, so a stroke swells up instead of switching on.
-    const want = drive * (.56 + .44 * hit);
-    goal += (want - goal) * (1 - Math.exp(-dt * (want > goal ? 22 : 5)));
-    torn += (goal - torn) * (1 - Math.exp(-dt * 24));
+  return ({ context: c, width, height, scale, dt, live, levels, raw, wave: sound, tones, strip }) => {
+    torn = near(torn, listen(levels, dt), 14, dt);
+    // Bursts open at once and closes a little slower. Eased twice, so it swells
+    // instead of switching.
+    const want = follow(raw, sound, dt) * (.6 + .4 * torn);
+    swell = near(swell, want, want > swell ? 42 : 22, dt);
+    open.forEach((at, i) => open[i] = near(at, i ? open[i - 1] : swell, i ? 70 : 42, dt));
     drift += dt * live * (.5 + 1.5 * torn);
     run += dt * live * (.22 + 1.5 * torn);
     shake += dt * live * (2.4 + 3 * torn) * TURN;
 
-    // Only the hardest strokes swing all the way out.
-    const swing = .042 + .17 * torn + .2 * torn ** 4;
     const [long, wide] = strip ? [width, height] : [height, width];
     const half = strip ? height * .47 : Math.min(width * .4, height * .5);
     const points = strip ? 560 : 420, span = strip ? 2.3 : 1;
@@ -80,15 +90,18 @@ export const riff: Scene = () => {
       const path = paths[s % paths.length];
       for (let i = 0; i <= points; i++) {
         const at = i / points, y = at * span;
+        const step = Math.abs(at - .5) * 2 * (STEPS - 1), first = Math.min(STEPS - 2, Math.floor(step));
+        const wider = open[first] + (open[first + 1] - open[first]) * (step - first);
         // Where the strand hangs. They part and meet again, in slow bulges.
         const hang = .56 * Math.sin(y * 5.1 + own + drift * .9 * way) + .3 * Math.sin(y * 10.7 - own * 2 - drift * 1.3) + (s / (COUNT - 1) - .5) * .5;
         // The wave on it is never quite even, and trembles while it runs.
         const bend = 1.5 * Math.sin(y * 7.3 + own * 3 + drift * 1.1) + .8 * Math.sin(y * 17.9 - own + drift * 1.7);
         const phase = start + TURN * (y * 12.5 * tight + run * way) + bend;
-        const swell = .64 + .3 * Math.sin(y * 8.3 - own * 2 + drift * 1.9 * way) + .12 * Math.sin(y * 3.1 + shake * .5 + own);
+        const size = .64 + .3 * Math.sin(y * 8.3 - own * 2 + drift * 1.9 * way) + .12 * Math.sin(y * 3.1 + shake * .5 + own);
         const warble = 1 + .16 * Math.sin(shake + y * 9 + own);
         const small = .2 * Math.sin(phase * 2.3 + own - run * 3) + .06 * Math.sin(y * 210 * tight + own + drift * 5);
-        const x = wide / 2 + half * (hang * (.36 + .12 * torn) + (wave(phase) + small) * swell * warble * swing);
+        // Drawn together to a cord in the gaps, thrown wide apart by the hits.
+        const x = wide / 2 + half * (hang * (.07 + .53 * wider) + (wave(phase) + small) * size * warble * (.014 + .5 * wider ** 1.25));
         if (strip) { if (i) path.lineTo(at * long, x); else path.moveTo(0, x); }
         else if (i) path.lineTo(x, at * long); else path.moveTo(x, 0);
       }

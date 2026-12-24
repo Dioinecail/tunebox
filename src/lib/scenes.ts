@@ -17,6 +17,8 @@ type View = {
   /** 1 while playing, easing to 0 when it stops. */
   live: number;
   levels: Float32Array; wave: Float32Array;
+  /** The levels as they come in, without any smoothing. */
+  raw: Float32Array;
   ink: Inks;
   /** The visualizer's own colors if it should keep them, otherwise the ink. */
   tones: string[];

@@ -307,8 +307,8 @@ moves while muted.
   different depths, follow the pointer and swell with the music.
 - **Frost** is a cold, fogged window. The sound glows behind it, kicks knock drops
   loose that run down the glass, and ice grows in from the edges when it gets loud.
-- **Riff** is a bundle of glowing strands. They hang loosely while it is quiet, and
-  every stroke of a distorted guitar sends wide waves through them.
+- **Riff** is a bundle of glowing strands. It draws together to a thin cord in the
+  gaps of a riff and bursts wide apart with every hit, from the middle outwards.
 - **Orbit** draws trails of small lights around an empty middle: the bass throws a
   ribbon across, the melody widens the rings. **Spiral** throws comets out of a
   turning flower, each colored by the part of the sound that sent it.
