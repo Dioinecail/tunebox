@@ -8,7 +8,7 @@ import { player } from "./stores/player";
 import { look, saved } from "./theme";
 
 export const visuals = [
-  ["ink", "Ink"], ["bokeh", "Bokeh"], ["bars", "Bars"], ["scope", "Scope"],
+  ["ink", "Ink"], ["bokeh", "Bokeh"], ["frost", "Frost"], ["riff", "Riff"], ["orbit", "Orbit"], ["spiral", "Spiral"], ["bars", "Bars"], ["scope", "Scope"],
   ["stars", "Starfield"], ["tunnel", "Tunnel"], ["plasma", "Plasma"],
   ["alchemy", "Alchemy"], ["battery", "Battery"], ["ambience", "Ambience"], ["particle", "Particle"],
   ["plenoptic", "Plenoptic"], ["spikes", "Spikes"], ["thanks", "Thanks"],
@@ -41,7 +41,7 @@ bare.subscribe(on => localStorage.setItem("bare", on ? "on" : "off"));
 export const shape = saved("stage-cover", ["disc", "square"]);
 /** What the full window shows beside the record. */
 export const beside = saved("stage-beside", ["nothing", "lyrics", "tracks"]);
-/** Which songs the tracklist there holds. */
+/** Which songs the tracklist there holds. "album" is the playlist while one plays. */
 export const listing = saved("stage-tracks", ["album", "next"]);
 
 /** The visualizer behind the player can be turned off to save battery. */

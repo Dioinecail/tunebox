@@ -6,6 +6,7 @@
   import { openMenu } from "../menu";
   import { halo, still } from "../motion";
   import { album, playGroup, playSongs, shuffleGroup, songs } from "../play";
+  import { current, type Edition } from "../recap";
   import { player, send } from "../stores/player";
   import Artists from "./Artists.svelte";
   import CollectionTile from "./CollectionTile.svelte";
@@ -13,6 +14,7 @@
   import Icon from "./Icon.svelte";
   import MixCard from "./MixCard.svelte";
   import MixRotator from "./MixRotator.svelte";
+  import RecapPoster from "./RecapPoster.svelte";
   import Shelf from "./Shelf.svelte";
   import Sleeve from "./Sleeve.svelte";
   import SlidingTabs from "./SlidingTabs.svelte";
@@ -36,6 +38,13 @@
     commands.getHome(day, spin).then(next => { if (live) { home = next; failed = false; } }, () => { if (live) failed = true; });
     return () => { live = false; };
   });
+  // A recap that is in season, until it is put away.
+  let recap = $state.raw<Edition>();
+  onMount(() => { commands.getStats("Week").then(({ days, today }) => {
+    const found = current(days, today);
+    if (found && localStorage.getItem("recap-hidden") !== found.id) recap = found;
+  }, () => { /* The page works without it. */ }); });
+  function hideRecap() { if (recap) localStorage.setItem("recap-hidden", recap.id); recap = undefined; }
   let tabs = $derived([
     ["all", "Everything"], ["dial", "Speed dial"],
     ...(home?.mixes.length ? [["mixes", "Mixes"] as const] : []),
@@ -110,6 +119,9 @@
     {#key section}
       <div class="content" in:fly={{ y: 18, duration: $still ? 0 : 360 }}>
         {#if section === "all"}
+          {#if recap}
+            <div class="recap" use:halo><RecapPoster edition={recap} wide /><button class="hide" title="Hide this recap here. It stays on your profile" aria-label="Hide this recap" onclick={hideRecap}><Icon name="close" /></button></div>
+          {/if}
           <div class="bento" use:halo>
             {#if home.spotlight}
               {@const row = home.spotlight}
@@ -177,6 +189,10 @@
   .again span { display: grid; transition: transform .8s var(--spring); }
   .content { display: grid; gap: 34px; margin-top: 20px; }
 
+  .recap { position: relative; height: 104px; margin-bottom: 16px; }
+  .hide { position: absolute; z-index: 3; top: 8px; right: 8px; padding: 8px; border-radius: 50%; color: #fff; background: #0008; opacity: 0; }
+  .recap:hover .hide, .hide:focus-visible { opacity: 1; }
+  .hide:hover:enabled { color: #fff; background: #000c; }
   .bento { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: calc((100cqi - 42px) / 4); gap: 14px; }
   .bento > * { border-radius: 24px; min-width: 0; }
   .spotlight, .dial { grid-column: span 2; grid-row: span 2; }

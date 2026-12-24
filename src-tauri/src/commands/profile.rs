@@ -1,7 +1,9 @@
 use super::{AppHandle, CommandError, Library, Manager, songs::ask_picture, songs::work};
 use crate::services::library::{
     artwork::Artwork,
+    badges::Badges,
     profile::{Profile, Span, Stats},
+    recap::Recap,
 };
 
 #[tauri::command]
@@ -54,6 +56,24 @@ pub async fn get_stats(app: AppHandle, span: Span) -> Result<Stats, CommandError
         Ok(app
             .state::<Library>()
             .stats(span, &app.state::<Artwork>())?)
+    })
+    .await
+}
+
+/// Every badge with how far the listener has come. Ones earned since the last
+/// time are marked, and kept from then on.
+#[tauri::command]
+pub async fn get_badges(app: AppHandle) -> Result<Badges, CommandError> {
+    work(move || Ok(app.state::<Library>().badges()?)).await
+}
+
+/// What was heard from one day to another, both included.
+#[tauri::command]
+pub async fn get_recap(app: AppHandle, from: i32, to: i32) -> Result<Recap, CommandError> {
+    work(move || {
+        Ok(app
+            .state::<Library>()
+            .recap(from, to, &app.state::<Artwork>())?)
     })
     .await
 }

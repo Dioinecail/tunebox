@@ -5,9 +5,10 @@
   import { commands, type Folder, type Group, type Progress } from "../bindings";
   import { changes, dialog, places } from "../desk";
   import { still } from "../motion";
+  import { countBadges } from "../badges";
   import { loadProfile, profile } from "../profile";
   import { view } from "../play";
-  import { send } from "../stores/player";
+  import { player, send } from "../stores/player";
   import { loadPlaylists, openPlaylist, playlists } from "../stores/playlists";
   import AlbumHeader from "./AlbumHeader.svelte";
   import AlbumWall from "./AlbumWall.svelte";
@@ -117,6 +118,7 @@
   let lastRefresh = 0;
   let lastUpdated = 0;
   let ran = false;
+  let heard = 0;
   const name = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() || path;
 
   const full = (folder: Folder, path: string) => folder.path + (path ? "\\" + path.replace(/\//g, "\\") : "");
@@ -156,7 +158,11 @@
   async function refresh() {
     folders = await commands.getFolders();
     if (screen.at === "folder" && !active) go({ at: "library", tab: "songs" });
-    update(await commands.scanProgress());
+    const before = heard;
+    const now = await commands.scanProgress();
+    // The scan may have ended while this answer was on its way. An old "running"
+    // would then stay on the screen for good.
+    if (before === heard) update(now);
   }
 
   async function run(action: "load" | "add" | "remove" | "scan" | "missing", dropId: number | null = null) {
@@ -208,7 +214,7 @@
       if (saved?.at) go(saved, true);
     } catch { sessionStorage.removeItem("screen"); }
     loadProfile().catch(() => { /* The page works without a name. */ });
-    const listener = listen<Progress>("library://scan_progress", event => update(event.payload));
+    const listener = listen<Progress>("library://scan_progress", event => { heard++; update(event.payload); });
     let timer = 0;
     const bump = () => { clearTimeout(timer); timer = window.setTimeout(() => revision++, 80); };
     const edits = listen("library://changed", bump);
@@ -225,6 +231,13 @@
     };
   });
 
+  // A song counts once enough of it was heard, so look after every change.
+  let song = $derived($player?.track?.id);
+  $effect(() => {
+    void song;
+    const timer = setTimeout(countBadges, 5000);
+    return () => clearTimeout(timer);
+  });
   let stage = $derived<"drop" | "importing" | "done" | undefined>(dropping ? "drop" : importing === "run" ? "importing" : importing === "done" ? "done" : undefined);
   let scanned = $derived(!progress?.running ? 0 : progress.hashing
     ? .5 + .5 * progress.hashed / Math.max(1, progress.to_hash)
@@ -239,7 +252,7 @@
     <NavButton icon="library" label="Library" active={screen.at === "library" || screen.at === "group"} onclick={() => { reveal = undefined; go({ at: "library", tab: screen.at === "library" ? "albums" : tab }); }} />
     <NavButton icon="playlists" label="Playlists" active={screen.at === "playlists" && !$playlists.some(p => p.id === $openPlaylist)} onclick={() => showPlaylist(0)} />
     <NavButton icon="tags" label="Tags" active={screen.at === "tags"} onclick={() => go({ at: "tags" })} />
-    <NavButton icon="person" label="Profile" picture={$profile.picture} active={screen.at === "profile"} onclick={() => go({ at: "profile" })} />
+    <NavButton icon="person" label="Profile" picture={$profile.picture} crop={$profile.crop} active={screen.at === "profile"} onclick={() => go({ at: "profile" })} />
   </nav>
   <div class="section playlists">
     <div class="label">

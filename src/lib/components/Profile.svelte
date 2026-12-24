@@ -5,16 +5,25 @@
 </script>
 
 <script lang="ts">
+  import { onMount } from "svelte";
   import { flip } from "svelte/animate";
   import { fade, fly, scale } from "svelte/transition";
+  import { badges, countBadges, peek, pinned, showing, story } from "../badges";
   import { commands, type Group } from "../bindings";
-  import { coverUrl } from "../covers";
+  import { coverUrl, swatches } from "../covers";
+  import { effects, shapes, type Effect, type Shape } from "../letters";
   import { halo, still } from "../motion";
-  import { banners, change, choosePicture, dayName, parts, period, periods, profile, removePicture, times, usualTiles, type Banner, type Part, type Tile } from "../profile";
+  import { banners, change, choosePicture, dayName, parts, period, periods, profile, removePicture, times, tints, usualTiles, type Banner, type Part, type Tile } from "../profile";
+  import { rims, type Rim } from "../rims";
   import { player } from "../stores/player";
+  import Badge from "./Badge.svelte";
   import Cover from "./Cover.svelte";
   import Gem from "./Gem.svelte";
   import Icon from "./Icon.svelte";
+  import NameArt from "./NameArt.svelte";
+  import PictureCrop from "./PictureCrop.svelte";
+  import PictureFrame from "./PictureFrame.svelte";
+  import Portrait from "./Portrait.svelte";
   import ProfileTile from "./ProfileTile.svelte";
   import SlidingTabs from "./SlidingTabs.svelte";
 
@@ -58,7 +67,29 @@
   $effect(() => { if ($profile.banner === "favorite" || !wall.length) void coverUrl(covers[0]).then(url => favorite = url); });
   let scene = $derived<Banner>($profile.banner === "picture" && !$profile.image ? "covers" : $profile.banner);
 
+  onMount(() => { if (!$badges) void countBadges(); });
+  let title = $derived($profile.name.trim() || "Your music");
+  // One word is enough to show what a style looks like.
+  let sample = $derived([...title.split(/\s+/)[0]].slice(0, 12).join(""));
+  const letterShapes = (Object.keys(shapes) as Shape[]).map(shape => [shape, shapes[shape][0]] as const);
+
+  // Colors for the name and the frame. The theme's need nothing.
+  let dyed = $state.raw<string[]>();
+  $effect(() => {
+    const { tint, colors } = $profile;
+    if (tint !== "cover") { dyed = tint === "own" ? colors : undefined; return; }
+    let live = true;
+    void swatches(covers[0]).then(found => { if (live) dyed = found; });
+    return () => { live = false; };
+  });
+  let tinted = $derived(dyed ? `--primary:${dyed[0]};--secondary:${dyed[1]};--accent:${dyed[2]}` : undefined);
+
   let editing = $state(false);
+  let cropping = $state(false);
+  let trying = $state("");
+  /** A new picture is put in place right away. */
+  async function takePicture() { if ($profile.picture) cropping = true; else if (await choosePicture(false)) cropping = true; }
+  async function changePicture() { if (await choosePicture(false)) cropping = true; }
   let width = $state(0);
   let columns = $derived(width >= 940 ? 4 : width >= 540 ? 2 : 1);
   let hidden = $derived((Object.keys(parts) as Part[]).filter(id => !$profile.tiles.some(tile => tile.id === id)));
@@ -124,6 +155,10 @@
   $effect(() => () => cancelAnimationFrame(frame));
 </script>
 
+{#snippet who(size: number)}
+  {#if $profile.picture}<Portrait src={$profile.picture} crop={$profile.crop} />{:else if initials}<b>{initials}</b>{:else}<Gem {size} />{/if}
+{/snippet}
+
 <div class="profile" bind:this={page}>
   <header class:editing>
     <div class="banner" aria-hidden="true">
@@ -136,20 +171,20 @@
         </div>
       {/key}
     </div>
-    <div class="face">
-      {#if $profile.picture}<img src={$profile.picture} alt="" />{:else if initials}<b>{initials}</b>{:else}<Gem size={74} />{/if}
+    <div class="face" class:framed={$profile.rim !== "plain"} style={tinted}>
+      <PictureFrame rim={$profile.rim}>{@render who(74)}</PictureFrame>
       {#if editing}
-        <button class="camera" transition:fade={{ duration: $still ? 0 : 160 }} title="Choose a picture" aria-label="Choose a profile picture" onclick={() => choosePicture(false)}><Icon name="image" /></button>
+        <button class="camera" transition:fade={{ duration: $still ? 0 : 160 }} title={$profile.picture ? "Crop or change the picture" : "Choose a picture"} aria-label={$profile.picture ? "Crop or change your profile picture" : "Choose a profile picture"} onclick={takePicture}><Icon name={$profile.picture ? "crop" : "image"} /></button>
       {/if}
     </div>
     <div class="words">
-      {#if editing}
-        <input type="text" class="name" aria-label="Your name" placeholder="Your name" maxlength="60" spellcheck="false" value={$profile.name} oninput={e => change({ name: e.currentTarget.value })} />
-        <input type="text" aria-label="A line about you" placeholder="A line about you or your music" maxlength="160" value={$profile.about} oninput={e => change({ about: e.currentTarget.value })} />
-      {:else}
-        <h1>{$profile.name || "Your music"}</h1>
-        {#if $profile.about}<p class="about">{$profile.about}</p>{/if}
-        <p class="facts">{#each facts as fact, i}{#if i}<span class="dot">·</span>{/if}<span>{fact}</span>{/each}</p>
+      <h1><NameArt text={title} effect={$profile.effect} shape={$profile.shape} weight={$profile.weight} cover={covers[0]} inks={dyed} recolor pace={$profile.pace} /></h1>
+      {#if $profile.about}<p class="about">{$profile.about}</p>{/if}
+      <p class="facts">{#each facts as fact, i}{#if i}<span class="dot">·</span>{/if}<span>{fact}</span>{/each}</p>
+      {#if $pinned.length}
+        <ul class="gems" aria-label="Badges">
+          {#each $pinned as badge (badge.id)}<li><button use:peek={badge} aria-label="{story(badge)} Show all achievements" onclick={() => showing.set({ id: badge.id })}><Badge {badge} size={42} /></button></li>{/each}
+        </ul>
       {/if}
     </div>
     <button class="customize" aria-pressed={editing} onclick={() => editing = !editing}><Icon name={editing ? "check" : "edit"} />{editing ? "Done" : "Customize"}</button>
@@ -157,15 +192,47 @@
 
   {#if editing}
     <div class="tools" transition:fly={{ y: -10, duration: $still ? 0 : 220 }}>
-      <div><span>Behind your name</span><SlidingTabs tabs={banners} bind:value={() => scene, dress} label="Behind your name" />
-        {#if scene === "picture"}<button onclick={() => choosePicture(true)}>Change…</button><button onclick={() => removePicture(true)}>Remove</button>{/if}
-        {#if $profile.picture}<button onclick={() => removePicture(false)}>Remove profile picture</button>{/if}
-        <button class="reset" onclick={usualTiles}><Icon name="refresh" />Original layout</button>
+      <div class="fields">
+        <label class="field">Your name<input type="text" placeholder="Your name" maxlength="60" spellcheck="false" value={$profile.name} oninput={e => change({ name: e.currentTarget.value })} /></label>
+        <label class="field">A line about you<input type="text" placeholder="A line about you or your music" maxlength="160" value={$profile.about} oninput={e => change({ about: e.currentTarget.value })} /></label>
       </div>
-      {#if hidden.length}<div><span>Add to your page</span>
+      <div><h3>Letters</h3><SlidingTabs tabs={letterShapes} bind:value={() => $profile.shape, shape => change({ shape })} label="Letter shape" />
+        <label class="slide">Weight<input class="slider" type="range" min="300" max="900" step="20" value={$profile.weight} style:--fill="{($profile.weight - 300) / 6}%" oninput={e => change({ weight: Number(e.currentTarget.value) })} /></label>
+        <label class="slide">Movement<input class="slider" type="range" min="0" max="2.5" step=".1" disabled={$still || $profile.effect === "plain"} value={$profile.pace} style:--fill="{$profile.pace / 2.5 * 100}%" oninput={e => change({ pace: Number(e.currentTarget.value) })} /></label>
+      </div>
+      <div><h3>Colors</h3><SlidingTabs tabs={tints} bind:value={() => $profile.tint, tint => change({ tint })} label="Colors of the name and the frame" />
+        {#if $profile.tint === "own"}
+          <span class="dyes">{#each $profile.colors as color, i}<input type="color" aria-label="Color {i + 1}" value={color} oninput={e => change({ colors: $profile.colors.map((other, at) => at === i ? e.currentTarget.value : other) })} />{/each}</span>
+        {/if}
+        <small>For your name and the frame around your picture.</small>
+      </div>
+      <div class="styles" role="group" aria-label="Name effect">
+        {#each Object.entries(effects) as [id, { name }] (id)}
+          <button class="style" class:chosen={$profile.effect === id} aria-label={name} aria-pressed={$profile.effect === id} onpointerenter={() => trying = id} onpointerleave={() => trying = ""} onfocus={() => trying = id} onblur={() => trying = ""} onclick={() => change({ effect: id as Effect })}>
+            <span class="sample" style:font-size="{Math.min(30, 190 / Math.max(5, sample.length) / { wide: .92, normal: .76, tall: .52 }[$profile.shape])}px" aria-hidden="true"><NameArt text={sample} effect={id as Effect} shape={$profile.shape} weight={$profile.weight} cover={covers[0]} inks={dyed} recolor pace={$profile.pace || 1} moving={$profile.effect === id || trying === id} /></span><small>{name}</small>
+          </button>
+        {/each}
+      </div>
+      <div><h3>Profile picture</h3>
+        {#if $profile.picture}<button onclick={() => cropping = true}><Icon name="crop" />Crop…</button><button onclick={changePicture}>Change…</button><button onclick={() => removePicture(false)}>Remove</button>
+        {:else}<button onclick={changePicture}><Icon name="image" />Choose…</button>{/if}
+      </div>
+      <div class="styles rims" role="group" aria-label="Picture frame" style={tinted}>
+        {#each Object.entries(rims) as [id, name] (id)}
+          <button class="style" class:chosen={$profile.rim === id} aria-label="{name} frame" aria-pressed={$profile.rim === id} onpointerenter={() => trying = id} onpointerleave={() => trying = ""} onfocus={() => trying = id} onblur={() => trying = ""} onclick={() => change({ rim: id as Rim })}>
+            <span class="mini" aria-hidden="true"><PictureFrame rim={id as Rim} moving={trying === id}>{@render who(30)}</PictureFrame></span><small>{name}</small>
+          </button>
+        {/each}
+      </div>
+      <div><h3>Behind your name</h3><SlidingTabs tabs={banners} bind:value={() => scene, dress} label="Behind your name" />
+        {#if scene === "picture"}<button onclick={() => choosePicture(true)}>Change…</button><button onclick={() => removePicture(true)}>Remove</button>{/if}
+      </div>
+      <div><h3>Badges</h3><button onclick={() => showing.set({})}><Icon name="trophy" />Choose which to show…</button></div>
+      <div><h3>Your page</h3>
         {#each hidden as id (id)}<button class="chip" in:scale={{ start: .8, duration: $still ? 0 : 200 }} onclick={() => show(id)}><Icon name="add" />{parts[id].name}</button>{/each}
-      </div>{/if}
-      <small>Drag a card to move it. Your changes are saved as you make them.</small>
+        <button onclick={usualTiles}><Icon name="refresh" />Original layout</button>
+        <small>Drag a card below to move it. Your changes are saved as you make them.</small>
+      </div>
     </div>
   {/if}
 
@@ -200,6 +267,7 @@
     </div>
   {/if}
 </div>
+{#if cropping && $profile.picture}<PictureCrop closed={() => cropping = false} />{/if}
 
 <style>
   .profile { position: relative; isolation: isolate; height: 100%; overflow: hidden auto; container-type: inline-size; scrollbar-gutter: stable; box-sizing: border-box; padding-bottom: 40px; }
@@ -222,32 +290,51 @@
     }
   }
 
-  .face { position: relative; flex: none; width: clamp(104px, 15cqi, 156px); aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; background: linear-gradient(145deg, var(--raised), var(--bg)); box-shadow: 0 0 0 4px color-mix(in srgb, var(--text) 92%, transparent), 0 18px 44px var(--shadow); }
-  .face img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
-  .face b { font-size: clamp(38px, 5.6cqi, 58px); font-weight: 860; font-stretch: 116%; letter-spacing: -.05em; }
-  .camera { position: absolute; inset: 0; border-radius: 50%; color: #fff; background: #0009; }
-  .camera:hover:enabled { background: #000b; }
+  /* The circle has a size of its own. Pictures fill it and never stretch it. */
+  .face { position: relative; flex: none; width: clamp(104px, 15cqi, 156px); height: clamp(104px, 15cqi, 156px); }
+  .framed { margin: 0 14px 18px 18px; }
+  b { font-size: clamp(38px, 5.6cqi, 58px); font-weight: 860; font-stretch: 116%; letter-spacing: -.05em; }
+  .camera { position: absolute; inset: 0; border-radius: 50%; color: #fff; background: #0000008c; opacity: 0; }
+  .face:hover .camera, .camera:focus-visible { opacity: 1; }
+  .camera:hover:enabled { color: #fff; background: #000000ab; }
   .camera :global(svg) { width: 34px; height: 34px; }
 
   .words { flex: 1; min-width: 0; padding-bottom: 4px; }
-  h1 { font-size: clamp(32px, 6cqi, 68px); font-weight: 860; font-stretch: 122%; letter-spacing: -.045em; line-height: 1; padding-bottom: .1em; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .about { margin: 6px 0 0; font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; }
+  h1 { font-size: clamp(32px, 6cqi, 68px); font-weight: 860; letter-spacing: -.045em; line-height: 1; }
+  .about { margin: 6px 0 0; font-size: 16px; line-height: 1.4; color: var(--text); overflow-wrap: anywhere; }
   .facts { display: flex; flex-wrap: wrap; gap: 0 8px; margin: 7px 0 0; min-height: 22px; font-size: 15px; font-weight: 540; color: color-mix(in srgb, var(--text) 82%, transparent); }
-  input { display: block; width: 100%; max-width: 560px; box-sizing: border-box; }
-  .words input + input { margin-top: 10px; }
-  .words .name { font-size: clamp(24px, 3.6cqi, 38px); font-weight: 820; font-stretch: 116%; letter-spacing: -.035em; padding-block: 8px; }
+  .gems { display: flex; flex-wrap: wrap; gap: 2px; margin: 10px 0 0 -5px; padding: 0; list-style: none; }
+  .gems button { padding: 4px 5px; border-radius: 12px; }
+  .gems button:hover:enabled { background: none; transform: translateY(-3px) scale(1.08); }
   .customize { flex: none; margin-bottom: 6px; min-height: 44px; padding: 0 20px 0 16px; border-radius: 99px; font-weight: 700; color: var(--text); background: color-mix(in srgb, var(--text) 15%, transparent); backdrop-filter: blur(14px); }
   .customize:hover:enabled { background: color-mix(in srgb, var(--text) 25%, transparent); }
   .customize[aria-pressed=true], .customize[aria-pressed=true]:hover:enabled { background: var(--accent); color: var(--on-accent); }
 
-  .tools { display: grid; gap: 12px; margin: 4px var(--gutter) 6px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
-  .tools > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-height: 40px; }
-  .tools span { font-size: 14px; font-weight: 600; margin-right: 4px; }
-  .tools button:not(.chip) { padding: 8px 14px; border-radius: 99px; }
-  .tools .reset { margin-left: auto; }
+  .tools { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin: 4px var(--gutter) 6px; padding: 20px 20px 18px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
+  .tools > div:not(.fields, .styles) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-height: 40px; }
+  .fields { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 14px; }
+  .field { font-size: 14px; font-weight: 600; color: var(--text); }
+  h3 { width: 132px; font-size: 14px; font-stretch: 100%; font-weight: 640; letter-spacing: 0; }
+  .tools button:not(.chip, .style) { padding: 8px 14px; border-radius: 99px; }
+  .styles { display: grid; grid-template-columns: repeat(auto-fill, minmax(134px, 1fr)); gap: 8px; margin-bottom: 8px; }
+  .rims { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+  .style { display: grid; grid-template-rows: 1fr auto; justify-items: center; gap: 8px; min-width: 0; height: 88px; padding: 10px 8px 9px; border-radius: 14px; overflow: hidden; background: var(--field); }
+  .style small { font-size: 13px; font-weight: 580; }
+  .style.chosen { box-shadow: inset 0 0 0 2px var(--text); }
+  .style.chosen small { color: var(--text); }
+  .sample { display: grid; align-items: center; min-width: 0; max-width: 100%; color: var(--text); font-weight: 860; letter-spacing: -.045em; line-height: 1; white-space: nowrap; }
+  .rims .style { height: 128px; }
+  .mini { position: relative; align-self: center; width: 58px; height: 58px; margin: 12px; color: var(--text); }
+  .mini b { font-size: 22px; }
+  .slide { display: flex; align-items: center; gap: 12px; margin-left: 10px; font-size: 14px; color: var(--muted); }
+  .slide input { width: 120px; }
+  .dyes { display: flex; gap: 6px; }
+  .dyes input { width: 44px; height: 36px; padding: 0; border: 0; border-radius: 10px; background: none; cursor: pointer; }
+  .dyes input::-webkit-color-swatch-wrapper { padding: 0; }
+  .dyes input::-webkit-color-swatch { border: 2px solid var(--line); border-radius: 10px; }
   .chip { gap: 6px; padding: 7px 15px 7px 10px; border-radius: 99px; border: 1px solid color-mix(in srgb, var(--text) 20%, transparent); color: var(--text); }
-  .chip :global(svg) { width: 16px; height: 16px; }
-  .tools small { color: var(--muted); }
+  .tools :is(.chip, div > button:not(.style)) :global(svg) { width: 16px; height: 16px; }
+  .tools > div > small { color: var(--muted); font-size: 13px; }
 
   .bar { padding: 12px var(--gutter) 18px; }
   .note { margin: 0 var(--gutter) 18px; color: var(--muted); }
@@ -268,6 +355,9 @@
   .controls button :global(svg) { width: 16px; height: 16px; }
   @container (max-width: 560px) {
     header { flex-wrap: wrap; gap: 16px 18px; padding-top: 34px; }
+    .framed { margin-top: 14px; }
+    .fields { grid-template-columns: minmax(0, 1fr); }
+    h3 { width: 100%; }
     .words { flex-basis: 100%; order: 3; }
     .customize { margin-left: auto; }
   }

@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { commands } from "../bindings";
-  import { player, send } from "../stores/player";
+  import { asked, player, seek } from "../stores/player";
   let preview = $state<number | null>(null);
   let duration = $derived($player?.track?.duration_ms ?? 0);
-  let position = $derived(preview ?? $player?.position_ms ?? 0);
+  // Going back to the old place until the player has jumped would look like a hitch.
+  let position = $derived(preview ?? $asked ?? $player?.position_ms ?? 0);
   function time(ms: number) {
     const seconds = Math.floor(ms / 1000);
     return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
@@ -17,7 +17,7 @@
     style:--fill="{duration ? Math.min(100, position / duration * 100) : 0}%"
     oninput={e => preview = e.currentTarget.valueAsNumber}
     onpointercancel={() => preview = null}
-    onchange={e => { void send(commands.seek(e.currentTarget.valueAsNumber)); preview = null; }} />
+    onchange={e => { void seek(e.currentTarget.valueAsNumber); preview = null; }} />
   <span>{duration ? time(duration) : "–:––"}</span>
 </div>
 

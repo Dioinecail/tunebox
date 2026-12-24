@@ -32,6 +32,7 @@ fn split_pcm_crosses_ring_without_gap_and_queue_edits_cancel_preload() {
             source: Source::open(&paths[0], 8000).unwrap(),
             output,
             base_ms: 0,
+            landing: None,
             draining: None,
         };
         let entry = Entry {
@@ -53,7 +54,25 @@ fn split_pcm_crosses_ring_without_gap_and_queue_edits_cancel_preload() {
             assert!(s.next.is_none());
             let mut discarded = [1f32; 2000];
             device.fill(&mut discarded, 2);
-            assert!(discarded.iter().all(|x| *x == 0.));
+            // What still played fades out, and nothing of the next song is heard.
+            assert!(discarded[402..].iter().all(|x| *x == 0.));
+            // Then it goes on where it was. A later jump lets it play until the
+            // new place is ready, and counts from there right away.
+            while !s.source.eof {
+                s.pump(true, &settings).unwrap();
+            }
+            device.fill(&mut [0f32; 20], 2);
+            assert_eq!(s.position(), 76);
+            s.seek(20).unwrap();
+            assert_eq!((s.position(), s.landing), (20, Some(20)));
+            let mut meanwhile = [0f32; 20];
+            device.fill(&mut meanwhile, 2);
+            assert!(meanwhile[18] != 0.);
+            assert_eq!(s.position(), 20);
+            while s.landing.is_some() {
+                s.pump(true, &settings).unwrap();
+            }
+            assert_eq!(s.position(), 20);
             continue;
         }
         let mut tail = [0f32; 2000];

@@ -90,11 +90,12 @@ with the new portable version. Keep `Data` in place.
   sequence. Missing track numbers sort last, with title and ID breaking ties.
   The WebView saves the last location and separate sort choices for All songs,
   Artists, Albums, Genres and Folders.
-- Soulgem loads the saved library immediately, then checks watched folders
-  at startup and after file changes. It batches events for 600 ms, with a
-  five-second limit for continuous changes. Every 15 minutes it renews the
-  watches and checks for missed events. Use **Rescan** for an immediate
-  check, especially on network drives. **Cancel scan** keeps committed batches.
+- Soulgem loads the saved library immediately, then scans your folders once at
+  launch and again when songs, covers or folders in them change. Nothing is
+  scanned on a schedule. It waits until changes have settled for two seconds,
+  or half a minute if they go on, and ignores other files. Use **Rescan** for an
+  immediate check, especially on network drives, which may not report changes.
+  **Cancel scan** keeps committed batches.
   Offline folders retain their cached tracks. Missing files are marked after
   a successful scan, and files with unreadable tags fall back to their names.
 - Right-click any folder in the sidebar and choose **Play folder** to play
@@ -157,9 +158,40 @@ between 7 days, 30 days, 12 months and all time.
 - **Customize** sets your name, a line about you, your picture and what is behind
   it. Drag the cards to arrange them, make them wider or narrower, hide the ones
   you don’t want and add them again later.
+- **Crop…** moves and zooms your picture, with a circle that shows exactly what
+  will be seen. Photos of any shape stay undistorted.
+- Your name can be drawn in one of 14 animated materials, such as chrome, neon,
+  frost or slime. Choose the width, weight, movement and colors of the letters.
+  Your picture can wear one of 15 frames.
 - Everything is counted on this computer from Soulgem’s own play history and stays
   in your library. A song counts once you have heard enough of it.
 - Point at a column, an hour or a day to see its numbers, or use the arrow keys.
+
+### Badges
+
+Badges are earned by listening, and most have several levels. Past plays count too.
+Point at a badge to see what it is for, how and when you got it, and what the next
+level takes. Click one to see them all with your progress, and pin up to six of those
+you have earned beside your name. The others stay grey until then.
+
+### Recaps
+
+Every quarter and every year gets a recap, and so do October, the holidays, New Year
+and Valentine’s. You unlock them one by one. They are on your profile, and on Home
+when one is new.
+
+- Each opens towards the end of its time, if you played enough: a quarter in its last
+  week with 25 plays, the year on December 1 with 50, and with 10 plays Valentine’s on
+  February 14, October on the 25th, the holidays on December 24 and New Year on
+  December 31. Until its time is over, a recap keeps counting and says **So far**.
+- The list beside the poster holds the recaps of one year. Old ones stay: pick
+  another year above it.
+
+- Watch it as **Stories**, a **Countdown** or a **Journey**. Click or use the arrow
+  keys to move on, and hold or press Space to pause.
+- Each of the four holiday recaps comes in three looks. One is picked at random every
+  time, and never the same one twice in a row.
+- The last page plays your top songs or saves them as a playlist.
 
 ## Artist pages
 
@@ -264,20 +296,29 @@ starts and coasts to a stop when it pauses. Click it, or the wave button, for th
 full-window visualizer. It follows the sound before the volume control, so it also
 moves while muted.
 
-- Choose between **Ink**, **Bokeh**, **Bars**, **Scope**, **Starfield**, **Tunnel** and
-  **Plasma** in **Settings** or at the top of the full window, or press **V**.
+- Choose between **Ink**, **Bokeh**, **Frost**, **Riff**, **Orbit**, **Spiral**, **Bars**,
+  **Scope**, **Starfield**, **Tunnel** and **Plasma** in **Settings** or at the top
+  of the full window, or press **V**.
 - Fifteen more are drawn after the visualizations of Windows Media Player:
   Alchemy, Battery, Ambience, Particle, Plenoptic, Spikes, Thanks, Blazing Colors,
   Eclectic Colors, Musical Colors, G-Force, Celestial, Winter Wave, PixelTrip and
   Animator. They are new drawings and contain no code or images of the originals.
 - **Bokeh** blurs the album cover into soft lights and shadows that drift past at
   different depths, follow the pointer and swell with the music.
+- **Frost** is a cold, fogged window. The sound glows behind it, kicks knock drops
+  loose that run down the glass, and ice grows in from the edges when it gets loud.
+- **Riff** is a bundle of glowing strands. They hang loosely while it is quiet, and
+  every stroke of a distorted guitar sends wide waves through them.
+- **Orbit** draws trails of small lights around an empty middle: the bass throws a
+  ribbon across, the melody widens the rings. **Spiral** throws comets out of a
+  turning flower, each colored by the part of the sound that sent it.
 - **C** switches where the colors come from: the theme, the **Original** colors,
   the cover of the current song, or **Random**, which draws three new ones with
   every song.
 - Each one has a preview in your current colors that moves while you point at it.
 - **D** switches between the record and the square cover. **L** opens the lyrics
-  beside it and **T** the tracklist: the songs of the album, or what comes next.
+  beside it and **T** the tracklist: the songs of the playlist you are listening to, or
+  of the album, or what comes next.
 - Right-click the record to go to the album or artist, start a mix and more.
 - **F** or **Visualizer only** hides everything else until you move the mouse.
 - Turn off the header’s version in **Settings** to save power. Soulgem also

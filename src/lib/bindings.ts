@@ -22,6 +22,13 @@ export const commands = {
 	pickProfilePicture: (banner: boolean, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("pick_profile_picture", { banner }, options),
 	forgetProfilePicture: (banner: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("forget_profile_picture", { banner }, options),
 	getStats: (span: Span, options?: InvokeOptions) => __TAURI_INVOKE<Stats_Serialize>("get_stats", { span }, options),
+	/**
+	 * Every badge with how far the listener has come. Ones earned since the last
+	 * time are marked, and kept from then on.
+	 */
+	getBadges: (options?: InvokeOptions) => __TAURI_INVOKE<Badges>("get_badges", undefined, options),
+	/** What was heard from one day to another, both included. */
+	getRecap: (from: number, to: number, options?: InvokeOptions) => __TAURI_INVOKE<Recap_Serialize>("get_recap", { from, to }, options),
 	getFrame: (options?: InvokeOptions) => __TAURI_INVOKE<Look>("get_frame", undefined, options),
 	setFrame: (shape: Shape, pinned: boolean, options?: InvokeOptions) => __TAURI_INVOKE<Look>("set_frame", { shape, pinned }, options),
 	pinWindow: (pinned: boolean, options?: InvokeOptions) => __TAURI_INVOKE<Look>("pin_window", { pinned }, options),
@@ -58,7 +65,7 @@ export const commands = {
 	musicbeePlaylists: (choose: boolean, options?: InvokeOptions) => __TAURI_INVOKE<MusicBeeFolder | null>("musicbee_playlists", { choose }, options),
 	importPlaylists: (files: string[], options?: InvokeOptions) => __TAURI_INVOKE<PlaylistImport>("import_playlists", { files }, options),
 	exportPlaylist: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("export_playlist", { id }, options),
-	playlistEntries: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<PlaylistEntry[]>("playlist_entries", { id }, options),
+	playlistEntries: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<PlaylistEntry_Serialize[]>("playlist_entries", { id }, options),
 	createPlaylist: (name: string, tracks: number[], options?: InvokeOptions) => __TAURI_INVOKE<number>("create_playlist", { name, tracks }, options),
 	renamePlaylist: (id: number, name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("rename_playlist", { id, name }, options),
 	deletePlaylist: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_playlist", { id }, options),
@@ -251,6 +258,21 @@ export type Artist_Serialize = {
 	chosen: boolean,
 	/**  Nobody has looked online yet, or not for a long time. */
 	stale: boolean,
+};
+
+export type Badge = {
+	id: string,
+	value: number | null,
+	goals: number[],
+	/**  The day each level was earned on, for the levels that are. */
+	earned: number[],
+	/**  How many of those are new since the badges were last asked for. */
+	fresh: number,
+};
+
+export type Badges = {
+	today: number,
+	list: Badge[],
 };
 
 export type Browse = Browse_Serialize | Browse_Deserialize;
@@ -613,6 +635,20 @@ export type Mix = {
 	tracks: number[],
 };
 
+export type MonthTop = MonthTop_Serialize | MonthTop_Deserialize;
+
+export type MonthTop_Deserialize = {
+	/**  Year and month as one number, such as 202610. */
+	month: number,
+	artist: Played_Deserialize,
+};
+
+export type MonthTop_Serialize = {
+	/**  Year and month as one number, such as 202610. */
+	month: number,
+	artist: Played_Serialize,
+};
+
 export type MusicBeeFolder = {
 	folder: string,
 	playlists: MusicBeePlaylist[],
@@ -700,10 +736,14 @@ export type PlayerState_Deserialize = {
 	status: Status,
 	track?: CurrentTrack_Deserialize | null,
 	position_ms: number,
+	/**  Where the listener last jumped to. */
+	sought?: number | null,
 	volume: number,
 	queue_len: number,
 	queue_index: number,
 	queue_revision: number,
+	/**  Set while the queue was started from a playlist. */
+	playlist?: PlayingList_Deserialize | null,
 	shuffle: boolean,
 	repeat: Repeat,
 	error?: string | null,
@@ -720,23 +760,57 @@ export type PlayerState_Serialize = {
 	status: Status,
 	track: CurrentTrack_Serialize | null,
 	position_ms: number,
+	/**  Where the listener last jumped to. */
+	sought: number | null,
 	volume: number,
 	queue_len: number,
 	queue_index: number,
 	queue_revision: number,
+	/**  Set while the queue was started from a playlist. */
+	playlist: PlayingList_Serialize | null,
 	shuffle: boolean,
 	repeat: Repeat,
 	error: string | null,
 };
 
+/**  The playlist that is playing. */
+export type PlayingList = PlayingList_Serialize | PlayingList_Deserialize;
+
+/**  The playlist that is playing. */
+export type PlayingList_Deserialize = {
+	id: number,
+	/**  Where the current song was in it. `None` for a song queued by hand. */
+	place?: number | null,
+};
+
+/**  The playlist that is playing. */
+export type PlayingList_Serialize = {
+	id: number,
+	/**  Where the current song was in it. `None` for a song queued by hand. */
+	place: number | null,
+};
+
 export type Playlist = Playlist_Serialize | Playlist_Deserialize;
 
-export type PlaylistEntry = {
+export type PlaylistEntry = PlaylistEntry_Serialize | PlaylistEntry_Deserialize;
+
+export type PlaylistEntry_Deserialize = {
 	id: number,
 	track_id: number,
 	title: string,
 	artist: string,
 	path: string,
+	duration_ms?: number | null,
+	unavailable: boolean,
+};
+
+export type PlaylistEntry_Serialize = {
+	id: number,
+	track_id: number,
+	title: string,
+	artist: string,
+	path: string,
+	duration_ms: number | null,
 	unavailable: boolean,
 };
 
@@ -804,6 +878,42 @@ export type QueueRow = {
 	title: string,
 	artist: string,
 	missing: boolean,
+};
+
+export type Recap = Recap_Serialize | Recap_Deserialize;
+
+export type Recap_Deserialize = {
+	stats: Stats_Deserialize,
+	/**  The most days in a row with music. */
+	longest_streak: number,
+	first?: Track_Deserialize | null,
+	last?: Track_Deserialize | null,
+	/**  The day of the first song. */
+	first_day?: number | null,
+	/**  The song that was new and then played the most. */
+	found?: ArtistSong_Deserialize | null,
+	/**  The song of the top artist that was played the most. */
+	anthem?: ArtistSong_Deserialize | null,
+	/**  When the music came out, on average. */
+	year?: number | null,
+	months: MonthTop_Deserialize[],
+};
+
+export type Recap_Serialize = {
+	stats: Stats_Serialize,
+	/**  The most days in a row with music. */
+	longest_streak: number,
+	first: Track_Serialize | null,
+	last: Track_Serialize | null,
+	/**  The day of the first song. */
+	first_day: number | null,
+	/**  The song that was new and then played the most. */
+	found: ArtistSong_Serialize | null,
+	/**  The song of the top artist that was played the most. */
+	anthem: ArtistSong_Serialize | null,
+	/**  When the music came out, on average. */
+	year: number | null,
+	months: MonthTop_Serialize[],
 };
 
 export type Release = Release_Serialize | Release_Deserialize;

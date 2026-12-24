@@ -5,13 +5,16 @@ import { measure } from "./canvas";
 import { originals } from "./classics";
 import { calm, Feedback, type Paint } from "./feedback";
 import { Fluid, type Splat } from "./fluid";
+import { PANE, water } from "./frost";
+import { Press } from "./glsl";
+import { swell } from "./lights";
 import { looks, type Look, type Moving, type Own } from "./looks";
 import { blend, bytes, type RGB } from "./palette";
-import { scenes } from "./scenes";
+import { natural, scenes } from "./scenes";
 import type { Sound } from "./spectrum";
 import type { Inks, Visual } from "./visuals";
 
-export type Flat = Exclude<Visual, "ink" | "bokeh" | Moving>;
+export type Flat = Exclude<Visual, "ink" | "bokeh" | "frost" | Moving>;
 type Moment = {
   now: number; dt: number;
   /** 1 while playing, easing to 0 when it stops. */
@@ -31,6 +34,7 @@ export function paintScene(canvas: HTMLCanvasElement, name: Flat, strip: boolean
   const context = canvas.getContext("2d")!;
   const draw = scenes[name]();
   const own = originals[name as keyof typeof originals];
+  const colors = natural[name];
   let clock = 0;
   return {
     draw({ now, dt, live, ink, original }) {
@@ -39,7 +43,7 @@ export function paintScene(canvas: HTMLCanvasElement, name: Flat, strip: boolean
       if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
       // Meters should jump with the music. The others look better gliding.
       const heard = own ? sound.glide(now) : { levels: sound.sample(now), wave: sound.wave };
-      draw({ context, width, height, scale, clock, dt, live, ...heard, ink, tones: own && original ? own : ink.css, strip });
+      draw({ context, width, height, scale, clock, dt, live, ...heard, ink, tones: original && colors ? colors : ink.css, strip });
       return live * (own && !strip ? 1 : ink.shine);
     },
     destroy() {}
@@ -150,6 +154,41 @@ export function paintBokeh(canvas: HTMLCanvasElement, strip: boolean, sound: Sou
     destroy: () => lens.destroy()
   };
   return painter;
+}
+
+/** A frozen window with water running down it. */
+export function paintFrost(canvas: HTMLCanvasElement, strip: boolean, sound: Sound): Painter {
+  const press = new Press(canvas);
+  // The player shows a small part of the window, or its drops would be dots.
+  const zoom = strip ? .3 : 1;
+  const wide = () => canvas.width / canvas.height * zoom;
+  const { step, values } = water(() => ({ wide: wide(), high: zoom }));
+  const [low, whole, cymbals] = [swell(0, 6, 18, 4), swell(4, 30, 4, 1.2), swell(20, 31, 16, 5)];
+  let [clock, faded, before, ice] = [Math.random() * 200, 0, 0, 0];
+  return {
+    draw({ now, dt, live, ink, original }) {
+      const { width, height } = measure(canvas);
+      press.resize(width, height);
+      clock += dt * live;
+      const levels = sound.sample(now);
+      const [bass, loud, high] = [low(levels, dt), whole(levels, dt), cymbals(levels, dt)];
+      const calmer = sound.glide(now).levels;
+      step(dt * live, bass, loud, bass > .45 && bass > before + .02);
+      before = bass;
+      ice += (loud - ice) * (1 - Math.exp(-dt * .8));
+      const cold = (natural.frost ?? []).map(bytes) as RGB[];
+      const [one, two] = ink.bytes;
+      const [shade, fog, lamp] = original ? cold : [mix(mix(cold[0], one, .5), black, .22), mix(cold[1], one, .34), mix(two, white, .38)];
+      const drawn = press.draw(PANE, {
+        time: clock, aspect: width / height, zoom, bass, high, ice: (strip ? .035 : .1) * (1 + ice * .7), sharp: zoom / height,
+        levels: Array.from({ length: 8 }, (_, i) => Math.max(0, calmer[i * 4 + 1] - .12) * 1.1),
+        shade: shade.map(c => c / 255), fog: fog.map(c => c / 255), lamp: lamp.map(c => c / 255), ...values()
+      }, width, height);
+      if (drawn) faded = Math.min(1, faded + dt * 2.5);
+      return faded * Math.min(1, live * 1.1) * (strip ? .42 * ink.shine : 1);
+    },
+    destroy: () => press.destroy()
+  };
 }
 
 /** Smoke that the music stirs. */

@@ -10,7 +10,7 @@ mod tests;
 
 use super::eq::{Edit, EqError, EqState, Equalizer};
 use super::library::{Browse, Library};
-use super::queue::{Entry, Queue, Repeat, TrackRef};
+use super::queue::{Entry, PlayingList, Queue, Repeat, TrackRef};
 use decoder::Source;
 use output::Output;
 use serde::Serialize;
@@ -103,10 +103,14 @@ pub struct PlayerState {
     pub status: Status,
     pub track: Option<CurrentTrack>,
     pub position_ms: u32,
+    /// Where the listener last jumped to.
+    sought: Option<u32>,
     volume: u8,
     pub queue_len: u32,
     queue_index: u32,
     queue_revision: u32,
+    /// Set while the queue was started from a playlist.
+    playlist: Option<PlayingList>,
     shuffle: bool,
     repeat: Repeat,
     error: Option<String>,
@@ -212,9 +216,11 @@ impl Player {
             },
             track,
             position_ms,
+            sought: None,
             queue_len: queue.entries().len() as u32,
             queue_index: queue.cursor as u32,
             queue_revision: 0,
+            playlist: queue.playlist(),
             shuffle: queue.shuffled(),
             repeat: queue.repeat,
             volume,
@@ -357,28 +363,45 @@ struct Session {
     source: Source,
     output: Output,
     base_ms: u32,
+    /// Where a jump goes. The old sound plays on until the new one is ready.
+    landing: Option<u32>,
     draining: Option<Instant>,
 }
 
 impl Session {
     fn position(&self) -> u32 {
+        if let Some(ms) = self.landing {
+            return ms;
+        }
         self.base_ms.saturating_add(
             (self.output.consumed().saturating_sub(self.start_frame) * 1000
                 / self.output.rate as u64) as u32,
         )
     }
 
-    fn seek(&mut self, ms: u32, settings: &EqState) -> Result<()> {
+    fn seek(&mut self, ms: u32) -> Result<()> {
         self.next = None;
-        self.start_frame = 0;
-        self.output.reset();
         self.source.seek(ms)?;
-        self.eq = Equalizer::new(self.output.rate, settings);
-        self.analyzer.reset();
-        self.clipped_at = None;
-        self.base_ms = ms;
+        self.landing = Some(ms);
         self.draining = None;
         Ok(())
+    }
+
+    /// Switch from the old sound to the new one.
+    fn land(&mut self, settings: &EqState) {
+        if let Some(ms) = self.landing.take() {
+            self.start_frame = 0;
+            self.output.reset();
+            self.eq = Equalizer::new(self.output.rate, settings);
+            self.analyzer.restart();
+            self.clipped_at = None;
+            self.base_ms = ms;
+        }
+    }
+
+    /// Enough sound to start with.
+    fn preroll(&self) -> usize {
+        self.output.rate as usize / 8
     }
 
     fn prepare(
@@ -391,7 +414,9 @@ impl Session {
             // If some future frames have already entered the ring, invalidate the
             // epoch and rebuild the audible tail before accepting a replacement.
             if self.next.take().is_some_and(|p| p.boundary.is_some()) {
-                self.seek(self.position(), settings)?;
+                self.seek(self.position())?;
+                // The song that isn't next anymore must not be heard.
+                self.land(settings);
             }
             self.next = entry.and_then(|e| worker.prepare(e, self.output.rate));
         }
@@ -427,6 +452,13 @@ impl Session {
             return Ok(false);
         }
         self.analyzer.publish(self.output.consumed());
+        if self.landing.is_some() {
+            if self.source.pending.len() < self.preroll() && !self.source.eof {
+                self.source.decode_packet()?;
+                return Ok(false);
+            }
+            self.land(settings);
+        }
         if self.output.free() > 0 {
             if self.source.pending.is_empty() && !self.source.eof {
                 self.source.decode_packet()?;
@@ -464,7 +496,7 @@ impl Session {
                 && self.next.as_ref().is_none_or(|p| p.boundary.is_none()),
         );
         // Count only frames from this seek, not stale frames awaiting discard.
-        if self.source.eof || self.output.sent >= u64::from(self.output.rate) / 8 {
+        if self.source.eof || self.output.sent >= self.preroll() as u64 {
             self.output.pause(false);
         }
         if self.source.eof && self.source.pending.is_empty() && self.output.queued() == 0 {
@@ -491,7 +523,9 @@ impl Engine {
                 None => Duration::from_secs(60),
                 Some(_) if self.state.status == Status::Paused => Duration::from_millis(100),
                 Some(s)
-                    if s.output.free() > 0 && (!s.source.eof || !s.source.pending.is_empty()) =>
+                    if s.landing.is_some()
+                        || s.output.free() > 0
+                            && (!s.source.eof || !s.source.pending.is_empty()) =>
                 {
                     Duration::ZERO
                 }
@@ -639,6 +673,7 @@ impl Engine {
                 }
                 self.state.queue_len = self.queue.entries().len() as u32;
                 self.state.queue_index = self.queue.cursor as u32;
+                self.state.playlist = self.queue.playlist();
                 self.state.shuffle = self.queue.shuffled();
                 self.state.repeat = self.queue.repeat;
                 if !matches!(event, Event::Position | Event::Equalizer | Event::Profiles)
@@ -737,6 +772,10 @@ impl Engine {
             Command::Context(context) => {
                 let current = self.queue.current().filter(|_| self.session.is_some());
                 let mut carry_on = false;
+                let playlist = match &context {
+                    Context::Playlist { id, .. } => Some(*id),
+                    _ => None,
+                };
                 let tracks = match context {
                     Context::View { view, start } => self.library.selection(&view).map(|items| {
                         let index = start
@@ -758,6 +797,9 @@ impl Engine {
                 match tracks {
                     Ok((items, start)) if !items.is_empty() => {
                         self.queue.replace(items, start);
+                        if let Some(id) = playlist {
+                            self.queue.mark_playlist(id);
+                        }
                         self.changed();
                         if !carry_on {
                             return self.start_current(false, 0);
@@ -860,6 +902,7 @@ impl Engine {
                 self.state.position_ms = 0;
             }
             Command::Seek(ms) => {
+                self.state.sought = Some(ms);
                 if self.state.status == Status::Paused && self.session.is_none() {
                     self.state.position_ms = self
                         .state
@@ -877,7 +920,7 @@ impl Engine {
                         self.session = None;
                         self.state.status = Status::Stopped;
                         self.state.position_ms = duration.unwrap_or(ms);
-                    } else if let Err(e) = s.seek(ms, &self.state.eq) {
+                    } else if let Err(e) = s.seek(ms) {
                         return self.fail("Couldn’t seek", e);
                     }
                 }
@@ -903,7 +946,7 @@ impl Engine {
         if let Some(s) = &self.session {
             self.state.status = Status::Playing;
             // A device switch or seek while paused may need a fresh preroll.
-            if s.output.queued() > 0 {
+            if s.landing.is_none() && s.output.queued() > 0 {
                 s.output.pause(false);
             }
         }
@@ -987,6 +1030,7 @@ impl Engine {
                         source,
                         output: device,
                         base_ms: offset,
+                        landing: None,
                         draining: None,
                     });
                     return Event::TrackChanged;

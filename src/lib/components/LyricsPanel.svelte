@@ -3,7 +3,7 @@
   import { dialog } from "../desk";
   import { lookup, origins, revision } from "../lyrics";
   import { still } from "../motion";
-  import { player, send } from "../stores/player";
+  import { asked, player, seek } from "../stores/player";
   import Icon from "./Icon.svelte";
 
   let { close, stage = false }: {
@@ -44,7 +44,7 @@
   // The player reports its position a few times a second. Count on in between.
   let clock = $state(0);
   $effect(() => {
-    const from = $player?.position_ms ?? 0;
+    const from = $asked ?? $player?.position_ms ?? 0;
     clock = from;
     if ($player?.status !== "Playing" || !lyrics?.synced) return;
     const start = performance.now();
@@ -99,7 +99,7 @@
     {:else if lyrics?.synced}
       {#each lyrics.lines as line, i (i)}
         <button data-line class:active={i === active} class:past={i < active} aria-current={i === active ? "true" : undefined} disabled={line.at_ms === null}
-          onclick={() => { reading = false; void send(commands.seek(line.at_ms!)); }}>{line.text || "♪"}</button>
+          onclick={() => { reading = false; void seek(line.at_ms!); }}>{line.text || "♪"}</button>
       {/each}
     {:else if lyrics}
       <div class="text">{#each lyrics.lines as line}<p>{line.text || " "}</p>{/each}</div>

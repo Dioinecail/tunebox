@@ -132,12 +132,7 @@ impl Library {
         publish: &mut impl FnMut(&Progress),
         missing: &mut Vec<u32>,
     ) -> Result<()> {
-        let excluded = {
-            let db = self.read()?;
-            db.prepare("SELECT prefix FROM excluded_folders")?
-                .query_map([], |r| r.get::<_, String>(0))?
-                .collect::<rusqlite::Result<std::collections::HashSet<_>>>()?
-        };
+        let excluded: std::collections::HashSet<_> = self.excluded()?.into_iter().collect();
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(4)
             .build()

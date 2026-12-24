@@ -7,7 +7,7 @@
   import { position } from "../layout";
   import { openMenu } from "../menu";
   import { still } from "../motion";
-  import { player, send, transportError } from "../stores/player";
+  import { player, seek, send, transportError } from "../stores/player";
   import { ambient } from "../visuals";
   import Disc from "./Disc.svelte";
   import Equalizer from "./Equalizer.svelte";
@@ -43,7 +43,7 @@
 
   // It already has its place in the queue. Start it over and carry on from there.
   async function restart() {
-    await send(commands.seek(0));
+    await seek(0);
     if (!playing) await send(commands.resume());
   }
   function menu(event: MouseEvent) {

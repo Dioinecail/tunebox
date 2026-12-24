@@ -1,5 +1,9 @@
 <script lang="ts">
+  import { showing } from "../badges";
   import { dialog, type Dialog } from "../desk";
+  import { watching } from "../recap";
+  import BadgeCard from "./BadgeCard.svelte";
+  import Badges from "./Badges.svelte";
   import Details from "./Details.svelte";
   import EditInfo from "./EditInfo.svelte";
   import LyricsDialog from "./LyricsDialog.svelte";
@@ -7,6 +11,7 @@
   import MusicBeeImport from "./MusicBeeImport.svelte";
   import PlaylistDialog from "./PlaylistDialog.svelte";
   import PlaylistEdit from "./PlaylistEdit.svelte";
+  import Recap from "./Recap.svelte";
   import TagEditor from "./TagEditor.svelte";
 
   // One dialog may already have replaced another by the time it has faded out.
@@ -26,3 +31,6 @@
     {:else}<PlaylistEdit mode={open.at} id={open.id} name={open.name} closed={closed(open)} />{/if}
   {/key}
 {/if}
+{#if $showing}<Badges at={$showing.id} closed={() => showing.set(undefined)} />{/if}
+<BadgeCard />
+{#if $watching}{#key $watching}<Recap edition={$watching} closed={() => watching.set(undefined)} />{/key}{/if}

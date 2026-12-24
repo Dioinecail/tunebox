@@ -1,6 +1,9 @@
 // The classic visualizers. Each returns a function that draws one frame.
-import { classics } from "./classics";
+import { classics, originals } from "./classics";
+import { embers, orbit, sparks, spiral } from "./lights";
+import { rime } from "./frost";
 import type { Moving } from "./looks";
+import { blush, riff } from "./riff";
 import { BANDS } from "./spectrum";
 import type { Inks, Visual } from "./visuals";
 
@@ -204,4 +207,6 @@ const plasma: Scene = () => {
   };
 };
 
-export const scenes: Record<Exclude<Visual, "ink" | "bokeh" | Moving>, Scene> = { bars, scope, stars, tunnel, plasma, ...classics };
+export const scenes: Record<Exclude<Visual, "ink" | "bokeh" | "frost" | Moving>, Scene> = { riff, orbit, spiral, bars, scope, stars, tunnel, plasma, ...classics };
+/** Those that have colors of their own. */
+export const natural: Partial<Record<Visual, string[]>> = { ...originals, riff: blush, orbit: embers, spiral: sparks, frost: rime };

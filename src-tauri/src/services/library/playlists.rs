@@ -23,6 +23,7 @@ pub struct PlaylistEntry {
     pub title: String,
     pub artist: String,
     pub path: String,
+    pub duration_ms: Option<u32>,
     pub unavailable: bool,
 }
 
@@ -96,7 +97,7 @@ impl Library {
 
     pub fn playlist_entries(&self, id: u32) -> Result<Vec<PlaylistEntry>> {
         let db = self.read()?;
-        let mut stmt=db.prepare("SELECT e.id,t.id,t.title,t.artist,t.path,t.missing OR NOT(t.in_library OR t.standalone)
+        let mut stmt=db.prepare("SELECT e.id,t.id,t.title,t.artist,t.path,t.duration_ms,t.missing OR NOT(t.in_library OR t.standalone)
             FROM playlist_tracks e JOIN tracks t ON t.id=e.track_id WHERE e.playlist_id=? ORDER BY e.position")?;
         let mut rows = stmt
             .query_map([id], |r| {
@@ -106,7 +107,8 @@ impl Library {
                     title: r.get(2)?,
                     artist: r.get(3)?,
                     path: r.get(4)?,
-                    unavailable: r.get(5)?,
+                    duration_ms: r.get(5)?,
+                    unavailable: r.get(6)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;

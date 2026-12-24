@@ -7,6 +7,7 @@ use super::{
     track,
 };
 use crate::error::AppError;
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -122,20 +123,29 @@ pub struct Stats {
     pub library: Shelves,
 }
 
-struct Play {
-    track: u32,
-    day: i32,
-    hour: usize,
+pub(super) struct Play {
+    pub track: u32,
+    pub day: i32,
+    pub hour: usize,
+    /// The date as a number, such as 20261031.
+    pub date: u32,
 }
 
-struct Song {
-    track: Track,
-    record: String,
+pub(super) struct Song {
+    pub track: Track,
+    pub record: String,
+}
+
+/// Everything that was ever played, oldest first, in the listener's own time.
+pub(super) struct History {
+    pub today: i32,
+    pub plays: Vec<Play>,
+    pub songs: HashMap<u32, Song>,
 }
 
 /// Days in a row with music: the run that is still going, and the longest.
 /// Today may still be quiet without ending it.
-fn streaks(days: impl Iterator<Item = i32>, today: i32) -> (u32, u32) {
+pub(super) fn streaks(days: impl Iterator<Item = i32>, today: i32) -> (u32, u32) {
     let (mut run, mut longest, mut last) = (0, 0, i32::MIN);
     for day in days {
         run = if last != i32::MIN && day == last + 1 {
@@ -152,10 +162,10 @@ fn streaks(days: impl Iterator<Item = i32>, today: i32) -> (u32, u32) {
 
 /// Adds up plays under a name, however it is capitalized.
 #[derive(Default)]
-struct Tally(HashMap<String, Sum>);
+pub(super) struct Tally(HashMap<String, Sum>);
 
 #[derive(Default)]
-struct Sum {
+pub(super) struct Sum {
     plays: u32,
     heard_ms: f64,
     /// Each song with its plays and how it spells the name.
@@ -163,7 +173,7 @@ struct Sum {
 }
 
 impl Tally {
-    fn add(&mut self, name: &str, id: u32, ms: f64) {
+    pub fn add(&mut self, name: &str, id: u32, ms: f64) {
         let name = name.trim();
         if name.is_empty() {
             return;
@@ -177,7 +187,7 @@ impl Tally {
             .0 += 1;
     }
 
-    fn top(self, limit: usize) -> Vec<Played> {
+    pub fn top(self, limit: usize) -> Vec<Played> {
         let mut all: Vec<_> = self.0.into_iter().collect();
         all.sort_by(|a, b| b.1.plays.cmp(&a.1.plays).then_with(|| a.0.cmp(&b.0)));
         all.truncate(limit);
@@ -243,23 +253,30 @@ impl Library {
     }
 
     pub fn stats(&self, span: Span, art: &Artwork) -> Result<Stats> {
-        let mut stats = self.count_plays(span)?;
+        let mut stats = {
+            let db = self.read()?;
+            let history = History::read(&db)?;
+            let from = span.days().map(|days| history.today - days + 1);
+            history.stats(&db, from, history.today)?
+        };
         // Asks for one artist at a time, so the database can't be held here.
         for artist in &mut stats.top_artists {
             artist.picture = self.portrait_of(&artist.name, art)?;
         }
         Ok(stats)
     }
+}
 
-    fn count_plays(&self, span: Span) -> Result<Stats> {
-        let db = self.read()?;
+impl History {
+    pub fn read(db: &Connection) -> Result<Self> {
         let day =
             |time: &str| format!("CAST(julianday(date({time},'localtime'))-2440587.5 AS INTEGER)");
         let today: i32 = db.query_row(&format!("SELECT {}", day("'now'")), [], |r| r.get(0))?;
         let plays = rows(
-            &db,
+            db,
             &format!(
-                "SELECT track_id,{},CAST(strftime('%H',played_at,'unixepoch','localtime') AS INTEGER)
+                "SELECT track_id,{},CAST(strftime('%H',played_at,'unixepoch','localtime') AS INTEGER),
+                    CAST(strftime('%Y%m%d',played_at,'unixepoch','localtime') AS INTEGER)
                 FROM plays WHERE track_id IN (SELECT id FROM library_tracks) ORDER BY played_at,id",
                 day("played_at,'unixepoch'")
             ),
@@ -270,11 +287,12 @@ impl Library {
                     // A clock that was wrong for a while must not reach ahead.
                     day: r.get::<_, i32>(1)?.min(today),
                     hour: r.get::<_, usize>(2)?.min(23),
+                    date: r.get(3)?,
                 })
             },
         )?;
-        let heard: HashMap<u32, Song> = rows(
-            &db,
+        let songs = rows(
+            db,
             &format!(
                 "SELECT {COLUMNS},t.record_name FROM library_tracks t
                 WHERE t.id IN (SELECT track_id FROM plays)"
@@ -290,14 +308,25 @@ impl Library {
         .into_iter()
         .map(|song| (song.track.id, song))
         .collect();
-        let length = |id: u32| {
-            heard
-                .get(&id)
-                .and_then(|song| song.track.duration_ms)
-                .map_or(0.0, f64::from)
-        };
+        Ok(Self {
+            today,
+            plays,
+            songs,
+        })
+    }
 
-        let from = span.days().map_or(i32::MIN, |days| today - days + 1);
+    pub fn length(&self, id: u32) -> f64 {
+        self.songs
+            .get(&id)
+            .and_then(|song| song.track.duration_ms)
+            .map_or(0.0, f64::from)
+    }
+
+    /// What was heard from one day to another, both included. Without a first
+    /// day it starts at the beginning.
+    pub fn stats(&self, db: &Connection, start: Option<i32>, to: i32) -> Result<Stats> {
+        let (today, plays, heard) = (self.today, &self.plays, &self.songs);
+        let from = start.unwrap_or(i32::MIN);
         let mut days: BTreeMap<i32, Day> = BTreeMap::new();
         let mut counts: HashMap<u32, u32> = HashMap::new();
         let mut in_a_day: HashMap<(u32, i32), u32> = HashMap::new();
@@ -307,8 +336,8 @@ impl Library {
         let mut decades: BTreeMap<u32, u32> = BTreeMap::new();
         let (mut hours, mut weekdays) = (vec![0; 24], vec![0; 7]);
         let (mut total, mut heard_ms, mut discovered) = (0, 0.0, 0);
-        for play in &plays {
-            let ms = length(play.track);
+        for play in plays {
+            let ms = self.length(play.track);
             let entry = days.entry(play.day).or_insert(Day {
                 day: play.day,
                 plays: 0,
@@ -317,7 +346,7 @@ impl Library {
             entry.plays += 1;
             entry.heard_ms += ms;
             let new = known.insert(play.track);
-            if play.day < from {
+            if play.day < from || play.day > to {
                 continue;
             }
             total += 1;
@@ -338,9 +367,9 @@ impl Library {
             }
         }
 
-        let before = span.days().and_then(|length| {
+        let before = start.and_then(|from| {
             let first = *days.keys().next()?;
-            let start = from - length;
+            let start = from.checked_sub(to.checked_sub(from)?.checked_add(1)?)?;
             (first <= start).then(|| {
                 days.range(start..from).fold(
                     Day {
@@ -357,7 +386,7 @@ impl Library {
             })
         });
         let best_day = days
-            .range(from..)
+            .range(from..=to.max(from))
             .map(|(_, day)| *day)
             // The latest of several equal ones.
             .max_by_key(|day| (day.plays, day.day));
@@ -390,7 +419,7 @@ impl Library {
         for record in records.top(12) {
             top_albums.extend(
                 rows(
-                    &db,
+                    db,
                     &format!("SELECT {ALBUM} FROM library_tracks WHERE record_name=? GROUP BY 1"),
                     [&record.name],
                     album,
@@ -449,7 +478,7 @@ impl Library {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use std::sync::{Arc, Mutex};
 
@@ -463,7 +492,7 @@ mod tests {
         assert_eq!(run(&[1, 2, 3, 4, 8, 9], 11), (0, 4));
     }
 
-    fn library(dir: &std::path::Path) -> (Library, Artwork) {
+    pub fn library(dir: &std::path::Path) -> (Library, Artwork) {
         let db = crate::db::open(dir).unwrap();
         db.execute_batch(
             "INSERT INTO folders(id,path,prefix) VALUES(1,'C:/Music','c:/music/');
@@ -489,7 +518,7 @@ mod tests {
     }
 
     /// Plays at noon local time, so that no time zone moves them to another day.
-    fn play(library: &Library, id: u32, days: i64, times: u32) {
+    pub fn play(library: &Library, id: u32, days: i64, times: u32) {
         for _ in 0..times {
             library
                 .write()

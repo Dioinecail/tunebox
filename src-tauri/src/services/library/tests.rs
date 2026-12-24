@@ -174,6 +174,52 @@ fn watcher_reconciles_rename_burst_and_recovers_after_rearm() {
 }
 
 #[test]
+fn only_music_that_changes_starts_a_scan() {
+    use std::{sync::mpsc, time::Duration};
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("songs");
+    let out = root.join("Taken out");
+    fs::create_dir_all(&out).unwrap();
+    fs::write(root.join("one.wav"), wav()).unwrap();
+    fs::write(out.join("two.wav"), wav()).unwrap();
+    let lib = Arc::new(open(dir.path()));
+    lib.add(&root).unwrap();
+    lib.stop_scanning(lib.folders().unwrap()[0].id, "Taken out")
+        .unwrap();
+    let (tx, rx) = mpsc::channel();
+    let watcher = watch::LiveUpdates::start(lib.clone(), vec![], move |p| {
+        if !p.running {
+            let _ = tx.send(p.scanned);
+        }
+    })
+    .unwrap();
+    let scanned = || rx.recv_timeout(Duration::from_secs(15)).ok();
+    let quiet = || rx.recv_timeout(Duration::from_millis(3500)).is_err();
+    assert_eq!(scanned(), Some(1), "at launch");
+
+    // None of this has to do with the songs in the library.
+    fs::write(root.join("notes.txt"), "a").unwrap();
+    fs::write(root.join("notes.txt"), "more").unwrap();
+    fs::rename(root.join("notes.txt"), root.join("list.db")).unwrap();
+    fs::remove_file(root.join("list.db")).unwrap();
+    fs::write(out.join("three.wav"), wav()).unwrap();
+    watcher.renew();
+    assert!(quiet(), "other files, folders taken out and new watches");
+
+    // Several changes in a row end in a single scan.
+    let away = dir.path().join("Album");
+    fs::create_dir(&away).unwrap();
+    fs::write(away.join("four.wav"), wav()).unwrap();
+    fs::rename(&away, root.join("Album")).unwrap();
+    fs::write(root.join("cover.jpg"), "not really").unwrap();
+    assert_eq!(scanned(), Some(2), "a folder moved in");
+    assert!(quiet(), "one scan is enough");
+    fs::rename(root.join("Album"), &away).unwrap();
+    assert_eq!(scanned(), Some(1), "a folder moved out");
+    assert!(quiet(), "nothing runs on its own");
+}
+
+#[test]
 fn custom_tags_preserve_audio_and_playlist_order_across_moves() {
     use tags::{TagChanges, TagInfo, TagTarget};
     let dir = tempdir().unwrap();

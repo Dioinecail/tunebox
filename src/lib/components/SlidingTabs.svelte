@@ -1,4 +1,5 @@
 <script lang="ts" generics="T extends string">
+  import { untrack } from "svelte";
   // The solid pill marks the chosen tab and only moves on a click. A faint one
   // follows the pointer, so looking around never seems like choosing.
   let { tabs, value = $bindable(), label }: { tabs: readonly (readonly [T, string])[]; value: T; label: string } = $props();
@@ -21,6 +22,9 @@
     // Archivo changes the button widths once it has loaded.
     void document.fonts.ready.then(() => { width++; ready = true; });
   });
+  // So does another name on a tab.
+  let names = $derived(tabs.map(([, name]) => name).join());
+  $effect(() => { void names; untrack(() => width++); });
 </script>
 
 <div class="tabs" role="group" aria-label={label} bind:clientWidth={width} onpointerleave={() => { hovered = undefined; pressed = false; }}>
@@ -46,5 +50,6 @@
   button:hover:enabled { background: none; color: var(--text); }
   button[aria-pressed=true], button[aria-pressed=true]:hover:enabled { color: var(--bg); cursor: default; }
   @media(max-width: 640px) { button { padding-inline: 10px; font-size: 13px; } }
+  @media(max-width: 520px) { button { padding-inline: 7px; } }
   button:focus-visible { outline-offset: -3px; }
 </style>

@@ -194,11 +194,11 @@ impl Analyzer {
         }
     }
 
-    pub fn reset(&mut self) {
+    /// The sound goes on somewhere else, counted from zero. What shows now stays
+    /// until then, so the visualizers don't go blank for a moment.
+    pub fn restart(&mut self) {
         self.pending.clear();
-        self.history.iter_mut().for_each(|s| *s = 0.);
         self.since = 0;
-        self.shared.clear();
     }
 }
 
@@ -237,6 +237,20 @@ mod tests {
             assert!(loudest > last || last == 0, "{hz} Hz in band {loudest}");
             last = loudest;
         }
+    }
+
+    #[test]
+    fn a_jump_does_not_blank_the_visualizers() {
+        let (shared, mut analyzer) = tone(440., 48000);
+        analyzer.publish(u64::MAX);
+        let before = shared.poll().levels;
+        analyzer.restart();
+        for i in 0..=800 {
+            analyzer.publish(i);
+            assert!(shared.poll().levels.iter().max() >= before.iter().max());
+            analyzer.push([(i as f32 * 0.3).sin(); 2], i + 1);
+        }
+        assert_ne!(shared.poll().levels, before);
     }
 
     #[test]

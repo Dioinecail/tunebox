@@ -1,15 +1,18 @@
 <script lang="ts">
   import { convertFileSrc } from "@tauri-apps/api/core";
   import { commands, type Category, type Group, type Stats_Serialize as Stats } from "../bindings";
+  import { abouts, badges, last, levels, peek, progress, showing, stones, story } from "../badges";
   import { openMenu } from "../menu";
   import { album, playGroup, playSongs, songs } from "../play";
   import { dayName, length, lengthText, parts, period, periods, times, trend, type Bar, type Part } from "../profile";
   import { player, send } from "../stores/player";
+  import Badge from "./Badge.svelte";
   import CollectionTile from "./CollectionTile.svelte";
   import Columns from "./Columns.svelte";
   import Cover from "./Cover.svelte";
   import DayClock from "./DayClock.svelte";
   import Icon from "./Icon.svelte";
+  import Recaps from "./Recaps.svelte";
   import SongRow from "./SongRow.svelte";
   import YearMap from "./YearMap.svelte";
 
@@ -24,7 +27,7 @@
   // Days counted, starting no earlier than the first song ever.
   let reach = $derived(Math.min(reaches[$period] ?? Infinity, stats.today - (stats.days[0]?.day ?? stats.today) + 1));
   // Only these say something without any music in the chosen time.
-  let quiet = $derived(!stats.plays && !["streak", "heard", "calendar"].includes(id));
+  let quiet = $derived(!stats.plays && !["streak", "heard", "calendar", "recaps", "badges"].includes(id));
 
   let change = $derived.by(() => {
     const [now, then] = id === "time" ? [ms, stats.before?.heard_ms ?? 0] : [stats.plays, stats.before?.plays ?? 0];
@@ -57,6 +60,14 @@
   let topSongs = $derived(stats.top_songs.slice(0, width > 2 ? 10 : 5));
   let topPlays = $derived(Math.max(1, stats.top_songs[0]?.plays ?? 1));
   let fit = $derived(Math.max(2, Math.floor((room + 16) / 158)));
+
+  let mine = $derived(($badges?.list ?? []).filter(badge => Object.hasOwn(abouts, badge.id)));
+  // The latest ones, and then the ones that are almost there.
+  let gems = $derived([
+    ...mine.filter(badge => badge.earned.length).sort((a, b) => last(b) - last(a) || b.earned.length - a.earned.length),
+    ...mine.filter(badge => !badge.earned.length).sort((a, b) => progress(b) - progress(a))
+  ]);
+  let fitting = $derived(Math.max(3, Math.floor((room + 10) / 122)));
   function pick(index: number) {
     const chosen = stats.top_songs[index].track.id;
     if (chosen === $player?.track?.id) void send($player.status === "Playing" ? commands.pause() : commands.resume());
@@ -72,6 +83,7 @@
   <header>
     <h2>{parts[id].name}</h2>
     {#if id === "songs" && topSongs.length}<button title="Play your top songs" aria-label="Play your top songs" onclick={() => playSongs(stats.top_songs.map(song => song.track.id), 0)}><Icon name="play" /></button>{/if}
+    {#if id === "badges" && mine.length}<button class="all" onclick={() => showing.set({})}>{levels(mine)} of {mine.reduce((sum, badge) => sum + badge.goals.length, 0)} earned<Icon name="right" /></button>{/if}
     {#if id === "calendar"}<small>{stats.days.length.toLocaleString()} {stats.days.length === 1 ? "day" : "days"} with music so far</small>{/if}
   </header>
   {#if quiet}
@@ -87,6 +99,19 @@
       </div>
       <Columns {bars} time={id === "time"} small={!wide} label={id === "plays" ? "Plays over time" : "Listening time"} />
     </div>
+  {:else if id === "recaps"}
+    <Recaps days={stats.days} today={stats.today} />
+  {:else if id === "badges"}
+    <ul class="gems" bind:clientWidth={room} style:--fit={fitting}>
+      {#each gems.slice(0, fitting * 2) as badge (badge.id)}
+        {@const level = badge.earned.length}
+        <li><button use:peek={badge} aria-label={story(badge)} onclick={() => showing.set({ id: badge.id })}>
+          <Badge {badge} size={62} />
+          <strong>{abouts[badge.id].name}</strong>
+          {#if level}<small>{badge.goals.length > 1 ? stones[level - 1].name : dayName(badge.earned[0])}</small>{:else}<i style:--share={progress(badge)}></i>{/if}
+        </button></li>
+      {/each}
+    </ul>
   {:else if id === "streak"}
     {@render number([[String(stats.streak), stats.streak === 1 ? "day in a row" : "days in a row"]])}
     <span class="change">Longest: {stats.longest_streak.toLocaleString()} {stats.longest_streak === 1 ? "day" : "days"}</span>
@@ -102,7 +127,7 @@
         <svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="43" /><circle class="arc" cx="50" cy="50" r="43" pathLength="1" style:stroke-dashoffset={1 - share} /></svg>
         <b>{percent}<small>%</small></b>
       </div>
-      <p><b>{stats.library.heard_songs.toLocaleString()}</b> of {songs(stats.library.songs)}<span> played at least once</span></p>
+      <p><b>{stats.library.heard_songs.toLocaleString()}</b> of {songs(stats.library.songs)} <span>played at least once</span></p>
       {#if wide}<dl><div><dt>Albums</dt><dd>{stats.library.albums.toLocaleString()}</dd></div><div><dt>Artists</dt><dd>{stats.library.artists.toLocaleString()}</dd></div><div><dt>Music</dt><dd>{lengthText(stats.library.duration_ms ?? 0)}</dd></div></dl>{/if}
     </div>
   {:else if id === "artists" && first}
@@ -182,6 +207,15 @@
   .wide .figure > div:first-child { width: 168px; flex: none; }
   .wide .number span { font-size: 46px; }
   .wide .figure > :global(.chart) { margin-top: -30px; }
+
+  .all { gap: 4px; padding: 6px 8px 6px 12px; border-radius: 99px; font-size: 13px; }
+  .gems { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--fit), minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 6px 10px; margin: 0 -6px -8px; padding: 0; list-style: none; }
+  .gems li { display: grid; min-width: 0; }
+  .gems button { display: grid; justify-items: center; align-content: center; gap: 0; min-width: 0; padding: 4px; border-radius: 14px; }
+  .gems button > :global(.badge) { margin-bottom: 5px; }
+  .gems strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 660; color: var(--text); }
+  .gems small { font-size: 12px; color: var(--muted); }
+  .gems i { width: 58px; height: 4px; margin-top: 6px; border-radius: 2px; background: linear-gradient(90deg, var(--primary) calc(var(--share) * 100%), color-mix(in oklab, var(--text) 14%, transparent) 0); }
 
   .week { display: flex; justify-content: space-between; gap: 4px; margin: auto 0 0; padding: 0; list-style: none; }
   .week li { flex: 1; max-width: 34px; display: grid; justify-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--muted); }

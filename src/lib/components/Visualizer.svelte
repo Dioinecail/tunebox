@@ -12,7 +12,7 @@
 
 {#key $visual}
   <div in:fade={{ duration: 400 }}>
-    {#if $visual === "ink"}<Ink {mode} {playing} />{:else if $visual === "bokeh"}<Bokeh {mode} {playing} />{:else if $visual in looks}<Moving name={$visual as Kind} {mode} {playing} />{:else}<Scene name={$visual as Flat} {mode} {playing} />{/if}
+    {#if $visual === "ink"}<Ink {mode} {playing} />{:else if $visual === "bokeh"}<Bokeh {mode} {playing} />{:else if $visual === "frost" || $visual in looks}<Moving name={$visual as Kind} {mode} {playing} />{:else}<Scene name={$visual as Flat} {mode} {playing} />{/if}
   </div>
 {/key}
 

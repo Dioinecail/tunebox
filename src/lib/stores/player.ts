@@ -13,6 +13,16 @@ export async function send(request: Promise<unknown>) {
   }
 }
 
+/** Where the listener asked to go in the song, until the player is there. */
+export const asked = writable<number | null>(null);
+let sought: number | null = null;
+export function seek(ms: number) {
+  // The player tells the place it went to last, so never ask for that one again.
+  if (ms === sought) ms += ms ? -1 : 1;
+  asked.set(ms);
+  return send(commands.seek(ms).catch(e => { asked.set(null); throw e; }));
+}
+
 // The Rust player outlives WebView reloads. Subscribe before requesting the
 // snapshot so updates received during startup can't be lost or rolled back.
 export const player = readable<Snapshot | null>(null, (set) => {
@@ -22,7 +32,9 @@ export const player = readable<Snapshot | null>(null, (set) => {
   function accept(state: Snapshot) {
     if (!disposed && state.revision > revision) {
       revision = state.revision;
+      sought = state.sought;
       set(state);
+      asked.update(ms => ms === sought || state.status === "Stopped" ? null : ms);
     }
   }
   async function connect() {

@@ -27,11 +27,30 @@ pub struct Entry {
     pub track: TrackRef,
 }
 
+/// The playlist a queue was made from. Its songs have consecutive keys.
+#[derive(Clone, Copy, Serialize, Deserialize)]
+struct Source {
+    playlist: u32,
+    first: u32,
+    count: u32,
+}
+
+/// The playlist that is playing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+pub struct PlayingList {
+    pub id: u32,
+    /// Where the current song was in it. `None` for a song queued by hand.
+    pub place: Option<u32>,
+}
+
 #[derive(Default, Serialize, Deserialize)]
 pub struct Orders {
     canonical: Vec<Entry>,
     shuffled: Option<Vec<Entry>>,
     next_key: u32,
+    /// Missing in queues saved by older versions.
+    #[serde(default)]
+    source: Option<Source>,
 }
 
 #[derive(Default)]
@@ -57,6 +76,26 @@ impl Queue {
         self.orders.shuffled.is_some()
     }
 
+    /// Remembers that all songs in the queue come from this playlist.
+    pub fn mark_playlist(&mut self, playlist: u32) {
+        self.orders.source = self.orders.canonical.first().map(|entry| Source {
+            playlist,
+            first: entry.key,
+            count: self.orders.canonical.len() as u32,
+        });
+    }
+
+    pub fn playlist(&self) -> Option<PlayingList> {
+        let source = self.orders.source?;
+        Some(PlayingList {
+            id: source.playlist,
+            place: self
+                .current()
+                .and_then(|entry| entry.key.checked_sub(source.first))
+                .filter(|place| *place < source.count),
+        })
+    }
+
     pub fn select(&mut self, key: u32) -> bool {
         let Some(index) = self.entries().iter().position(|e| e.key == key) else {
             return false;
@@ -68,6 +107,7 @@ impl Queue {
     pub fn replace(&mut self, tracks: Vec<TrackRef>, start: Option<usize>) {
         let shuffle = self.orders.shuffled.take().is_some();
         self.orders.canonical.clear();
+        self.orders.source = None;
         self.cursor = 0;
         self.add(&tracks, false);
         if let Some(index) = start.filter(|i| *i < self.entries().len()) {
@@ -160,6 +200,9 @@ impl Queue {
         if let Some(order) = &mut self.orders.shuffled {
             order.remove(at);
         }
+        if self.orders.canonical.is_empty() {
+            self.orders.source = None;
+        }
         if at < self.cursor {
             self.cursor -= 1;
         }
@@ -235,6 +278,43 @@ mod tests {
         assert_eq!(q.current().unwrap().track, Local(10));
         q.remove(original[0].key);
         assert_eq!(q.cursor, 1);
+    }
+
+    #[test]
+    fn a_queue_remembers_its_playlist() {
+        let list = |id, place| Some(PlayingList { id, place });
+        let mut q = Queue::default();
+        q.replace(vec![Local(9)], None);
+        assert_eq!(q.playlist(), None);
+        // The same song twice, and the second one plays.
+        q.replace(vec![Local(4), Local(8), Local(4)], Some(2));
+        q.mark_playlist(7);
+        assert_eq!(q.playlist(), list(7, Some(2)));
+        q.set_shuffle(true);
+        assert_eq!(q.playlist(), list(7, Some(2)));
+        // Songs queued by hand play in between.
+        q.add(&[Local(5)], true);
+        q.cursor = 1;
+        assert_eq!(q.playlist(), list(7, None));
+        // It survives a restart, and older queues can still be read.
+        let saved = serde_json::to_string(&q.orders).unwrap();
+        q.orders = serde_json::from_str(&saved).unwrap();
+        assert_eq!(q.playlist(), list(7, None));
+        let old = r#"{"canonical":[{"key":3,"track":{"Local":4}}],"shuffled":null,"next_key":3}"#;
+        let old = Queue {
+            orders: serde_json::from_str(old).unwrap(),
+            ..Default::default()
+        };
+        assert_eq!((old.current().unwrap().key, old.playlist()), (3, None));
+        // Emptied or replaced, it is something else.
+        for entry in q.entries().to_vec() {
+            q.remove(entry.key);
+        }
+        q.add(&[Local(4)], false);
+        assert_eq!(q.playlist(), None);
+        q.mark_playlist(7);
+        q.replace(vec![Local(4)], None);
+        assert_eq!(q.playlist(), None);
     }
 
     #[test]

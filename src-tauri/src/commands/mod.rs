@@ -226,7 +226,9 @@ async fn remove_folder(
     subfolder: String,
 ) -> Result<(), CommandError> {
     library.stop_scanning(id, &subfolder)?;
-    app.state::<LiveUpdates>().refresh();
+    // Nothing new can turn up, so there is no need for a scan.
+    app.state::<LiveUpdates>().renew();
+    app.state::<Artwork>().clean();
     let _ = app.emit("library://changed", ());
     Ok(())
 }
@@ -293,6 +295,8 @@ pub fn publish_scan(app: &AppHandle, progress: &Progress) {
 #[tauri::command]
 async fn rescan(app: AppHandle) -> Result<Vec<u32>, CommandError> {
     Ok(tauri::async_runtime::spawn_blocking(move || {
+        // A drive that was away at launch can be watched from now on.
+        app.state::<LiveUpdates>().renew();
         app.state::<Library>().scan(|p| publish_scan(&app, p))
     })
     .await
@@ -388,6 +392,8 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
         profile::pick_profile_picture,
         profile::forget_profile_picture,
         profile::get_stats,
+        profile::get_badges,
+        profile::get_recap,
         frame::get_frame,
         frame::set_frame,
         frame::pin_window,

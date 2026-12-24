@@ -160,7 +160,8 @@
   .panel { position: absolute; top: calc(100% + 10px); left: 0; width: min(720px, calc(100vw - 92px)); max-height: calc(100vh - 100px); overflow: auto; box-sizing: border-box; padding: 18px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); box-shadow: 0 24px 70px #000a; }
   .words { position: absolute; z-index: 1; top: 82px; bottom: 20px; right: 0; width: var(--reading); display: flex; box-sizing: border-box; padding: 0 4vw 0 1vw; }
   .sheet { flex: 1; min-width: 0; display: flex; }
-  .notices { position: absolute; z-index: 4; inset: auto var(--reading) 0 0; display: grid; pointer-events: none; }
+  /* Below the buttons at the top, where messages cover neither them nor the player. */
+  .notices { position: absolute; z-index: 4; inset: 54px var(--reading) auto 0; display: grid; pointer-events: none; }
   .notices > :global(*) { grid-area: auto; }
   /* Only the picture: the song sits small in a corner and the controls come when needed. */
   .bare .center { justify-content: flex-end; align-items: flex-start; }

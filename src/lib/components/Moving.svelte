@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import type { Moving } from "../looks";
-  import { paintMoving, type Painter } from "../painters";
+  import { paintFrost, paintMoving, type Painter } from "../painters";
   import { hear, music } from "../spectrum";
   import { ink, source } from "../visuals";
 
   // Runs the visualizers that draw into their own moving picture.
-  let { name, mode, playing }: { name: Moving; mode: "strip" | "stage"; playing: boolean } = $props();
+  let { name, mode, playing }: { name: Moving | "frost"; mode: "strip" | "stage"; playing: boolean } = $props();
   let canvas: HTMLCanvasElement;
   let wake = $state.raw<() => void>();
   // Restart a still picture so it takes on new colors.
@@ -15,7 +15,8 @@
   onMount(() => {
     const strip = $state.snapshot(mode) === "strip";
     let painter: Painter;
-    try { painter = paintMoving(canvas, $state.snapshot(name), strip, music); }
+    const kind = $state.snapshot(name);
+    try { painter = kind === "frost" ? paintFrost(canvas, strip, music) : paintMoving(canvas, kind, strip, music); }
     catch { return; /* The interface works without it. */ }
     const stop = hear();
     // Fast screens get every second picture, which is still 60 or more.

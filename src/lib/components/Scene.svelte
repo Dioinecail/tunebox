@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { originals } from "../classics";
   import { paintScene, type Flat } from "../painters";
+  import { natural } from "../scenes";
   import { hear, music } from "../spectrum";
   import { ink, source } from "../visuals";
 
@@ -13,7 +13,7 @@
   onMount(() => {
     const strip = $state.snapshot(mode) === "strip";
     const painter = paintScene(canvas, $state.snapshot(name), strip, music);
-    const own = $state.snapshot(name) in originals;
+    const own = $state.snapshot(name) in natural;
     const stop = hear();
     const pace = strip && !own ? 30 : 0;
     let frame = 0;

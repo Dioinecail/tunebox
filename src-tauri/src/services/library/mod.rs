@@ -1,5 +1,6 @@
 pub mod artists;
 pub mod artwork;
+pub mod badges;
 mod browse;
 pub mod edit;
 pub use browse::{AlbumRow, Browse, Category, GroupRow};
@@ -8,6 +9,7 @@ pub mod lyrics;
 mod metadata;
 pub mod playlists;
 pub mod profile;
+pub mod recap;
 mod recovery;
 mod scan;
 mod similar;
@@ -195,6 +197,30 @@ impl Library {
                 })
             })?
             .collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Subfolders that were taken out of the library.
+    fn excluded(&self) -> Result<Vec<String>> {
+        Ok(self
+            .read()?
+            .prepare("SELECT prefix FROM excluded_folders")?
+            .query_map([], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Whether any song is somewhere below this folder, given as a key with a
+    /// slash at the end.
+    fn holds(&self, prefix: &str) -> bool {
+        // "0" comes right after "/", so this covers all that begins with it.
+        let end = format!("{}0", prefix.trim_end_matches('/'));
+        self.read().is_ok_and(|db| {
+            db.query_row(
+                "SELECT EXISTS(SELECT 1 FROM tracks WHERE path_key>=?1 AND path_key<?2)",
+                [prefix, &end],
+                |r| r.get(0),
+            )
+            .unwrap_or(true)
+        })
     }
 
     #[cfg(test)]

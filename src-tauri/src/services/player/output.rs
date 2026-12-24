@@ -8,6 +8,9 @@ use std::sync::{
 
 type Tagged = (u32, Frame);
 
+/// How much louder or quieter one frame can be than the one before.
+const STEP: f32 = 0.005;
+
 /// The outputs Windows has right now, by id.
 #[derive(Clone, Default, PartialEq)]
 pub(super) struct Endpoints {
@@ -184,11 +187,15 @@ pub(super) struct Render {
     control: Arc<Control>,
     epoch: u32,
     gain: f32,
+    /// The latest sound, which fades out when it is paused.
+    last: Frame,
 }
 
 impl Output {
     pub(super) fn pair(rate: u32, volume: u8) -> (Self, Render) {
-        let (tx, rx) = RingBuffer::new(reserve_frames(rate));
+        // Room for new sound next to a full reserve that is about to be thrown
+        // away, so a jump doesn't wait for the device to get rid of it.
+        let (tx, rx) = RingBuffer::new(reserve_frames(rate) * 2);
         let control = Arc::new(Control {
             epoch: AtomicU32::new(0),
             paused: AtomicBool::new(true),
@@ -215,6 +222,7 @@ impl Output {
                 control,
                 epoch: 0,
                 gain: 0.,
+                last: [0.; 2],
             },
         )
     }
@@ -304,10 +312,13 @@ impl Output {
         self.control.ending.store(value, Ordering::Release);
     }
     pub fn free(&self) -> usize {
-        self.tx.slots()
+        let fresh = self.queued().min(self.sent as usize);
+        self.tx
+            .slots()
+            .min(reserve_frames(self.rate).saturating_sub(fresh))
     }
     pub fn queued(&self) -> usize {
-        self.tx.buffer().capacity() - self.free()
+        self.tx.buffer().capacity() - self.tx.slots()
     }
 
     pub fn reset(&mut self) {
@@ -369,6 +380,12 @@ impl Render {
         )?)
     }
 
+    /// A sudden end of the sound would click, so it takes a few milliseconds.
+    fn fade(&mut self) -> Frame {
+        self.gain = (self.gain - STEP).max(0.);
+        self.last.map(|s| (s * self.gain).clamp(-1., 1.))
+    }
+
     // WASAPI callback: only atomics, bounded ring reads, gain and sample conversion.
     pub(super) fn fill<T: cpal::SizedSample + cpal::FromSample<f32>>(
         &mut self,
@@ -388,6 +405,13 @@ impl Render {
             }
             while let Ok(&(epoch, _)) = self.rx.peek() {
                 if epoch != self.control.epoch.load(Ordering::Acquire) {
+                    if self.gain > 0. && epoch == self.epoch {
+                        if let Ok((_, samples)) = self.rx.pop() {
+                            self.last = samples;
+                        }
+                        stereo = self.fade();
+                        break;
+                    }
                     if discard_budget == 0 {
                         break;
                     }
@@ -396,6 +420,7 @@ impl Render {
                     continue;
                 }
                 if self.control.paused.load(Ordering::Acquire) {
+                    stereo = self.fade();
                     break;
                 }
                 if epoch != self.epoch {
@@ -403,7 +428,8 @@ impl Render {
                     self.gain = 0.;
                 }
                 if let Ok((_, samples)) = self.rx.pop() {
-                    self.gain += (target - self.gain).clamp(-0.005, 0.005);
+                    self.last = samples;
+                    self.gain += (target - self.gain).clamp(-STEP, STEP);
                     stereo = samples.map(|s| (s * self.gain).clamp(-1., 1.));
                 }
                 break;
@@ -459,8 +485,49 @@ mod tests {
             out.reset();
             device.fill(&mut block, 2);
             assert_eq!(out.queued(), 0);
-            assert!(block.iter().all(|sample| *sample == 0.));
+            // It fades out within 200 frames instead of clicking.
+            assert!(block[400..].iter().all(|sample| *sample == 0.));
         }
+    }
+
+    #[test]
+    fn jumps_and_pauses_have_no_gap_and_never_click() {
+        let (mut out, mut device) = Output::pair(48000, 100);
+        let mut heard = vec![0f32];
+        let mut play = |device: &mut Render| {
+            let mut block = [0f32; 960];
+            device.fill(&mut block, 2);
+            heard.extend(block.as_chunks::<2>().0.iter().map(|frame| frame[0]));
+            heard.split_off(1)
+        };
+        out.write(std::iter::repeat_n([0.8; 2], out.free()));
+        assert_eq!(out.free(), 0);
+        out.pause(false);
+        play(&mut device);
+        // Clicks faster than the device asks for sound: a jump finds room even
+        // though nothing was thrown away yet, and only the last one is heard.
+        for level in [0.2, 0.4, -0.6] {
+            out.reset();
+            assert!(out.free() >= 6000, "{}", out.free());
+            out.write(std::iter::repeat_n([level; 2], 6000));
+            assert_eq!(out.consumed(), 0);
+        }
+        out.pause(false);
+        let jump = play(&mut device);
+        assert!(jump[0] > 0.7 && jump[479] == -0.6);
+        assert!(jump.iter().filter(|s| s.abs() < 0.1).count() < 60);
+        out.pause(true);
+        let at = out.consumed();
+        let pause = play(&mut device);
+        assert!(pause[0] < -0.5 && pause[479] == 0.);
+        assert_eq!(out.consumed(), at);
+        out.pause(false);
+        let resume = play(&mut device);
+        assert_eq!(resume[479], -0.6);
+        for sound in [jump, pause, resume] {
+            assert!(sound.windows(2).all(|s| (s[0] - s[1]).abs() < 0.0051));
+        }
+        assert_eq!(out.underruns(), 0);
     }
 
     #[cfg(windows)]
