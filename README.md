@@ -1,8 +1,11 @@
-# Tunebox
+# Soulgem
 
 Windows 10/11 desktop music player built with Tauri 2, Rust and Svelte 5.
 Phase 8 adds Windows integration, gapless predecode and per-user packaging.
 See [Windows release notes](WINDOWS-RELEASE.md) for installation, testing and backup recovery.
+
+Soulgem was called Tunebox. The repository, the app identifier and the data
+folder keep the old name so existing libraries open unchanged.
 
 ## Run
 
@@ -27,11 +30,11 @@ npm start
 
 After installing the build prerequisites and dependencies above, run
 `npm run portable` (or `.\scripts\portable.ps1`). This builds the x64 release
-without an installer and writes `Tunebox_<version>_x64-portable.zip` under
+without an installer and writes `Soulgem_<version>_x64-portable.zip` under
 `src-tauri\target\x86_64-pc-windows-msvc\release\bundle\portable\`.
 
-Extract the whole `Tunebox` folder to a writable location and launch
-`tunebox.exe`. Windows needs the WebView2 Runtime. The portable build uses
+Extract the whole `Soulgem` folder to a writable location and launch
+`soulgem.exe`. Windows needs the WebView2 Runtime. The portable build uses
 its own `Data` folder beside the executable and can run alongside an installed
 copy. The ZIP contains no personal data or music. Music paths are absolute,
 so moving between computers may require relinking files.
@@ -39,26 +42,43 @@ so moving between computers may require relinking files.
 To upgrade, quit the portable app, back up `Data`, then replace the executable
 with the new portable version. Keep `Data` in place.
 
+## Home
+
+- **Pick of the day** suggests one album. **Speed dial** holds nine songs you
+  play often; press **1**–**9** on Home to start one.
+- Mixes rotate by themselves and pause under the pointer. They come from your
+  own library: heavy rotation, songs you have not played for a while or at all,
+  remixes, and single artists, genres and decades. New ones appear every day.
+  **Spin again** reshuffles them now.
+- Suggestions use the local `plays` table. A song counts as played after 30
+  seconds or half its length, whichever comes first. Skips and seeks do not
+  count. Nothing leaves the computer.
+
 ## Using the library
 
+- **Library → Albums** shows every cover. Click one to slide it open and see
+  its songs; click it again or press **Esc** to close. The letters jump through
+  the wall, and the menu sorts by name, artist, newest or year.
+
 - Use the **List view** and **Grid view** buttons in the toolbar to switch
-  between rows and artwork cards. Tunebox remembers the layout separately for
+  between rows and artwork cards. Soulgem remembers the layout separately for
   each section, including playlist contents and album tracks. Switching keeps
   your search, sort, filters and song selections. In Grid view, hovering a
   song, artist or album cover shows a play button at the bottom right of the
   artwork to play that song, all of the artist’s songs or the whole album.
-- Drag one or more folders from Windows Explorer onto **Folders** in the left
-  sidebar, or use **+**. Tunebox indexes audio in each folder and its subfolders.
+- Drag one or more folders from Windows Explorer anywhere onto the window, or
+  use **+** beside **Folders**. A record fills up while the songs are added;
+  choose **Keep browsing** to carry on in the background. Soulgem indexes audio in each folder and its subfolders.
   It skips duplicates and folders already covered by a listed parent. Adding
   a parent later keeps existing entries and shares their songs. Songs appear in batches before background
   hashing finishes. Hashing reads the full files once to support future relinking.
-- Browse **Artists**, **Albums** or **Genres**. Searching these views finds
+- Browse **Artists** or **Genres**, or switch **Albums** to the list view. Searching these views finds
   groups with matching songs. Opening a group shows all its songs. Albums are
   grouped by name and list their artists under the name. Tracks carrying
   different artist or album artist tags stay on one album. Expand a folder to browse its indexed subfolders; each selection includes descendants.
 - Click an artist or album name in a song row to open its full library view
   without changing playback. Artist names also work in playlists, the queue
-  and Now Playing. Double-click the song title to play it.
+  and the player. Double-click the song title to play it.
 - Search by title, artist, album, album artist, genre or custom tag. Words can match
   different fields, including parts of words. Use **••• → Song details** for
   tags, file paths, dates and metadata errors.
@@ -67,7 +87,7 @@ with the new portable version. Keep `Data` in place.
   sequence. Missing track numbers sort last, with title and ID breaking ties.
   The WebView saves the last location and separate sort choices for All songs,
   Artists, Albums, Genres and Folders.
-- Tunebox loads the saved library immediately, then checks watched folders
+- Soulgem loads the saved library immediately, then checks watched folders
   at startup and after file changes. It batches events for 600 ms, with a
   five-second limit for continuous changes. Every 15 minutes it renews the
   watches and checks for missed events. Use **Rescan** for an immediate
@@ -76,13 +96,12 @@ with the new portable version. Keep `Data` in place.
   a successful scan, and files with unreadable tags fall back to their names.
 - Select a folder and choose **Remove folder** to hide its tracks without
   touching files. Tracks covered by another selected folder stay visible.
-- Covers load as songs scroll into view. Select the artwork beside the
-  playback controls to enlarge it. Tunebox tries embedded front art, other
+- Covers load as songs scroll into view. Soulgem tries embedded front art, other
   embedded pictures, `cover.jpg`, then `folder.jpg` beside the song.
   Identical images share 64 px and 300 px JPEG thumbnails under the app’s
   local cache directory (`artwork`). Unreferenced thumbnails are cleaned
   at startup and after scans. Missing or unsupported art shows a music note.
-- Click the large cover at the top of an album to fill the Tunebox window.
+- Click the large cover at the top of an album to fill the Soulgem window.
   Scroll to zoom around the pointer, drag with the left mouse button to pan,
   click **Fit** to recenter, or press **Esc** to return to the album.
   Full-resolution covers are cached on demand.
@@ -119,7 +138,7 @@ in order; existing databases are backed up alongside the original before upgrade
   rows to remove them together or copy them to another playlist.
 - **Play playlist** sends the saved order to the queue. Clicking a song
   starts at that occurrence. Queue edits and playlist edits are independent.
-- After moving files, add the new root if needed and **Rescan**. Tunebox
+- After moving files, add the new root if needed and **Rescan**. Soulgem
   matches missing and newly indexed paths by size, duration and BLAKE3
   content hash. A unique match retains the old track ID. With ambiguous
   copies or missing hashes, use **Relink…** on the unavailable entry or
@@ -135,6 +154,18 @@ in order; existing databases are backed up alongside the original before upgrade
 
 ## Playback
 
+The record in the header carries the current cover. It winds up when the music
+starts and coasts to a stop when it pauses. Click it, or the wave button, for the
+full-window visualizer. It follows the sound before the volume control, so it also
+moves while muted.
+
+- Choose between **Ink**, **Bars**, **Scope**, **Starfield**, **Tunnel** and
+  **Plasma** in **Settings** or at the top of the full window, or press **V**.
+- **C** switches where the colors come from: the theme, the cover of the current
+  song, or **Random**, which draws three new ones with every song.
+- Turn off the header’s version in **Settings** to save power. Soulgem also
+  respects the Windows setting for reduced animation.
+
 Double-click a song to start there in the current list. **Play all**, **Play folder**
 and **Play results** capture the entire selection, including songs beyond the
 visible page. Changing the filter afterwards does not change the queue.
@@ -142,7 +173,7 @@ visible page. Changing the filter afterwards does not change the queue.
 - Right-click a song or use **•••** for **Play only this song**, **Play album**,
   **Play next** or **Add to queue**. Albums are grouped by name and played in
   disc and track order.
-- Open **Queue** at the right of the player bar to jump to a song, move an
+- Open **Queue** at the top right of the player to jump to a song, move an
   entry up or down, or remove it. Click the position counter to find the
   current entry. Each occurrence of a song is independent.
 - **Previous** restarts the current song after three seconds. **Shuffle**
@@ -151,7 +182,7 @@ visible page. Changing the filter afterwards does not change the queue.
 - **Repeat** cycles through Off, All and One. Automatic advance respects
   repeat-one; manual Next skips to the following song. Missing files are skipped.
 - The session saves on changes, every five seconds during playback and on
-  normal window close. Tunebox reopens paused with the same queue, position,
+  normal window close. Soulgem reopens paused with the same queue, position,
   shuffle order, repeat mode and volume. Saving a startup volume in **Settings**
   overrides the restored volume on the next launch.
 
@@ -169,23 +200,29 @@ or an unreadable next file can still cause an audible break.
 
 ## Windows controls
 
-- **Ctrl+,** opens Settings. **Space** toggles playback and **Ctrl+Left/Right**
-  navigates the queue. Shortcuts leave text fields and dialogs alone. Windows
-  media controls show the title and artist and accept transport commands.
-- Hover over Tunebox on the Windows taskbar to use **Previous**, **Play/Pause**,
+- **Ctrl+,** or **Settings** at the bottom of the side panel opens Settings.
+  **Space** toggles playback, **Ctrl+Left/Right** navigates the queue, and **V**
+  and **C** change the visualizer and its colors. Shortcuts leave text fields
+  and dialogs alone. Windows media controls show the title and artist and accept
+  transport commands.
+- Hover over Soulgem on the Windows taskbar to use **Previous**, **Play/Pause**,
   **Next** and **Stop** in the thumbnail preview, even while minimized. The
   controls are disabled when the queue is empty; **Stop** is disabled while
   playback is already stopped. Closing to the notification area hides
   the taskbar button until the window is restored.
 - **Settings → Audio output** follows the Windows default or remembers a
-  device by name. If unavailable, Tunebox tries the default. Check the active
+  device by name. If unavailable, Soulgem tries the default. Check the active
   output shown under the menu. **Refresh** updates the list after plugging in
   hardware. Identically named endpoints share one choice.
-- Settings also includes startup volume, accent theme, music folders and
-  diagnostic log export. Logs can contain file paths and panic details.
+- **Settings → Theme** has twelve presets, some modeled on other players. **Make your
+  own** starts from the current colors; pick a background, primary, secondary and
+  accent color and Soulgem works out the rest, shifting shades that would be hard
+  to read. Themes are saved on this device.
+- Settings also includes startup volume, music folders and diagnostic log export.
+  Logs can contain file paths and panic details.
 - **Close to the notification area** is off initially. When enabled, close
   hides the window. Click the icon to restore it or right-click → **Quit**.
-- **Open with → Tunebox** replaces the queue with the supplied audio files
+- **Open with → Soulgem** replaces the queue with the supplied audio files
   in the running instance. Their parent folders stay outside the library
   unless added separately.
 
@@ -226,7 +263,7 @@ npm run tauri -- build --debug --no-bundle
 npm run tauri -- build  # Release EXE and current-user NSIS installer
 ```
 
-Run the resulting `src-tauri\target\debug\tunebox.exe` without a dev server.
+Run the resulting `src-tauri\target\debug\soulgem.exe` without a dev server.
 Windows CI checks the generated bindings, tests, formatting, Clippy, Svelte types
 and a release build. Keep both lockfiles and the generated bindings in Git.
 

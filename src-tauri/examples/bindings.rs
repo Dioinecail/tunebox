@@ -1,3 +1,3 @@
 fn main() {
-    tunebox::export_bindings();
+    soulgem::export_bindings();
 }

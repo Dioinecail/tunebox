@@ -2,6 +2,7 @@ mod decoder;
 mod output;
 mod persistence;
 mod preload;
+mod spectrum;
 #[cfg(test)]
 mod tests;
 
@@ -12,6 +13,7 @@ use decoder::Source;
 use output::Output;
 use serde::Serialize;
 use specta::Type;
+pub use spectrum::{Sound, Spectrum};
 use std::{
     sync::{
         Arc, Mutex,
@@ -25,9 +27,20 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 #[derive(serde::Deserialize, Type)]
 pub enum Context {
-    View { view: Browse, start: Option<u32> },
+    View {
+        view: Browse,
+        start: Option<u32>,
+    },
     Album(u32),
-    Playlist { id: u32, entry: Option<u32> },
+    Playlist {
+        id: u32,
+        entry: Option<u32>,
+    },
+    /// A generated list such as a mix. `start` is a position in `ids`.
+    Songs {
+        ids: Vec<u32>,
+        start: Option<u32>,
+    },
 }
 pub enum Command {
     Device(Option<String>),
@@ -111,6 +124,7 @@ pub struct Player {
     tx: Sender<Command>,
     snapshot: Arc<Mutex<PlayerState>>,
     entries: Arc<Mutex<Vec<Entry>>>,
+    spectrum: Spectrum,
 }
 
 impl Player {
@@ -196,8 +210,10 @@ impl Player {
         let snapshot = Arc::new(Mutex::new(state.clone()));
         let shared = snapshot.clone();
         let worker = preload::Worker::start(library.clone())?;
+        let spectrum = Spectrum::default();
+        let levels = spectrum.clone();
         std::thread::Builder::new()
-            .name("tunebox-player".into())
+            .name("soulgem-player".into())
             .spawn(move || {
                 let mut engine = Engine {
                     worker,
@@ -206,6 +222,8 @@ impl Player {
                     state,
                     session: None,
                     queue,
+                    listen: Listen::default(),
+                    spectrum: levels,
                 };
                 let mut revision = 0;
                 engine.run(rx, |event, state, queue| {
@@ -221,6 +239,7 @@ impl Player {
             tx,
             snapshot,
             entries,
+            spectrum,
         })
     }
 
@@ -233,6 +252,9 @@ impl Player {
             return Err(EqError::Unavailable);
         }
         rx.await.map_err(|_| EqError::Unavailable)?
+    }
+    pub fn spectrum(&self) -> Sound {
+        self.spectrum.poll()
     }
     pub fn snapshot(&self) -> PlayerState {
         self.snapshot.lock().unwrap().clone()
@@ -272,12 +294,48 @@ struct Engine {
     state: PlayerState,
     session: Option<Session>,
     queue: Queue,
+    listen: Listen,
+    spectrum: Spectrum,
+}
+
+/// Counts a song as played once enough of it was actually heard. Skipping
+/// through a song or seeking to its end does not make it a favourite.
+#[derive(Default)]
+struct Listen {
+    entry: Option<u32>,
+    position: u32,
+    heard: u32,
+    counted: bool,
+}
+
+impl Listen {
+    const ENOUGH: u32 = 30_000;
+
+    fn update(&mut self, entry: u32, position: u32, duration: Option<u32>) -> bool {
+        // Repeating a song starts it over; a device change resumes in place.
+        if self.entry != Some(entry) || (self.counted && position + 2000 < self.position) {
+            *self = Self {
+                entry: Some(entry),
+                ..Default::default()
+            };
+        }
+        let step = position.saturating_sub(self.position);
+        if step < 2000 {
+            self.heard += step;
+        }
+        self.position = position;
+        let enough = duration.map_or(Self::ENOUGH, |ms| Self::ENOUGH.min(ms / 2));
+        let count = !self.counted && self.heard > 0 && self.heard >= enough;
+        self.counted |= count;
+        count
+    }
 }
 
 struct Session {
     next: Option<preload::Pending>,
     start_frame: u64,
     eq: Equalizer,
+    analyzer: spectrum::Analyzer,
     clipped_at: Option<Instant>,
     source: Source,
     output: Output,
@@ -299,6 +357,7 @@ impl Session {
         self.output.reset();
         self.source.seek(ms)?;
         self.eq = Equalizer::new(self.output.rate, settings);
+        self.analyzer.reset();
         self.clipped_at = None;
         self.base_ms = ms;
         self.draining = None;
@@ -350,6 +409,7 @@ impl Session {
         if !playing {
             return Ok(false);
         }
+        self.analyzer.publish(self.output.consumed());
         if self.output.free() > 0 {
             if self.source.pending.is_empty() && !self.source.eof {
                 self.source.decode_packet()?;
@@ -368,8 +428,11 @@ impl Session {
             if n > 0 {
                 self.eq.update(settings);
                 let mut peak = 0f32;
+                let mut index = self.output.sent;
                 self.output.write(pending.drain(..n).map(|input| {
                     let frame = self.eq.process(input);
+                    index += 1;
+                    self.analyzer.push(frame, index);
                     peak = peak.max(frame[0].abs()).max(frame[1].abs());
                     frame
                 }));
@@ -509,6 +572,17 @@ impl Engine {
                     .as_ref()
                     .and_then(|t| t.duration_ms)
                     .map_or(position, |duration| position.min(duration));
+                if playing
+                    && let Some(entry) = self.queue.current()
+                    && self.listen.update(
+                        entry.key,
+                        self.state.position_ms,
+                        self.state.track.as_ref().and_then(|t| t.duration_ms),
+                    )
+                    && let Err(e) = self.library.record_play(entry.track)
+                {
+                    tracing::warn!(%e,"Could not record play");
+                }
                 match result {
                     Ok(true) => {
                         self.session = None;
@@ -642,6 +716,10 @@ impl Engine {
                     }),
                     Context::Album(id) => self.library.album(id).map(|items| (items, None)),
                     Context::Playlist { id, entry } => self.library.playlist_context(id, entry),
+                    Context::Songs { ids, start } => Ok((
+                        ids.into_iter().map(TrackRef::Local).collect(),
+                        start.map(|i| i as usize),
+                    )),
                 };
                 match tracks {
                     Ok((items, start)) if !items.is_empty() => {
@@ -719,6 +797,7 @@ impl Engine {
             Command::Pause => {
                 if let Some(s) = &self.session {
                     s.output.pause(true);
+                    self.spectrum.clear();
                     self.state.status = Status::Paused;
                 }
             }
@@ -849,6 +928,7 @@ impl Engine {
                         next: None,
                         start_frame: 0,
                         eq: Equalizer::new(device.rate, &self.state.eq),
+                        analyzer: spectrum::Analyzer::new(device.rate, self.spectrum.clone()),
                         clipped_at: None,
                         source,
                         output: device,

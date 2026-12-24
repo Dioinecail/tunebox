@@ -23,6 +23,6 @@
     font: inherit; color: inherit; text-align: left; padding: 0; border-radius: 2px;
   }
   button:hover:enabled, button:focus-visible {
-    color: var(--accent); background: transparent; text-decoration: underline;
+    color: var(--link); background: transparent; text-decoration: underline;
   }
 </style>

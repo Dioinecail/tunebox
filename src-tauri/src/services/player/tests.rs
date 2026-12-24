@@ -27,6 +27,7 @@ fn split_pcm_crosses_ring_without_gap_and_queue_edits_cancel_preload() {
             next: None,
             start_frame: 0,
             eq: Equalizer::new(8000, &settings),
+            analyzer: spectrum::Analyzer::new(8000, Spectrum::default()),
             clipped_at: None,
             source: Source::open(&paths[0], 8000).unwrap(),
             output,
@@ -64,6 +65,28 @@ fn split_pcm_crosses_ring_without_gap_and_queue_edits_cancel_preload() {
             assert_eq!(frame, [(sample as f32 - 128.) / 128.; 2]);
         }
     }
+}
+
+#[test]
+fn listens_count_once_and_ignore_skips_and_seeks() {
+    let mut listen = Listen::default();
+    let mut play = |entry, from: u32, to: u32, duration| {
+        (from..=to)
+            .step_by(125)
+            .filter(|&at| listen.update(entry, at, duration))
+            .count()
+    };
+    // Half of a short song is enough, and the rest of it adds nothing.
+    assert_eq!(play(1, 0, 9_000, Some(20_000)), 0);
+    assert_eq!(play(1, 9_000, 20_000, Some(20_000)), 1);
+    // Repeat-one starts a second listen of the same entry.
+    assert_eq!(play(1, 0, 20_000, Some(20_000)), 1);
+    // Seeking to the end of a long song does not count as hearing it.
+    assert_eq!(play(2, 0, 5_000, Some(300_000)), 0);
+    assert_eq!(play(2, 280_000, 300_000, Some(300_000)), 0);
+    // Seeking back within one listen keeps what was already heard.
+    assert_eq!(play(3, 0, 20_000, None), 0);
+    assert_eq!(play(3, 5_000, 16_000, None), 1);
 }
 
 #[test]
@@ -331,7 +354,7 @@ fn windows_playback() {
     let paused = wait(&|s| s.status == Status::Paused);
     for device in Player::devices()
         .into_iter()
-        .chain(["Tunebox missing device".into()])
+        .chain(["Soulgem missing device".into()])
     {
         player.send(Command::Device(Some(device.clone())));
         let switched = wait(&|s| s.preferred_device.as_ref() == Some(&device));

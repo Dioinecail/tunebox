@@ -66,14 +66,14 @@
 </div>
 
 <style>
-  .response { display: grid; grid-template-columns: 30px 1fr 22px; gap: 8px; color: #a6b0ac; font: 11px "Segoe UI", sans-serif; text-align: center; padding: 12px 4px 23px; }
+  .response { display: grid; grid-template-columns: 30px 1fr 22px; gap: 8px; color: var(--muted); font-size: 12px; text-align: center; padding: 12px 4px 23px; }
   .axis { display: flex; flex-direction: column; justify-content: space-between; text-align: right; }
   .plot { position: relative; height: clamp(76px, 16vh, 148px); }
-  .plot span { position: absolute; top: 100%; transform: translateX(-50%); }
+  .plot span { position: absolute; top: 100%; white-space: nowrap; transform: translateX(-50%); }
   svg { display: block; width: 100%; height: 100%; }
-  line { stroke: #303934; vector-effect: non-scaling-stroke; }
-  .zero { stroke: #66736c; }
-  polyline { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
-  polygon { fill: var(--accent); opacity: .13; }
-  i { position: absolute; width: 6px; height: 6px; transform: translate(-50%,-50%); border-radius: 50%; background: var(--accent); }
+  line { stroke: var(--line); vector-effect: non-scaling-stroke; }
+  .zero { stroke: var(--line); }
+  polyline { fill: none; stroke: var(--primary); stroke-width: 2; vector-effect: non-scaling-stroke; }
+  polygon { fill: var(--primary); opacity: .13; }
+  i { position: absolute; width: 6px; height: 6px; transform: translate(-50%,-50%); border-radius: 50%; background: var(--primary); }
 </style>

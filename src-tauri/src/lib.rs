@@ -129,5 +129,5 @@ pub fn run() {
         })
         .invoke_handler(commands::builder().invoke_handler())
         .run(tauri::generate_context!())
-        .expect("Failed to run Tunebox");
+        .expect("Failed to run Soulgem");
 }

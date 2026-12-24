@@ -1,0 +1,96 @@
+/* A theme sets the background, primary, secondary and accent colors and may
+   adjust the rest. Everything else is mixed from those. The rules also apply to
+   any element with data-theme, which is how Settings draws its previews. */
+:root, [data-theme] {
+  color-scheme: dark;
+  --bg: #0b0b0c;
+  --primary: #5b8cff;
+  --secondary: #ff4d7a;
+  --accent: #d4ff4f;
+  --text: #f3f5fb;
+
+  /* Text on the two fills, and the same two colors used as text. */
+  --on-primary: #05070d;
+  --on-accent: #05070d;
+  --link: var(--primary);
+  --live: var(--accent);
+  --warn: #ffc46b;
+  /* Under dialogs and floating panels. */
+  --shadow: #000b;
+
+  /* Mixed into cards and fields. White keeps them grey. */
+  --tone: var(--primary);
+  --muted: color-mix(in oklab, var(--text) 66%, var(--bg));
+  --faint: color-mix(in oklab, var(--text) 52%, var(--bg));
+  --surface: color-mix(in oklab, var(--bg) 93%, var(--tone));
+  --raised: color-mix(in oklab, var(--bg) 86%, var(--tone));
+  --field: color-mix(in oklab, var(--bg) 90%, var(--tone));
+  --line: color-mix(in oklab, var(--bg) 86%, var(--text));
+  --wash: color-mix(in srgb, var(--primary) 13%, transparent);
+  /* The side panel runs down and the player runs across, both starting at the
+     first color in the corner where they meet. */
+  --panel: #000, #1f1f21;
+  --glow: linear-gradient(90deg, var(--accent), var(--primary) 48%, var(--secondary));
+
+  /* How much color panels take from album covers, and what the visualizers use:
+     three plain hex colors and an overall brightness. */
+  --vivid: 1;
+  --inks: var(--primary) var(--secondary) var(--accent);
+  --shine: 1;
+}
+
+[data-theme=Mono] {
+  --bg: #0a0a0a; --primary: #f2f2f2; --secondary: #8a8a8a; --accent: #ffffff; --text: #f8f8f8; --tone: #ffffff;
+  --glow: linear-gradient(90deg, #ffffff, #a6a6a6 48%, #4d4d4d);
+  --vivid: 0; --inks: #c4c4c4 #6e6e6e #f2f2f2; --shine: .5;
+}
+[data-theme=Mint] { --primary: #3fe0b0; --secondary: #7c9bff; --accent: #ffe45c; }
+[data-theme=Amber] { --primary: #ffb347; --secondary: #ff5a4f; --accent: #6fe7ff; }
+[data-theme=Lilac] { --primary: #b79bff; --secondary: #ff6fb5; --accent: #7cf5d8; }
+
+[data-theme=Clay] {
+  --bg: #39352f; --primary: #ffe08a; --secondary: #7ad3ff; --accent: #ff6b4a;
+  --live: #f9ad9f; --muted: #bebec1; --faint: #bebec0;
+  --surface: #453f34; --field: #4b4437; --raised: #534b3b;
+  --panel: #171513, #4a4641; --shine: .7;
+}
+[data-theme=Paper] {
+  color-scheme: light; --shadow: #4a382440;
+  --bg: #f4efe6; --primary: #d1495b; --secondary: #edae49; --accent: #00798c; --text: #0d0e12;
+  --on-accent: #ffffff; --link: #a23b49; --live: #026878; --warn: #6e5736; --muted: #5c5b5a; --faint: #5d5c5b;
+  --surface: #f2e5de; --field: #f1e0d9; --raised: #efd9d4;
+  --panel: #fbf9f5, #dfdbd3;
+}
+
+[data-theme=YouTube] {
+  --bg: #030303; --primary: #ffffff; --secondary: #ff7d92; --accent: #e6002e; --text: #ffffff; --tone: #ffffff;
+  --on-accent: #ffffff; --live: #ff5c78;
+  --panel: #030303, #212121;
+  --glow: linear-gradient(90deg, #ff8095, #ff0033 48%, #7a0019);
+  --inks: #ff0033 #a3123a #ff8a5c; --shine: .9;
+}
+[data-theme=Spotify] {
+  --bg: #121212; --primary: #1ed760; --secondary: #2bb8a3; --accent: #1ed760; --text: #ffffff; --tone: #ffffff;
+  --glow: linear-gradient(90deg, #b9ffd2, #1ed760 48%, #0a7a3c);
+  --inks: #1ed760 #0d8f7f #9be86b; --shine: .85;
+}
+[data-theme=Apple] {
+  --bg: #1a1a1c; --primary: #e0203f; --secondary: #b659ee; --accent: #e0203f; --text: #ffffff; --tone: #ffffff;
+  --on-primary: #ffffff; --on-accent: #ffffff; --link: #ff7f92; --live: #ff7f92;
+  --panel: #212124, #343438;
+  --glow: linear-gradient(90deg, #ff9fae, #fa2d48 48%, #a844e8);
+  --inks: #fa2d48 #a23fe0 #ff8a5c; --shine: .9;
+}
+[data-theme=SoundCloud] {
+  --bg: #111111; --primary: #ff5a0a; --secondary: #ffa726; --accent: #ff5a0a; --text: #ffffff; --tone: #ffffff;
+  --link: #ff7a38; --live: #ff7a38;
+  --panel: #0a0a0a, #2a2a2a;
+  --glow: linear-gradient(90deg, #ffc247, #ff5500 48%, #d61447);
+  --inks: #ff5500 #d61447 #ffb02e; --shine: .9;
+}
+[data-theme=Winamp] {
+  --bg: #13131f; --primary: #2fe04a; --secondary: #f0492e; --accent: #f2c53d; --text: #f0faf0; --tone: #8f8fd6;
+  --panel: #08080f, #2f2f48;
+  --glow: linear-gradient(90deg, #2fe04a, #f2c53d 48%, #f0492e);
+  --inks: #2fe04a #f0492e #f2c53d;
+}

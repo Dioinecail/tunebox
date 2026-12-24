@@ -32,7 +32,7 @@
   <section>
     {#each tags.filter(t => t.name.toLowerCase().includes(search.trim().toLowerCase())) as tag (tag.id)}
       <label><input type="checkbox" value={tag.id} bind:group={selected} />
-        <i style:background={tag.color ?? "var(--accent)"}></i>{tag.name}</label>
+        <i style:background={tag.color ?? "var(--primary)"}></i>{tag.name}</label>
     {:else}<p>{tags.length ? "No matching tags." : "Use Tags in the sidebar to create a tag."}</p>{/each}
   </section>
   <footer>
@@ -43,16 +43,15 @@
 </dialog>
 
 <style>
-  .active { color: var(--accent); background: color-mix(in srgb,var(--accent) 12%,transparent); }
+  .active { color: var(--link); background: color-mix(in srgb,var(--primary) 12%,transparent); }
   .clear { padding: 4px; }
   span { max-width: 125px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  dialog { font: 15px "Segoe UI",sans-serif; }
   div,footer,label { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
   label { cursor: pointer; padding: 9px 4px; }
   section { overflow: auto; max-height: 32vh; }
-  section label:hover { background: #242b27; }
+  section label:hover { background: var(--raised); }
   i { width: 10px; height: 10px; border-radius: 50%; }
-  input { accent-color: var(--accent); }
+  input { accent-color: var(--primary); }
   input[type=search] { width: 100%; padding: 10px; font: inherit; margin-block: 8px; }
   footer { margin-top: 16px; }
   footer button:first-child { margin-right: auto; }

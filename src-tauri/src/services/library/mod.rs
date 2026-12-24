@@ -1,6 +1,7 @@
 pub mod artwork;
 mod browse;
-pub use browse::{Browse, Category, GroupRow};
+pub use browse::{AlbumRow, Browse, Category, GroupRow};
+pub mod home;
 mod metadata;
 pub mod playlists;
 mod recovery;

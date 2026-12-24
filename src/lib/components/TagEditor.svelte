@@ -68,13 +68,13 @@
 
 <dialog bind:this={dialog} aria-label="Edit tags">
   <h2>{target.Tracks ? `Tags for ${total} ${total === 1 ? "song" : "songs"}` : "Playlist tags"}</h2>
-  <p>Changes stay in Tunebox. Audio files are untouched.</p>
+  <p>Changes stay in Soulgem. Audio files are untouched.</p>
   <div class="assigned">
     {#each assigned as tag (tag.id)}
       {@const adding = add.includes(tag.id)}
       {@const removing = remove.includes(tag.id)}
       <div class:removing>
-        <i style:background={tag.color ?? "var(--accent)"}></i><span>{tag.name}</span>
+        <i style:background={tag.color ?? "var(--primary)"}></i><span>{tag.name}</span>
         {#if removing || adding}
           <small>{removing ? "Removing" : "Adding"}</small>
           <button onclick={() => reset(tag.id)}>Undo</button>
@@ -98,7 +98,7 @@
   </form>
   <div class="suggestions">
     {#each suggestions as tag (tag.id)}
-      <button onclick={() => assign(tag.id)}><i style:background={tag.color ?? "var(--accent)"}></i>{tag.name}</button>
+      <button onclick={() => assign(tag.id)}><i style:background={tag.color ?? "var(--primary)"}></i>{tag.name}</button>
     {/each}
   </div>
   {#if error}<p role="alert">{error}</p>{/if}
@@ -110,18 +110,18 @@
 
 <style>
   dialog { width: min(555px,90vw); }
-  p,small { color: #a5afa9; font-size: 13px; }
+  p,small { color: var(--muted); font-size: 13px; }
   form,footer,.assigned div,.suggestions { display: flex; gap: 8px; align-items: center; }
   .assigned,.suggestions { max-height: 21vh; overflow: auto; }
-  .assigned div { border-bottom: 1px solid #354039; }
+  .assigned div { border-bottom: 1px solid var(--line); }
   .assigned p { margin: 8px 0; }
   span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  .removing span { text-decoration: line-through; color: #a5afa9; }
+  .removing span { text-decoration: line-through; color: var(--muted); }
   i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
   form { margin: 16px 0 8px; }
-  input { flex: 1; min-width: 0; background: #101412; border: 1px solid #384039; border-radius: 8px; color: inherit; padding: 11px; font: inherit; }
+  input { flex: 1; min-width: 0; }
   .suggestions { flex-wrap: wrap; }
-  .suggestions button { background: #242b27; overflow-wrap: anywhere; }
+  .suggestions button { background: var(--raised); overflow-wrap: anywhere; }
   footer { justify-content: end; margin-top: 20px; }
-  p[role=alert] { color: #ffb590; }
+  p[role=alert] { color: var(--warn); }
 </style>

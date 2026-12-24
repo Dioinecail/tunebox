@@ -13,10 +13,13 @@ const MIGRATIONS: &[&str] = &[
     include_str!("008_artwork.sql"),
     include_str!("009_albums.sql"),
     include_str!("010_album_names.sql"),
+    include_str!("011_plays.sql"),
 ];
 
 pub fn open(dir: &Path) -> Result<Connection, AppError> {
     fs::create_dir_all(dir)?;
+    // The file and the app identifier keep the original name so libraries made
+    // before the rename to Soulgem still open.
     let mut db = Connection::open(dir.join("tunebox.sqlite3"))?;
     db.pragma_update(None, "foreign_keys", true)?;
     db.pragma_update(None, "journal_mode", "WAL")?;

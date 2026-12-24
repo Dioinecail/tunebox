@@ -77,14 +77,14 @@
 </aside>
 
 <style>
-  aside { position: absolute; bottom: 100%; right: 0; width: min(410px, 94vw); background: #191e1b; border: 1px solid #384139; border-radius: 15px 0 0; box-shadow: -8px -8px 35px #0005; }
+  aside { flex: 1; min-width: 0; display: flex; flex-direction: column; background: color-mix(in srgb, var(--surface) 90%, transparent); backdrop-filter: blur(24px); border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 24px 70px var(--shadow); overflow: hidden; }
   header, .entry { display: flex; align-items: center; padding: 0 10px; }
-  header { padding: 12px 14px 12px 20px; border-bottom: 1px solid #343c37; }
+  header { padding: 12px 14px 12px 20px; border-bottom: 1px solid var(--line); }
   h2 { font-size: 21px; margin-right: auto; }
-  .viewport { max-height: min(55vh, 580px); overflow: auto; }
+  .viewport { flex: 1; min-height: 0; overflow: auto; }
   .space { position: relative; overflow: hidden; }
   .rows { position: absolute; width: 100%; }
-  .active { background: #293722; color: var(--accent); }
+  .active { background: var(--wash); color: var(--live); }
   button { padding: 7px; }
   p { margin: 24px; }
 </style>

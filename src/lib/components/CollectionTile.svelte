@@ -1,45 +1,51 @@
 <script lang="ts">
   import Cover from "./Cover.svelte";
   import Icon from "./Icon.svelte";
+  import { songs } from "../play";
   import type { Category } from "../bindings";
-  let { name, subtitle, count, cover, kind, open, play, disabled = false }: {
+  let { name, subtitle, count, detail, cover, kind, open, play, disabled = false, expanded }: {
     name: string; subtitle?: string; count: number; cover?: number | null;
+    /** Shown in place of the song count. */
+    detail?: string;
+    /** Set for tiles that slide open in place. */
+    expanded?: boolean;
     kind: Category | "playlists"; open: () => void; play?: () => void; disabled?: boolean;
   } = $props();
 </script>
 
-<div class="card" class:disabled>
-  <div class="art">
+<div class="card" class:disabled class:expanded>
+  <div class="art halo" class:round={kind === "Artist"}>
     <Cover id={cover ?? undefined} tile fallback={kind} />
     {#if play}
-      <button class="play" type="button" {disabled} aria-label="Play {name}" title="Play {name}" onclick={play}>
-        <Icon name="play" />
-      </button>
+      <button class="play" type="button" {disabled} aria-label="Play {name}" title="Play {name}" onclick={play}><Icon name="play" /></button>
     {/if}
   </div>
   <div class="info" aria-hidden="true">
     <strong>{name}</strong>
-    {#if subtitle}<span>{subtitle}</span>{/if}
-    <small>{count} {count === 1 ? "song" : "songs"}</small>
+    <span>{subtitle || detail || songs(count)}</span>
+    {#if subtitle && detail}<span>{detail}</span>{/if}
   </div>
-  <button class="open" type="button" {disabled}
-    aria-label={`Open ${name}${subtitle ? ` · ${subtitle}` : ""} · ${count} ${count === 1 ? "song" : "songs"}`}
+  <button class="open" type="button" {disabled} aria-expanded={expanded}
+    aria-label={`Open ${name}${subtitle ? ` · ${subtitle}` : ""} · ${songs(count)}`}
     title={subtitle ? `${name} · ${subtitle}` : name} onclick={open}></button>
 </div>
 
 <style>
-  .card { position: relative; display: flex; flex-direction: column; align-items: start; justify-content: start; box-sizing: border-box; width: 100%; min-width: 0; gap: 3px; padding: 8px; text-align: left; border-radius: 12px; }
-  .card:hover { background: #252b28; }
+  .card { position: relative; min-width: 0; }
   .card.disabled { opacity: .55; }
-  .art { position: relative; width: 100%; }
-  .play { position: absolute; right: 5px; bottom: 5px; z-index: 2; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border-radius: 50%; background: var(--accent); color: #13231e; box-shadow: 0 2px 8px #0008; opacity: 0; pointer-events: none; transition: opacity .12s; }
-  .card:hover .play, .card:has(:focus-visible) .play { opacity: 1; pointer-events: auto; }
-  .play:hover:enabled { background: color-mix(in srgb, var(--accent) 85%, white); color: #13231e; }
-  .play :global(svg) { width: 16px; height: 16px; }
-  .info { display: flex; flex-direction: column; align-items: start; min-width: 0; gap: 3px; }
-  .open { position: absolute; inset: 0; z-index: 1; padding: 0; border-radius: 12px; }
-  .open:hover:enabled { background: transparent; color: inherit; }
-  strong, span, small { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  strong { color: #eef4ee; margin-top: 5px; font-weight: 600; }
-  span, small { color: #a6b0ac; font-size: 13px; }
+  /* Above the open button so play can be pressed. The rest lets clicks through. */
+  .art { z-index: 1; pointer-events: none; width: 100%; aspect-ratio: 1; border-radius: 12px; box-shadow: 0 10px 24px -14px #000; transition: transform .5s var(--spring), box-shadow .3s; }
+  .art.round { border-radius: 50%; }
+  .card:hover .art { transform: translateY(-4px) scale(1.015); box-shadow: 0 22px 36px -18px color-mix(in srgb, var(--primary) 80%, transparent); }
+  .expanded .art { transform: scale(.94); box-shadow: 0 0 0 3px var(--accent); }
+  .play { position: absolute; right: 10px; bottom: 10px; z-index: 4; width: 42px; height: 42px; padding: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent); box-shadow: 0 8px 20px -4px #000b; opacity: 0; pointer-events: none; transform: translateY(12px) scale(.7); transition: opacity .18s, transform .45s var(--spring); }
+  .card:hover .play, .card:has(:focus-visible) .play { opacity: 1; pointer-events: auto; transform: none; }
+  .play:hover:enabled { background: var(--accent); color: var(--on-accent); transform: scale(1.1); }
+  .info { display: grid; gap: 1px; padding: 10px 2px 0; }
+  .open { position: absolute; inset: 0; padding: 0; border-radius: 12px; }
+  .open:hover:enabled { background: none; }
+  .open:active:enabled { transform: none; }
+  strong, span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  strong { font-size: 14px; font-weight: 640; }
+  span { color: var(--muted); font-size: 13px; }
 </style>

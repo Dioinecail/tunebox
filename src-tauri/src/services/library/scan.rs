@@ -11,7 +11,10 @@ use std::{
     collections::HashMap,
     fs,
     io::Read,
-    sync::atomic::Ordering,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -20,6 +23,10 @@ pub struct Progress {
     pub running: bool,
     pub cancelled: bool,
     pub hashing: bool,
+    /// Songs expected, or zero until a new folder has been counted.
+    pub total: u32,
+    /// Songs whose contents still need a fingerprint when hashing starts.
+    pub to_hash: u32,
     pub scanned: u32,
     pub updated: u32,
     pub hashed: u32,
@@ -34,6 +41,44 @@ impl Progress {
         self.warnings += 1;
         if self.issues.len() < 10 {
             self.issues.push(issue);
+        }
+    }
+}
+
+// Count a new folder on its own thread. The import can then show a percentage
+// without waiting for a second walk of a slow drive before it starts.
+struct Counter(Arc<AtomicU64>);
+
+impl Counter {
+    const PENDING: u64 = u64::MAX;
+
+    fn start(roots: Vec<String>, known: u32) -> Self {
+        let count = Arc::new(AtomicU64::new(Self::PENDING));
+        let shared = count.clone();
+        let _ = std::thread::Builder::new()
+            .name("import-count".into())
+            .spawn(move || {
+                let mut found = u64::from(known);
+                for root in roots {
+                    for entry in WalkDir::new(root).skip_hidden(false).into_iter().flatten() {
+                        // Nobody is listening once the scan has ended.
+                        if Arc::strong_count(&shared) == 1 {
+                            return;
+                        }
+                        if entry.file_type().is_file() && metadata::supported(&entry.path()) {
+                            found += 1;
+                        }
+                    }
+                }
+                shared.store(found, Ordering::Release);
+            });
+        Self(count)
+    }
+
+    fn total(&self) -> u32 {
+        match self.0.load(Ordering::Acquire) {
+            Self::PENDING => 0,
+            n => n.min(u64::from(u32::MAX)) as u32,
         }
     }
 }
@@ -86,6 +131,7 @@ impl Library {
             .map_err(|e| AppError::Storage(std::io::Error::other(e)))?;
         let mut completed = Vec::<String>::new();
         let mut absent_roots = Vec::new();
+        let counter = self.count_songs()?;
         for root in self.folders()? {
             if self.cancelled() {
                 return Ok(());
@@ -153,6 +199,7 @@ impl Library {
                     continue;
                 }
                 state.scanned += 1;
+                state.total = counter.total().max(state.total);
                 let file = match File::inspect(&path) {
                     Ok(file) => file,
                     Err(e) => {
@@ -188,12 +235,37 @@ impl Library {
                 completed.push(prefix);
             }
         }
+        state.total = state.scanned;
+        state.to_hash = self.read()?.query_row(
+            "SELECT count(*) FROM library_tracks WHERE content_hash IS NULL AND missing=0",
+            [],
+            |r| r.get(0),
+        )?;
         state.hashing = true;
         self.hash_pending(state, publish)?;
         if !self.cancelled() {
             state.relinked = self.reconcile_moves(&absent_roots)?;
         }
         Ok(())
+    }
+
+    // Folders already in the library know their size. Only walk the new ones.
+    fn count_songs(&self) -> Result<Counter> {
+        let mut known = 0;
+        let mut new = Vec::new();
+        for root in self.folders()? {
+            let prefix = format!("{}/", key(&root.path).trim_end_matches('/'));
+            let songs: u32 = self.read()?.query_row(
+                "SELECT count(*) FROM tracks WHERE instr(path_key,?1)=1 AND missing=0",
+                [&prefix],
+                |r| r.get(0),
+            )?;
+            if songs == 0 {
+                new.push(root.path);
+            }
+            known += songs;
+        }
+        Ok(Counter::start(new, known))
     }
 
     fn store_batch(

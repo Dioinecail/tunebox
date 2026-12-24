@@ -122,9 +122,7 @@
   }
 </script>
 
-<button class="open" class:enabled={eq?.enabled} onclick={() => { open = true; panel.showModal(); }}>
-  <Icon name="eq" />Equalizer
-</button>
+<button class:enabled={eq?.enabled} title="Equalizer" aria-label="Equalizer" onclick={() => { open = true; panel.showModal(); }}><Icon name="eq" /></button>
 
 <dialog bind:this={panel} aria-labelledby="eq-title" onclose={() => { open = false; mode = null; error = ""; }}>
   <div class="heading">
@@ -217,49 +215,47 @@
 </dialog>
 
 <style>
-  .open { margin-left: auto; }
-  .open.enabled { color: var(--accent); }
-  dialog { width: min(760px, 89vw); max-height: 94vh; box-sizing: border-box; padding: clamp(14px, 2vw, 24px); font: 14px "Segoe UI", sans-serif; letter-spacing: normal; }
+  dialog { width: min(760px, 89vw); max-height: 94vh; box-sizing: border-box; padding: clamp(14px, 2vw, 24px); font-size: 14px; }
   .heading, .toggle, .profiles, form, .actions, .preamp, .meter { display: flex; align-items: center; gap: 8px; }
   .heading { margin-bottom: 10px; }
   .heading h2 { margin-right: auto; font-size: 24px; }
-  .toggle span { display: flex; align-items: center; background: #47504c; border-radius: 20px; padding: 3px; width: 30px; }
+  .toggle span { display: flex; align-items: center; background: var(--line); border-radius: 20px; padding: 3px; width: 30px; }
   .toggle span::after { content: ""; border-radius: 50%; background: white; width: 15px; height: 15px; }
-  .toggle[aria-checked=true] span { background: var(--accent); justify-content: end; }
-  .toggle[aria-checked=true] span::after { background: #172319; }
+  .toggle[aria-checked=true] span { background: var(--primary); justify-content: end; }
+  .toggle[aria-checked=true] span::after { background: var(--on-primary); }
   form, .profiles, .actions { flex-wrap: wrap; }
   form { margin-top: 12px; }
   form span { flex: 1; }
-  select, input[type=text] { background: #101512; border: 1px solid #39413c; color: inherit; border-radius: 8px; padding: 9px 12px; font: inherit; }
+  select, input[type=text] { background: var(--field); border: 1px solid var(--line); color: inherit; border-radius: 8px; padding: 9px 12px; font: inherit; }
   select { width: min(240px, 45%); }
   input[type=text] { min-width: 100px; flex: 1; }
-  small { margin-left: auto; color: #eacd93; font-size: 13px; }
-  .editor { background: #111512; border-radius: 12px; margin-block: 12px; }
+  small { margin-left: auto; color: var(--warn); font-size: 13px; }
+  .editor { background: var(--field); border-radius: 12px; margin-block: 12px; }
   .sliders { overflow-x: auto; }
   .bands {
     --length: clamp(90px, 22vh, 195px);
-    --gain: var(--accent);
+    --gain: var(--primary);
     padding: 8px 8px 12px;
     min-width: 550px;
     display: grid;
     grid-template-columns: 28px repeat(10,minmax(0,1fr)) 22px;
-    font: 12px "Segoe UI", sans-serif;
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
   }
-  .bypassed { --gain: #a7b4ac; }
+  .bypassed { --gain: var(--muted); }
   .band, .scale, .units { display: flex; flex-direction: column; align-items: center; justify-content: space-between; }
   .band { gap: 7px; }
   .band span { color: var(--gain); }
-  input[type=number] { box-sizing: border-box; width: calc(100% - 4px); max-width: 56px; text-align: center; padding: 5px 0; background: #1c231f; color: inherit; border: 1px solid #36403a; border-radius: 5px; font: inherit; }
+  input[type=number] { box-sizing: border-box; width: calc(100% - 4px); max-width: 56px; text-align: center; padding: 5px 0; background: var(--field); color: inherit; border: 1px solid var(--line); border-radius: 5px; font: inherit; }
   input[type=number]::-webkit-inner-spin-button { appearance: none; }
-  input[type=number]:invalid { border-color: #ff9a77; }
-  .scale, .units { color: #96a49b; }
+  input[type=number]:invalid { border-color: var(--warn); }
+  .scale, .units { color: var(--muted); }
   .scale { align-self: center; height: var(--length); }
-  input[type=range] { cursor: pointer; margin: 0; accent-color: var(--accent); }
+  input[type=range] { cursor: pointer; margin: 0; accent-color: var(--primary); }
   .bands input[type=range] { appearance: none; background: transparent; writing-mode: vertical-lr; direction: rtl; width: 24px; height: var(--length); }
   .bands input::-webkit-slider-runnable-track {
     width: 5px; border-radius: 4px;
-    background: linear-gradient(to top, #374039 min(50%,var(--level)), var(--gain) min(50%,var(--level)), var(--gain) max(50%,var(--level)), #374039 max(50%,var(--level)));
+    background: linear-gradient(to top, var(--line) min(50%,var(--level)), var(--gain) min(50%,var(--level)), var(--gain) max(50%,var(--level)), var(--line) max(50%,var(--level)));
   }
   .bands input::-webkit-slider-thumb {
     appearance: none; width: 18px; height: 12px; margin-left: -6.5px; background: var(--gain); border-radius: 4px; box-shadow: 0 1px 4px #0008;
@@ -267,10 +263,10 @@
   .preamp { gap: 18px; }
   .preamp input { flex: 1; min-width: 60px; }
   .preamp span { width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
-  .meter { color: #a6b0ac; font-size: 13px; margin: 10px 0; }
+  .meter { color: var(--muted); font-size: 13px; margin: 10px 0; }
   .meter::before { content: ""; border-radius: 50%; width: 7px; height: 7px; background: currentColor; }
-  .hot, p { color: #ff9a77; }
-  .actions { border-top: 1px solid #333c36; padding-top: 10px; }
+  .hot, p { color: var(--warn); }
+  .actions { border-top: 1px solid var(--line); padding-top: 10px; }
   .actions button:first-child { margin-right: auto; }
   @media(max-width: 600px) {
     .bands { font-size: 11px; padding-inline: 2px; }

@@ -19,7 +19,7 @@ use tauri::{
 };
 
 // Keep the paths on the native side. The webview may accept only the latest
-// Explorer drop, once, after hit-testing the sidebar in CSS pixels.
+// Explorer drop, and only once.
 #[derive(Default)]
 pub struct FolderDrop(Mutex<(u32, Vec<PathBuf>)>);
 
@@ -50,7 +50,7 @@ impl FolderDrop {
 
 pub fn logs(dir: &Path) -> std::io::Result<()> {
     fs::create_dir_all(dir)?;
-    let path = dir.join("tunebox.log");
+    let path = dir.join("soulgem.log");
     if fs::metadata(&path).is_ok_and(|m| m.len() > 2_000_000) {
         fs::rename(&path, dir.join("previous.log"))?;
     }
@@ -67,7 +67,7 @@ pub fn logs(dir: &Path) -> std::io::Result<()> {
         tracing::error!(%info,"Panic");
         old(info);
     }));
-    tracing::info!(version = env!("CARGO_PKG_VERSION"), "Starting Tunebox");
+    tracing::info!(version = env!("CARGO_PKG_VERSION"), "Starting Soulgem");
     Ok(())
 }
 
@@ -114,11 +114,11 @@ pub fn tray(app: &AppHandle, enabled: bool) -> tauri::Result<()> {
     if app.tray_by_id("player").is_some() {
         return Ok(());
     }
-    let open = MenuItem::with_id(app, "show", "Open Tunebox", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "show", "Open Soulgem", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &quit])?;
     let mut tray = TrayIconBuilder::with_id("player")
-        .tooltip("Tunebox")
+        .tooltip("Soulgem")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
@@ -154,8 +154,8 @@ pub fn media(app: &AppHandle) -> Result<MediaControls, Box<dyn std::error::Error
         .ok_or("Missing main window")?
         .hwnd()?;
     let mut controls = MediaControls::new(PlatformConfig {
-        display_name: "Tunebox",
-        dbus_name: "tunebox",
+        display_name: "Soulgem",
+        dbus_name: "soulgem",
         hwnd: Some(hwnd.0),
     })?;
     let handle = app.clone();
