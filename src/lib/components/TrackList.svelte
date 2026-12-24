@@ -1,54 +1,43 @@
 <script lang="ts">
-  import { onMount, untrack, tick } from "svelte";
+  import { untrack, tick } from "svelte";
   import ViewToggle, { gridPreference } from "./ViewToggle.svelte";
-  import { commands, type Group, type Sort, type Tag_Serialize as Tag, type Track_Serialize as Track, type TrackDetail_Serialize as Detail } from "../bindings";
-  import TagEditor from "./TagEditor.svelte";
+  import { commands, type Group, type Sort, type Tag_Serialize as Tag, type Track_Serialize as Track } from "../bindings";
+  import { dialog } from "../desk";
+  import { openMenu } from "../menu";
   import TagFilter from "./TagFilter.svelte";
   import Icon from "./Icon.svelte";
   import Cover from "./Cover.svelte";
   import GridLabel from "./GridLabel.svelte";
   import GroupLink from "./GroupLink.svelte";
-  import PlaylistDialog from "./PlaylistDialog.svelte";
   import { SvelteMap } from "svelte/reactivity";
   const checked = new SvelteMap<number,number>();
-  let destination: PlaylistDialog;
   let message = $state("");
-
-  function addSelection() {
-    void destination.open([...checked].sort((a,b) => a[1]-b[1]).map(([id]) => id));
-  }
-
-  async function relink(id: number) {
-    menu.close();
-    try {
-      if (await commands.relinkTrack(id)) { refresh(); message = "Song relinked."; }
-    } catch { message = "Couldn’t relink this file. Rescan and try again."; }
-  }
+  const selection = () => [...checked].sort((a, b) => a[1] - b[1]).map(([id]) => id);
+  const done = () => checked.clear();
   import { player, send } from "../stores/player";
   import { halo } from "../motion";
 
   let activeId = $derived($player?.track?.id);
   let playing = $derived($player?.status === "Playing");
   let selected = $state<number>();
-  let menu: HTMLDialogElement;
-  let target = $state<Track>();
 
   function play(id: number) {
     selected = id;
     void send(commands.playContext({ View: { view, start: id } }));
   }
 
-  function actions(track: Track) {
-    target = track;
-    menu.showModal();
+  // The menu acts on the whole selection when it opens on one of its songs.
+  function actions(event: MouseEvent, track: Track) {
+    const several = checked.size > 1 && checked.has(track.id);
+    if (!several) selected = track.id;
+    openMenu(event, several ? { kind: "songs", ids: selection(), title: "Selected songs", done }
+      : { kind: "songs", ids: [track.id], title: track.title, subtitle: track.artist, missing: track.missing, done: checked.has(track.id) ? done : undefined });
   }
 
-  let { folder, subfolder, group, revision, scanning, refresh, initialTag }: {
+  let { folder, subfolder, group, revision, scanning, initialTag }: {
     initialTag?: number;
-    refresh: () => void;
     folder: number | null; subfolder: string; group: Group | null; revision: number; scanning: boolean
   } = $props();
-  let editor: TagEditor;
   let tags = $state.raw<Tag[]>([]);
   let tagIds = $state<number[]>(untrack(() => initialTag ? [initialTag] : []));
   let matchAll = $state(false);
@@ -56,7 +45,7 @@
     try { tags = await commands.getTags({ Tracks: [] }); }
     catch { message = "Couldn’t load tags."; }
   }
-  onMount(() => { void loadTags(); });
+  $effect(() => { void revision; void loadTags(); });
   async function selectAll() {
     const current = view;
     try {
@@ -110,8 +99,6 @@
   let rows = $state.raw<Track[]>([]);
   let offset = $state(0);
   let failure = $state("");
-  let dialog: HTMLDialogElement;
-  let detail = $state<Detail | null>();
 
   // Anchor the first visible song when the layout or number of columns changes.
   let previous: { columns: number; rowHeight: number } | undefined;
@@ -175,15 +162,7 @@
     return () => { current = false; };
   });
 
-  async function inspect(id: number) {
-    detail = undefined;
-    dialog.showModal();
-    try {
-      detail = await commands.getTrackDetail(id);
-    } catch {
-      detail = null;
-    }
-  }
+  const inspect = (id: number) => dialog.set({ at: "details", id });
 
   function duration(ms: number | null) {
     if (!ms) return "—";
@@ -213,16 +192,14 @@
     <Icon name="play" />{query || tagIds.length ? "Play results" : folder ? "Play folder" : "Play all"}
   </button>
 </div>
-<PlaylistDialog bind:this={destination} saved={(_,name) => { checked.clear(); message = `Added to ${name}`; }} />
-<TagEditor bind:this={editor} saved={() => {
-  checked.clear(); message = "Tags saved."; refresh(); void loadTags();
-}} />
 {#if checked.size}
   <div class="selection">
     {checked.size} selected
     {#if total && total > checked.size}<button onclick={selectAll}>Select all {total}</button>{/if}
-    <button onclick={() => editor.open({ Tracks: [...checked.keys()] })}><Icon name="tags" />Edit tags</button>
-    <button onclick={addSelection}><Icon name="playlists" />Add to playlist</button>
+    <button onclick={() => dialog.set({ at: "playlist", ids: selection(), done })}><Icon name="playlists" />Add to playlist</button>
+    <button onclick={() => dialog.set({ at: "edit", ids: selection(), done })}><Icon name="edit" />Edit file tags</button>
+    <button onclick={() => dialog.set({ at: "tags", target: { Tracks: selection() }, done })}><Icon name="tags" />Custom tags</button>
+    <button title="More actions" aria-label="More actions" onclick={e => openMenu(e, { kind: "songs", ids: selection(), title: "Selected songs", done })}><Icon name="more" /></button>
     <button onclick={() => checked.clear()}>Clear</button>
   </div>
 {:else if message}
@@ -248,7 +225,7 @@
         style:grid-template-columns="repeat({columns}, minmax(0, 1fr))">
         {#each rows as track, i (track.id)}
           {@const current = activeId === track.id}
-          <div class="row" class:missing={track.missing} class:current class:selected={selected === track.id}
+          <div class="row" role="group" oncontextmenu={e => actions(e, track)} class:missing={track.missing} class:current class:selected={selected === track.id}
             style:grid-column={i === 0 ? offset % columns + 1 : undefined} style:height="{rowHeight}px">
             <input type="checkbox" aria-label="Select {track.title}" checked={checked.has(track.id)}
               onchange={e => { if (e.currentTarget.checked) checked.set(track.id, offset+i); else checked.delete(track.id); }} />
@@ -258,7 +235,7 @@
               <Cover id={track.id} size={34} tile={$tiles} />
               <span class="overlay"><Icon name={current && playing ? "pause" : "play"} /></span>
             </button>
-            <div class="grid song" role="group" oncontextmenu={e => { e.preventDefault(); actions(track); }}>
+            <div class="grid song" role="group" >
               <button class="title" title={track.title} aria-pressed={selected === track.id}
                 onclick={e => {
                   selected = track.id;
@@ -281,7 +258,7 @@
               </span>
               <span class="duration">{duration(track.duration_ms)}</span>
             </div>
-            <button class="action" title="Song actions" aria-label="Actions for {track.title}" onclick={() => actions(track)}>
+            <button class="action" title="Song actions" aria-label="Actions for {track.title}" onclick={e => actions(e, track)}>
               <Icon name="more" />
             </button>
           </div>
@@ -291,57 +268,7 @@
   {/if}
 </div>
 
-<dialog bind:this={menu} class="actions" aria-label="Song actions">
-  <button class="close" aria-label="Close actions" onclick={() => menu.close()}><Icon name="close" /></button>
-  {#if target}
-    {@const song = target}
-    <h2>{song.title}</h2>
-    <p><GroupLink name={song.artist} close={() => menu.close()} /></p>
-    <button onclick={() => { menu.close(); void editor.open({ Tracks:[song.id] }); }}><Icon name="tags" />Edit tags</button>
-    <button onclick={() => { menu.close(); void destination.open([song.id]); }}><Icon name="playlists" />Add to playlist</button>
-    {#if song.missing}<button disabled={scanning} onclick={() => relink(song.id)}><Icon name="folder" />Relink file…</button>{/if}
-    <button disabled={song.missing} onclick={() => { menu.close(); void send(commands.playTrack(song.id)); }}><Icon name="play" />Play only this song</button>
-    {#if song.album}
-      <button onclick={() => { menu.close(); void send(commands.playContext({ Album: song.id })); }}><Icon name="music" />Play album</button>
-    {/if}
-    <button disabled={song.missing} onclick={() => { menu.close(); void send(commands.queueAdd(song.id, true)); }}><Icon name="next" />Play next</button>
-    <button disabled={song.missing} onclick={() => { menu.close(); void send(commands.queueAdd(song.id, false)); }}><Icon name="add" />Add to queue</button>
-    <button onclick={() => { menu.close(); void inspect(song.id); }}><Icon name="info" />Song details</button>
-  {/if}
-</dialog>
-
-<dialog bind:this={dialog} aria-label="Song details">
-  <button class="close" aria-label="Close details" onclick={() => dialog.close()}><Icon name="close" /></button>
-  {#if detail}
-    <h2>{detail.track.title}</h2>
-    <p><GroupLink name={detail.track.artist} close={() => dialog.close()} /></p>
-    {#if detail.track.missing}<p>This file is missing.</p>{/if}
-    {#if detail.track.tag_error}<p>Couldn’t read tags: {detail.track.tag_error}</p>{/if}
-    <dl>
-      <dt>Custom tags</dt><dd>{detail.track.custom_tags.split("\n").join(" · ") || "—"}</dd>
-      <dt>Album</dt><dd>
-        {#if detail.track.album}
-          <GroupLink name={detail.track.album} artists="" close={() => dialog.close()} />
-        {:else}—{/if}
-      </dd>
-      <dt>Album artist</dt><dd>{detail.album_artist || "—"}</dd>
-      <dt>Track / disc</dt><dd>{detail.track_no ?? "—"} / {detail.disc_no ?? "—"}</dd>
-      <dt>Genre</dt><dd>{detail.genre || "—"}</dd>
-      <dt>Release year</dt><dd>{detail.year ?? "—"}</dd>
-      <dt>Duration</dt><dd>{duration(detail.track.duration_ms)}</dd>
-      <dt>Added</dt><dd>{new Date((detail.date_added ?? 0) * 1000).toLocaleString()}</dd>
-      <dt>Modified</dt><dd>{new Date((detail.modified ?? 0) * 1000).toLocaleString()}</dd>
-      <dt>Size</dt><dd>{detail.size?.toLocaleString()} bytes</dd>
-      <dt>File</dt><dd>{detail.path}</dd>
-    </dl>
-  {:else}
-    <p>{detail === null ? "Couldn’t load this song." : "Loading…"}</p>
-  {/if}
-</dialog>
-
 <style>
-  .actions { width: min(320px, 75vw); }
-  .actions button:not(.close) { display: flex; width: 100%; justify-content: start; gap: 14px; }
   .play-all { color: var(--link); margin-left: auto; }
   .sorting { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 9px; }
   .sorting button { padding: 8px; color: var(--link); }
@@ -383,9 +310,6 @@
   .duration { text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; }
   .missing { opacity: .65; }
   em { font-style: normal; font-size: 12px; margin-right: 5px; color: var(--warn); }
-  dl { display: grid; grid-template-columns: 105px minmax(0,1fr); gap: 12px; font-size: 14px; }
-  dt { color: var(--muted); }
-  dd { margin: 0; }
   @media(max-width: 810px) {
     .grid { grid-template-columns: minmax(0,1.3fr) minmax(0,1fr) 45px; gap: 8px; padding-inline: 4px; }
     .album { display: none; }

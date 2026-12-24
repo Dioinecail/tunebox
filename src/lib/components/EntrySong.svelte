@@ -1,15 +1,18 @@
 <script lang="ts">
+  import { openMenu, type Target } from "../menu";
   import Cover from "./Cover.svelte";
   import GridLabel from "./GridLabel.svelte";
   import GroupLink from "./GroupLink.svelte";
 
-  let { id, number, title, artist, play, unavailable, path, close, tile = false }: {
+  let { id, number, title, artist, play, unavailable, path, close, tile = false, target }: {
     id: number; number: number; title: string; artist: string; play: () => void;
     unavailable: boolean; path?: string; close?: () => void; tile?: boolean;
+    /** What the menu acts on instead, such as a selection. */
+    target?: Target;
   } = $props();
 </script>
 
-<div class="song" class:tile>
+<div class="song" class:tile role="group" oncontextmenu={e => openMenu(e, target ?? { kind: "songs", ids: [id], title, subtitle: artist, missing: unavailable })}>
   <span>{number}</span>
   <Cover {id} {tile} />
   <div class="text">

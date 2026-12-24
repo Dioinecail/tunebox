@@ -18,6 +18,9 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 
+/// The media keys. They belong to a window and are replaced along with it.
+pub type Media = Arc<Mutex<Option<MediaControls>>>;
+
 // Keep the paths on the native side. The webview may accept only the latest
 // Explorer drop, and only once.
 #[derive(Default)]
@@ -212,4 +215,36 @@ pub fn update_media(
         Status::Paused => MediaPlayback::Paused { progress },
         Status::Stopped => MediaPlayback::Stopped,
     })
+}
+
+/// Open a search page in the default browser. The address is fixed, so typed
+/// words can only ever become its query.
+pub fn browse(page: &str, words: &str) -> bool {
+    let mut address = format!("{page}?q=");
+    for byte in words.bytes() {
+        if byte.is_ascii_alphanumeric() {
+            address.push(byte as char);
+        } else {
+            address.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    #[cfg(windows)]
+    {
+        use windows::{
+            Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
+            core::{HSTRING, w},
+        };
+        let address = HSTRING::from(address);
+        // Values above 32 mean success.
+        let result =
+            unsafe { ShellExecuteW(None, w!("open"), &address, None, None, SW_SHOWNORMAL) };
+        result.0 as usize > 32
+    }
+    #[cfg(not(windows))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(address)
+            .spawn()
+            .is_ok()
+    }
 }

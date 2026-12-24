@@ -1,9 +1,14 @@
 mod folder;
 
 use super::{Library, metadata};
-use image::{ImageReader, Limits, codecs::jpeg::JpegEncoder, imageops::FilterType};
+use image::{
+    DynamicImage, ImageDecoder, ImageReader, Limits, codecs::jpeg::JpegEncoder,
+    imageops::FilterType, metadata::Orientation,
+};
 use lofty::{config::ParseOptions, picture::PictureType, prelude::*, probe::Probe};
 use rusqlite::OptionalExtension;
+use serde::Serialize;
+use specta::Type;
 use std::{
     collections::HashSet,
     fs,
@@ -18,6 +23,8 @@ use tokio::sync::oneshot;
 
 const MAX_BYTES: u64 = 16 * 1024 * 1024;
 const SIZES: [u32; 2] = [64, 300];
+const MAX_SIDE: u32 = 1600;
+const MAX_EMBEDDED: usize = 4 * 1024 * 1024;
 
 struct Cache {
     library: Arc<Library>,
@@ -33,7 +40,18 @@ enum Job {
     Clean,
 }
 
+/// A picture ready to go into song files, and to show before it does.
+#[derive(Clone, Debug, Serialize, Type)]
+pub struct CoverPreview {
+    pub hash: String,
+    pub path: String,
+    pub width: u32,
+    pub height: u32,
+    pub size: u32,
+}
+
 pub struct Artwork {
+    dir: PathBuf,
     visible: SyncSender<Job>,
     playing: SyncSender<Job>,
     albums: SyncSender<Job>,
@@ -41,9 +59,10 @@ pub struct Artwork {
 
 impl Artwork {
     pub fn start(library: Arc<Library>, dir: PathBuf) -> std::io::Result<Self> {
+        forget_previews(&dir);
         let cache = Arc::new(Cache {
             library,
-            dir,
+            dir: dir.clone(),
             folders: Default::default(),
             gate: RwLock::new(()),
         });
@@ -81,12 +100,25 @@ impl Artwork {
             Ok(tx)
         };
         let result = Self {
+            dir,
             visible: worker("cover-list", false)?,
             playing: worker("cover-player", true)?,
             albums: worker("cover-album", true)?,
         };
         result.clean();
         Ok(result)
+    }
+
+    /// Turn a picture into the JPEG that would be written to the songs.
+    pub fn prepare(&self, bytes: &[u8]) -> Option<CoverPreview> {
+        prepare(&self.dir, bytes)
+    }
+
+    pub fn prepared(&self, hash: &str) -> Option<Vec<u8>> {
+        if !valid(hash) {
+            return None;
+        }
+        fs::read(preview_file(&self.dir, hash)).ok()
     }
 
     pub fn clean(&self) {
@@ -113,6 +145,77 @@ fn stamp(path: &Path) -> Option<(u64, i64)> {
 
 fn valid(hash: &str) -> bool {
     hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn preview_file(dir: &Path, hash: &str) -> PathBuf {
+    dir.join(format!("preview-{hash}.jpg"))
+}
+
+fn forget_previews(dir: &Path) {
+    for item in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = item.file_name();
+        if name
+            .to_str()
+            .and_then(|name| name.strip_prefix("preview-")?.strip_suffix(".jpg"))
+            .is_some_and(valid)
+        {
+            let _ = fs::remove_file(item.path());
+        }
+    }
+}
+
+fn limits() -> Limits {
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(8192);
+    limits.max_image_height = Some(8192);
+    limits.max_alloc = Some(96 * 1024 * 1024);
+    limits
+}
+
+fn prepare(dir: &Path, bytes: &[u8]) -> Option<CoverPreview> {
+    if bytes.is_empty() || bytes.len() as u64 > MAX_BYTES {
+        return None;
+    }
+    let mut reader = ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?;
+    let format = reader.format();
+    reader.limits(limits());
+    let mut decoder = reader.into_decoder().ok()?;
+    let turn = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    let mut image = DynamicImage::from_decoder(decoder).ok()?;
+    // Every song on the album carries a copy, so don't keep huge scans.
+    let fits = image.width().max(image.height()) <= MAX_SIDE && bytes.len() <= MAX_EMBEDDED;
+    let mut jpeg = Vec::new();
+    if format == Some(image::ImageFormat::Jpeg) && fits && turn == Orientation::NoTransforms {
+        jpeg.extend(bytes);
+    } else {
+        // Phone photos are often stored sideways with a note to turn them.
+        image.apply_orientation(turn);
+        if image.width().max(image.height()) > MAX_SIDE {
+            image = image.resize(MAX_SIDE, MAX_SIDE, FilterType::Lanczos3);
+        }
+        JpegEncoder::new_with_quality(&mut jpeg, 92)
+            .encode_image(&image.to_rgb8())
+            .ok()?;
+    }
+    let hash = blake3::hash(&jpeg).to_hex().to_string();
+    let path = preview_file(dir, &hash);
+    if !path.is_file() {
+        fs::create_dir_all(dir).ok()?;
+        let mut temp = tempfile::NamedTempFile::new_in(dir).ok()?;
+        std::io::Write::write_all(&mut temp, &jpeg).ok()?;
+        if temp.persist_noclobber(&path).is_err() && !path.is_file() {
+            return None;
+        }
+    }
+    Some(CoverPreview {
+        hash,
+        path: path.to_string_lossy().into_owned(),
+        width: image.width(),
+        height: image.height(),
+        size: jpeg.len() as u32,
+    })
 }
 
 impl Cache {
@@ -155,11 +258,7 @@ impl Cache {
         let mut reader = ImageReader::new(Cursor::new(bytes))
             .with_guessed_format()
             .ok()?;
-        let mut limits = Limits::default();
-        limits.max_image_width = Some(8192);
-        limits.max_image_height = Some(8192);
-        limits.max_alloc = Some(96 * 1024 * 1024);
-        reader.limits(limits);
+        reader.limits(limits());
         let image = reader.decode().ok()?;
         fs::create_dir_all(&self.dir).ok()?;
         if full && !preview.is_file() {
@@ -364,6 +463,34 @@ mod tests {
         picture::Picture,
         tag::{Tag, TagType},
     };
+
+    #[test]
+    fn chosen_covers_become_reasonable_jpegs() {
+        let dir = tempfile::tempdir().unwrap();
+        let encode = |width, height, format| {
+            let mut out = Cursor::new(Vec::new());
+            image::RgbImage::from_pixel(width, height, image::Rgb([20, 120, 90]))
+                .write_to(&mut out, format)
+                .unwrap();
+            out.into_inner()
+        };
+        let small = encode(300, 200, image::ImageFormat::Jpeg);
+        let kept = prepare(dir.path(), &small).unwrap();
+        // A picture that already fits goes in untouched.
+        assert_eq!(fs::read(&kept.path).unwrap(), small);
+        assert_eq!((kept.width, kept.height), (300, 200));
+        let large = prepare(dir.path(), &encode(4000, 2000, image::ImageFormat::Png)).unwrap();
+        assert_eq!((large.width, large.height), (1600, 800));
+        let bytes = fs::read(&large.path).unwrap();
+        assert_eq!(
+            image::guess_format(&bytes).unwrap(),
+            image::ImageFormat::Jpeg
+        );
+        assert!(prepare(dir.path(), b"<html>Not found</html>").is_none());
+        fs::write(dir.path().join("mine.jpg"), b"x").unwrap();
+        forget_previews(dir.path());
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
 
     #[test]
     fn a_screenful_of_large_covers_all_arrive() {

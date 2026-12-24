@@ -9,31 +9,47 @@
   import LevelRing from "./LevelRing.svelte";
   import Timeline from "./Timeline.svelte";
   import Transport from "./Transport.svelte";
-  import SlidingTabs from "./SlidingTabs.svelte";
   import Visualizer from "./Visualizer.svelte";
+  import VisualPicker from "./VisualPicker.svelte";
   import InkButton from "./InkButton.svelte";
-  import { visual, visuals } from "../visuals";
+  import { bare, visual, visuals } from "../visuals";
 
   let { close }: { close: () => void } = $props();
   let dialog: HTMLDialogElement;
   let idle = $state(false);
+  let picking = $state(false);
+  let name = $derived(visuals.find(([id]) => id === $visual)![1]);
+  let opener = $state<HTMLButtonElement>();
   let timer = 0;
   let track = $derived($player?.track);
   let playing = $derived($player?.status === "Playing");
   function stir() {
     idle = false;
     clearTimeout(timer);
-    timer = window.setTimeout(() => idle = playing && !dialog.querySelector(":focus-visible"), 3200);
+    timer = window.setTimeout(() => idle = playing && !picking && !dialog.querySelector(":focus-visible"), 3200);
+  }
+  function key(event: KeyboardEvent) {
+    stir();
+    if (event.key === "Escape" && picking) { event.preventDefault(); picking = false; opener?.focus(); }
+    else if (event.key.toLowerCase() === "f" && !event.ctrlKey && !event.altKey && !event.metaKey && !$still) bare.update(on => !on);
+  }
+  function press(event: PointerEvent) {
+    if (picking && !(event.target as Element).closest(".swap")) picking = false;
   }
   onMount(() => { dialog.showModal(); stir(); return () => clearTimeout(timer); });
 </script>
 
-<dialog class="stage" class:idle bind:this={dialog} aria-label="Visualizer" onclose={close} onpointermove={stir} onkeydown={stir}>
+<dialog class="stage" class:idle class:bare={$bare && !$still} bind:this={dialog} aria-label="Visualizer" onclose={close} onpointermove={stir} onkeydown={key} onpointerdown={press}>
   {#if !$still}<Visualizer mode="stage" {playing} />{/if}
-  {#if !$still}<div class="swap controls"><SlidingTabs tabs={visuals} bind:value={$visual} label="Visualizer" /><InkButton /></div>{/if}
+  {#if !$still}<div class="swap controls">
+    <button class="pick" bind:this={opener} title="Choose a visualizer (V for the next)" aria-expanded={picking} onclick={() => { picking = !picking; stir(); }}>{name}<span class:open={picking}><Icon name="down" /></span></button>
+    <InkButton />
+    <button class="pick" title="Show only the visualizer (F)" aria-pressed={$bare} onclick={() => bare.update(on => !on)}>Visualizer only</button>
+    {#if picking}<div class="panel" transition:fly={{ y: -8, duration: 160 }}><VisualPicker /></div>{/if}
+  </div>{/if}
   <button class="exit controls" title="Close (Esc)" aria-label="Close visualizer" onclick={() => dialog.close()}><Icon name="down" /></button>
   <div class="center">
-    <div class="record"><LevelRing /><Disc id={track?.id} {playing} size="70%" picture /></div>
+    {#if !$bare || $still}<div class="record"><LevelRing /><Disc id={track?.id} {playing} size="70%" picture /></div>{/if}
     {#key track?.id}
       <div class="song" in:fly={{ y: 22, duration: $still ? 0 : 420 }}>
         <h1>{track?.title ?? "Nothing playing"}</h1>
@@ -62,5 +78,19 @@
   .idle .controls { opacity: 0; }
   .idle { cursor: none; }
   .swap { display: flex; align-items: center; gap: 10px; position: absolute; z-index: 2; top: 18px; left: 18px; right: 76px; }
+  .pick { padding: 12px 16px; border-radius: 99px; border: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 62%, transparent); font-weight: 620; white-space: nowrap; }
+  .pick[aria-pressed=true] { border-color: var(--accent); }
+  .pick span { display: grid; width: 16px; transition: rotate .2s; }
+  .pick span :global(svg) { width: 100%; height: auto; }
+  .pick span.open { rotate: 180deg; }
+  .panel { position: absolute; top: calc(100% + 10px); left: 0; width: min(720px, calc(100vw - 36px)); max-height: calc(100vh - 100px); overflow: auto; box-sizing: border-box; padding: 18px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); box-shadow: 0 24px 70px #000a; }
+  /* Only the picture: the song sits small in a corner and the controls come when needed. */
+  .bare .center { justify-content: flex-end; align-items: flex-start; }
+  .bare .center::before { top: auto; bottom: 0; left: 0; translate: none; width: 100%; height: 190px; background: linear-gradient(transparent, color-mix(in srgb, var(--bg) 88%, transparent)); }
+  .bare.idle .center::before { opacity: 0; }
+  .bare .song { align-items: flex-start; text-align: left; font-size: 15px; transition: opacity .6s; }
+  .bare.idle .song { opacity: 0; }
+  .bare h1 { font-size: 26px; }
+  .bare .bottom { width: 100%; }
   .exit { position: absolute; z-index: 2; top: 18px; right: 18px; padding: 12px; border-radius: 50%; color: var(--text); background: color-mix(in srgb, var(--bg) 60%, transparent); }
 </style>

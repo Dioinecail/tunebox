@@ -18,6 +18,7 @@
   import type { TransitionConfig } from "svelte/transition";
   import { commands, type AlbumRow_Serialize as AlbumRow, type Track_Serialize as Track } from "../bindings";
   import { coverUrl, tint } from "../covers";
+  import { openMenu } from "../menu";
   import { still } from "../motion";
   import { album, playGroup, shuffleGroup, songs, time, view } from "../play";
   import { player, send } from "../stores/player";
@@ -54,6 +55,7 @@
     if (track.id === current) void send(playing ? commands.pause() : commands.resume());
     else void playGroup(album(row.name), track.id);
   }
+  const menu = (event: MouseEvent) => openMenu(event, { kind: "group", group: album(row.name, row.artists), cover: row.cover_id, count: row.songs });
   // Uncover from the top at the same rate as the rows below move away.
   function unfold(_: Element, { duration }: { duration: number }): TransitionConfig {
     const slide = (t: number) => 1 - (1 - t) ** 3.4;
@@ -65,9 +67,9 @@
   style:--art={color || "color-mix(in oklab, var(--primary) 50%, var(--bg))"} style:--notch="{notch}px" in:unfold={{ duration: 460 }} out:unfold={{ duration: 340 }}>
   <span class="point"></span>
   <div class="panel">
-    <div class="sleeve"><Sleeve id={row.cover_id} out={shown} playing={here && playing} /></div>
+    <div class="sleeve" role="presentation" oncontextmenu={menu}><Sleeve id={row.cover_id} out={shown} playing={here && playing} /></div>
     <div class="body">
-      <header>
+      <header role="group" aria-label="Album" oncontextmenu={menu}>
         <div>
           <h2 title={row.name}>{row.name || "Unknown Album"}</h2>
           <p title={row.artists}>{row.artists}</p>
@@ -75,14 +77,16 @@
         </div>
         <button class="play" aria-label="Play {row.name}" onclick={() => playGroup(album(row.name))}><Icon name="play" /><span>Play</span></button>
         <button class="shuffle" title="Shuffle this album" aria-label="Shuffle {row.name}" onclick={() => shuffleGroup(album(row.name))}><Icon name="shuffle" /></button>
-        <button title="Open album page to edit tags or select songs" aria-label="Open album page" onclick={page}><Icon name="open" /></button>
+        <button title="Edit tags, find a cover, add to a playlist…" aria-label="Actions for {row.name}" onclick={menu}><Icon name="more" /></button>
+        <button title="Open the album page to select songs" aria-label="Open album page" onclick={page}><Icon name="open" /></button>
         <button title="Close (Esc)" aria-label="Close {row.name}" onclick={close}><Icon name="close" /></button>
       </header>
       {#if failed}<p role="alert">Couldn’t load this album.</p>{/if}
       <ol style:grid-template="repeat({layout.lines}, {LINE}px) / repeat({layout.columns}, minmax(0, 1fr))">
         {#each tracks as track, i (track.id)}
           <li style:--i={Math.min(i, 16)}>
-            <button class:current={track.id === current} disabled={track.missing} title="{track.title} · {track.artist}" onclick={() => play(track)}>
+            <button class:current={track.id === current} disabled={track.missing} title="{track.title} · {track.artist}" onclick={() => play(track)}
+              oncontextmenu={e => openMenu(e, { kind: "songs", ids: [track.id], title: track.title, subtitle: track.artist })}>
               <span class="number">
                 {#if track.id === current && playing}<i class="bars"><b></b><b></b><b></b></i>{:else}<span>{i + 1}</span><Icon name="play" />{/if}
               </span>

@@ -1,5 +1,6 @@
 mod eq;
 mod playlists;
+mod songs;
 mod tags;
 use crate::services::library::{AlbumRow, Browse, Category, GroupRow, QueueRow, home::Home};
 use crate::services::library::{Folder, Library as LibraryService, Progress, Track, TrackDetail};
@@ -43,8 +44,9 @@ fn set_repeat(player: State<'_, Player>, mode: Repeat) -> Result<(), CommandErro
     dispatch(&player, Command::Repeat(mode))
 }
 #[tauri::command]
-fn queue_add(player: State<'_, Player>, id: u32, next: bool) -> Result<(), CommandError> {
-    dispatch(&player, Command::Add(TrackRef::Local(id), next))
+fn queue_add(player: State<'_, Player>, ids: Vec<u32>, next: bool) -> Result<(), CommandError> {
+    let tracks = ids.into_iter().map(TrackRef::Local).collect();
+    dispatch(&player, Command::Add(tracks, next))
 }
 #[tauri::command]
 fn queue_remove(player: State<'_, Player>, key: u32) -> Result<(), CommandError> {
@@ -394,6 +396,8 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
         tags::delete_tag,
         playlists::get_playlists,
         playlists::import_playlist,
+        playlists::musicbee_playlists,
+        playlists::import_playlists,
         playlists::export_playlist,
         playlists::playlist_entries,
         playlists::create_playlist,
@@ -411,6 +415,18 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
         get_children,
         count_tracks,
         get_track_detail,
+        songs::get_details,
+        songs::edit_songs,
+        songs::pick_cover,
+        songs::fetch_cover,
+        songs::find_releases,
+        songs::match_release,
+        songs::find_songs,
+        songs::get_lyrics,
+        songs::search_lyrics,
+        songs::choose_lyrics,
+        songs::embed_lyrics,
+        songs::search_web,
         play_track,
         play_context,
         next,

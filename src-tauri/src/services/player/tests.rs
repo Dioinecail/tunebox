@@ -131,7 +131,7 @@ fn full_context_album_and_session_restore() {
 
     let player = Player::start(library.clone(), 30, |_, _| {}).unwrap();
     for id in [1, 2, 1, 3] {
-        player.send(Command::Add(TrackRef::Local(id), false));
+        player.send(Command::Add(vec![TrackRef::Local(id)], false));
     }
     player.send(Command::Shuffle(true));
     player.send(Command::Repeat(Repeat::All));
@@ -213,7 +213,7 @@ fn queue_playback() {
     player.send(Command::Seek(2600));
     expect(0);
     let track = player.entries(0, 1)[0].track;
-    player.send(Command::Add(track, true));
+    player.send(Command::Add(vec![track], true));
     player.send(Command::Next);
     expect(1);
     player.send(Command::Pause);
@@ -391,4 +391,205 @@ fn windows_playback() {
     wait(&|s| s.status == Status::Playing);
     player.send(Command::Stop);
     wait(&|s| s.status == Status::Stopped && s.position_ms == 0);
+}
+
+#[test]
+fn saving_never_waits_for_a_busy_database() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Arc::new(Mutex::new(crate::db::open(dir.path()).unwrap()));
+    let library = Arc::new(Library::new(dir.path(), db.clone()).unwrap());
+    let engine = |queue| Engine {
+        worker: preload::Worker::start(library.clone()).unwrap(),
+        store: persistence::Store::start(library.clone()).unwrap(),
+        disconnected: false,
+        library: library.clone(),
+        state: Player::start(library.clone(), 20, |_, _| {})
+            .unwrap()
+            .snapshot(),
+        session: None,
+        queue,
+        listen: Listen::default(),
+        spectrum: Spectrum::default(),
+    };
+    let mut queue = Queue::default();
+    queue.replace((1..=5).map(TrackRef::Local).collect(), Some(2));
+    let mut player = engine(queue);
+    player.state.status = Status::Paused;
+    let (tx, rx) = mpsc::channel();
+    {
+        let busy = db.lock().unwrap();
+        let start = Instant::now();
+        player.save(true).unwrap();
+        player.state.eq.enabled = true;
+        player.store.equalizer(&player.state.eq);
+        for position in 1..=100 {
+            player.state.position_ms = position;
+            player.save(false).unwrap();
+        }
+        player.store.flush(tx);
+        assert!(start.elapsed() < Duration::from_millis(500));
+        assert!(rx.recv_timeout(Duration::from_millis(50)).is_err());
+        drop(busy);
+    }
+    rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    // The queue came with the first note, the position with the last.
+    let (saved, position, _) = persistence::load(&library, 20).unwrap();
+    assert_eq!(saved.entries().len(), 5);
+    assert_eq!(saved.current(), player.queue.current());
+    assert_eq!(position, 100);
+    assert!(EqState::restore(&library).unwrap().enabled);
+    // Closing right after a change still keeps it.
+    player.state.position_ms = 4242;
+    player.save(false).unwrap();
+    drop(player);
+    assert_eq!(persistence::load(&library, 20).unwrap().1, 4242);
+}
+
+/// Plays silently under different kinds of stress. The sound may never run out.
+/// Point SOAK_MUSIC at a folder with a few hundred songs.
+#[test]
+#[ignore = "Requires SOAK_MUSIC and a Windows output device. Renders silence for 40 seconds."]
+fn soak() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let _ = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::WARN)
+        .try_init();
+    let music = std::path::PathBuf::from(std::env::var("SOAK_MUSIC").unwrap());
+    let dir = tempfile::tempdir().unwrap();
+    let db = Arc::new(Mutex::new(crate::db::open(dir.path()).unwrap()));
+    let library = Arc::new(Library::new(dir.path(), db.clone()).unwrap());
+    library.add(&music).unwrap();
+    library.scan(|_| {}).unwrap();
+    let started = Instant::now();
+    output::endpoints();
+    println!("Looked at the outputs in {:?}", started.elapsed());
+
+    let until = |stop: &AtomicBool, step: &dyn Fn()| {
+        while !stop.load(Ordering::Relaxed) {
+            step();
+        }
+    };
+    let calm = |_: &AtomicBool| {};
+    let devices = |stop: &AtomicBool| {
+        until(stop, &|| {
+            output::endpoints();
+        });
+    };
+    let processor = |stop: &AtomicBool| until(stop, &std::hint::spin_loop);
+    let database = |stop: &AtomicBool| {
+        until(stop, &|| {
+            let held = db.lock().unwrap();
+            std::thread::sleep(Duration::from_millis(1500));
+            drop(held);
+            std::thread::sleep(Duration::from_millis(300));
+        });
+    };
+    let scan = |stop: &AtomicBool| {
+        until(stop, &|| {
+            library
+                .write()
+                .unwrap()
+                .execute("UPDATE tracks SET mtime=0, content_hash=NULL", [])
+                .unwrap();
+            library.scan(|_| {}).unwrap();
+        });
+    };
+    type Stress<'a> = &'a (dyn Fn(&AtomicBool) + Sync);
+    let cases: [(&str, usize, Stress); 5] = [
+        ("calm", 1, &calm),
+        ("looking at devices", 1, &devices),
+        ("busy processor", 48, &processor),
+        ("busy database", 1, &database),
+        ("scanning", 1, &scan),
+    ];
+    let mut total = 0;
+    for (name, threads, stress) in cases {
+        let player = Player::start(library.clone(), 0, |_, _| {}).unwrap();
+        player.send(Command::Context(Context::View {
+            view: Browse::default(),
+            start: None,
+        }));
+        std::thread::sleep(Duration::from_secs(1));
+        let before = player.snapshot();
+        let stop = AtomicBool::new(false);
+        let after = std::thread::scope(|scope| {
+            for _ in 0..threads {
+                scope.spawn(|| stress(&stop));
+            }
+            std::thread::sleep(Duration::from_secs(7));
+            let state = player.snapshot();
+            stop.store(true, Ordering::Relaxed);
+            state
+        });
+        let dry = after.underruns - before.underruns;
+        println!(
+            "{name}: ran dry {dry} times, played {} of 7000 ms",
+            after.position_ms - before.position_ms
+        );
+        assert!(after.status == Status::Playing, "{:?}", after.error);
+        total += dry;
+        player.send(Command::Stop);
+        player.flush();
+    }
+    assert_eq!(total, 0);
+}
+
+/// One second of silent MP3 is about 38 frames of 417 bytes.
+fn silent_mp3(frames: usize) -> Vec<u8> {
+    let mut frame = vec![0; 417];
+    frame[..4].copy_from_slice(&[0xff, 0xfb, 0x90, 0x64]);
+    frame.repeat(frames)
+}
+
+fn decoded_seconds(path: &std::path::Path) -> std::result::Result<f64, String> {
+    let mut source = decoder::Source::open(path, 44100).map_err(|e| e.to_string())?;
+    let mut frames = 0;
+    while !source.eof {
+        source.decode_packet().map_err(|e| e.to_string())?;
+        frames += source.pending.len();
+        source.pending.clear();
+    }
+    Ok(frames as f64 / 44100.)
+}
+
+#[test]
+fn a_damaged_spot_does_not_end_the_song() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("song.mp3");
+    let mut song = silent_mp3(800);
+    std::fs::write(&path, &song).unwrap();
+    let whole = decoded_seconds(&path).unwrap();
+    assert!(whole > 20., "{whole}");
+    // Ten frames whose contents make no sense, in the middle of the song.
+    for frame in song.chunks_mut(417).skip(300).take(10) {
+        frame[4..].fill(0xff);
+    }
+    std::fs::write(&path, &song).unwrap();
+    let damaged = decoded_seconds(&path).unwrap();
+    assert!(damaged > whole - 1., "{damaged} of {whole}");
+    // A song without a single good frame is an error, not a silent skip.
+    for frame in song.chunks_mut(417) {
+        frame[4..].fill(0xff);
+    }
+    std::fs::write(&path, &song[..417 * 100]).unwrap();
+    assert!(decoded_seconds(&path).is_err());
+}
+
+/// Point DAMAGED_MUSIC at a folder with whole and damaged songs.
+#[test]
+#[ignore = "Requires DAMAGED_MUSIC"]
+fn damaged_songs() {
+    let folder = std::env::var("DAMAGED_MUSIC").unwrap();
+    let mut files: Vec<_> = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|f| f.unwrap().path())
+        .collect();
+    files.sort_by_key(|f| f.extension().map(|e| e.to_owned()));
+    for file in files {
+        println!(
+            "{:20} {:?}",
+            file.file_name().unwrap().to_string_lossy(),
+            decoded_seconds(&file)
+        );
+    }
 }

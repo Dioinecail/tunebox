@@ -22,7 +22,13 @@ pub(super) struct Source {
     skip_seconds: f64,
     pub pending: VecDeque<Frame>,
     pub eof: bool,
+    /// Packets in a row that could not be decoded.
+    damaged: u32,
+    readable: bool,
 }
+
+/// About ten seconds of MP3. A file with more than that in a row is broken.
+const MOST_DAMAGED: u32 = 400;
 
 impl Source {
     pub fn open(path: &Path, output_rate: u32) -> Result<Self> {
@@ -62,6 +68,8 @@ impl Source {
             skip_seconds: 0.,
             pending: VecDeque::new(),
             eof: false,
+            damaged: 0,
+            readable: false,
         })
     }
 
@@ -91,6 +99,9 @@ impl Source {
         let packet = match self.format.next_packet() {
             Ok(p) => p,
             Err(Error::IoError(e)) if e.kind() == ErrorKind::UnexpectedEof => {
+                if self.damaged > 0 && !self.readable {
+                    return Err("Nothing in this file can be played".into());
+                }
                 if let Some(c) = &mut self.convert {
                     c.finish(&mut self.pending)?;
                 }
@@ -102,7 +113,21 @@ impl Source {
         if packet.track_id() != self.id {
             return Ok(());
         }
-        let audio = self.codec.decode(&packet)?;
+        let audio = match self.codec.decode(&packet) {
+            Ok(audio) => audio,
+            // A damaged spot. The next packet usually plays fine again. Codecs
+            // describe damage in many ways, even as an unsupported feature.
+            Err(e) if self.damaged < MOST_DAMAGED => {
+                self.damaged += 1;
+                if self.damaged == 1 {
+                    tracing::warn!(%e, "Skipping damaged audio");
+                }
+                return Ok(());
+            }
+            Err(e) => return Err(e.into()),
+        };
+        self.damaged = 0;
+        self.readable = true;
         let spec = *audio.spec();
         let mut buffer = SampleBuffer::<f32>::new(audio.capacity() as u64, spec);
         buffer.copy_interleaved_ref(audio);

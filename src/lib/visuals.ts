@@ -1,5 +1,7 @@
 import { derived, get, readable, writable } from "svelte/store";
+import { originals } from "./classics";
 import { swatches } from "./covers";
+import { looks } from "./looks";
 import { still } from "./motion";
 import { blend, bytes, hex, hsl, type RGB } from "./palette";
 import { player } from "./stores/player";
@@ -7,18 +9,37 @@ import { look, saved } from "./theme";
 
 export const visuals = [
   ["ink", "Ink"], ["bars", "Bars"], ["scope", "Scope"],
-  ["stars", "Starfield"], ["tunnel", "Tunnel"], ["plasma", "Plasma"]
+  ["stars", "Starfield"], ["tunnel", "Tunnel"], ["plasma", "Plasma"],
+  ["alchemy", "Alchemy"], ["battery", "Battery"], ["ambience", "Ambience"], ["particle", "Particle"],
+  ["plenoptic", "Plenoptic"], ["spikes", "Spikes"], ["thanks", "Thanks"],
+  ["blazing", "Blazing Colors"], ["eclectic", "Eclectic Colors"], ["musical", "Musical Colors"],
+  ["gforce", "G-Force"], ["celestial", "Celestial"], ["winter", "Winter Wave"],
+  ["pixeltrip", "PixelTrip"], ["animator", "Animator"]
 ] as const;
 export type Visual = typeof visuals[number][0];
 export const visual = saved("visual", visuals.map(([id]) => id));
 
-export const sources = [["theme", "Theme"], ["cover", "Album cover"], ["random", "Random"]] as const;
+const items = visuals.map(([id, name]) => ({
+  id, name,
+  /** The colors it had in Windows Media Player, if it comes from there. */
+  colors: id in originals ? originals[id as keyof typeof originals] : id in looks ? looks[id as keyof typeof looks][0].own.ramp : undefined
+}));
+export const groups = [
+  { label: "Soulgem", items: items.filter(item => !item.colors) },
+  { label: "After Windows Media Player", items: items.filter(item => item.colors) }
+];
+
+export const sources = [["theme", "Theme"], ["original", "Original"], ["cover", "Album cover"], ["random", "Random"]] as const;
 /** Where the visualizer gets its colors. */
 export const source = saved("visual-colors", sources.map(([id]) => id));
 
 const after = <T>(list: readonly (readonly [T, string])[], id: T) => list[(list.findIndex(([key]) => key === id) + 1) % list.length][0];
 export const nextVisual = () => visual.update(id => after(visuals, id));
 export const nextSource = () => source.update(id => after(sources, id));
+
+/** The full window shows only the visualizer, without the record and controls. */
+export const bare = writable(localStorage.getItem("bare") === "on");
+bare.subscribe(on => localStorage.setItem("bare", on ? "on" : "off"));
 
 /** The visualizer behind the player can be turned off to save battery. */
 export const ambient = writable(localStorage.getItem("ambient") !== "off");

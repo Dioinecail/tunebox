@@ -1,4 +1,6 @@
 // The classic visualizers. Each returns a function that draws one frame.
+import { classics } from "./classics";
+import type { Moving } from "./looks";
 import { BANDS } from "./spectrum";
 import type { Inks, Visual } from "./visuals";
 
@@ -13,10 +15,12 @@ type View = {
   live: number;
   levels: Float32Array; wave: Float32Array;
   ink: Inks;
+  /** The visualizer's own colors if it should keep them, otherwise the ink. */
+  tones: string[];
   /** True behind the player, false in the full window. */
   strip: boolean;
 };
-type Scene = () => (view: View) => void;
+export type Scene = () => (view: View) => void;
 
 function mean(levels: Float32Array, from: number, to: number) {
   let sum = 0;
@@ -200,4 +204,4 @@ const plasma: Scene = () => {
   };
 };
 
-export const scenes: Record<Exclude<Visual, "ink">, Scene> = { bars, scope, stars, tunnel, plasma };
+export const scenes: Record<Exclude<Visual, "ink" | Moving>, Scene> = { bars, scope, stars, tunnel, plasma, ...classics };

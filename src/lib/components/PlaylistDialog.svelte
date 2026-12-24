@@ -1,59 +1,58 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import { commands, type Playlist } from "../bindings";
-  import Icon from "./Icon.svelte";
+  import { changed, places, say } from "../desk";
+  import { songs } from "../play";
+  import { loadPlaylists, playlists } from "../stores/playlists";
+  import Cover from "./Cover.svelte";
+  import Sheet from "./Sheet.svelte";
 
-  let { saved }: { saved: (id: number, name: string) => void } = $props();
-  let dialog: HTMLDialogElement;
-  let tracks = $state.raw<number[]>([]);
-  let lists = $state.raw<Playlist[]>([]);
+  let { ids, done, closed }: { ids: number[]; done?: () => void; closed: () => void } = $props();
+  let sheet: Sheet;
   let name = $state("");
   let busy = $state(false);
   let error = $state("");
-
-  export async function open(ids: number[]) {
-    tracks = ids;
-    name = error = "";
-    lists = [];
-    dialog.showModal();
-    if (ids.length) {
-      try { lists = await commands.getPlaylists(); }
-      catch { error = "Couldn’t load playlists."; }
-    }
-  }
+  onMount(() => { loadPlaylists().catch(() => error = "Couldn’t load playlists."); });
 
   async function save(list?: Playlist) {
     if (busy) return;
     busy = true;
     try {
-      if (list) await commands.addTracksToPlaylist(list.id, tracks);
-      const id = list?.id ?? await commands.createPlaylist(name, tracks);
-      dialog.close();
-      saved(id, list?.name ?? name.trim());
+      if (list) await commands.addTracksToPlaylist(list.id, ids);
+      const id = list?.id ?? await commands.createPlaylist(name, ids);
+      sheet.shut();
+      await loadPlaylists();
+      changed();
+      done?.();
+      if (!ids.length) places.playlist(id);
+      else say(`${songs(ids.length)} added to ${list?.name ?? name.trim()}`, { label: "Open", run: () => places.playlist(id) });
     } catch (e) {
       error = e === "PlaylistName" ? "Choose a different playlist name." : "Couldn’t save the playlist.";
     } finally { busy = false; }
   }
 </script>
 
-<dialog bind:this={dialog} aria-label="Playlist destination">
-  <button class="close" aria-label="Cancel" onclick={() => dialog.close()}><Icon name="close" /></button>
-  <h2>{tracks.length ? `Add ${tracks.length} ${tracks.length === 1 ? "song" : "songs"} to playlist` : "New playlist"}</h2>
+<Sheet bind:this={sheet} {closed} title={ids.length ? `Add ${songs(ids.length)} to a playlist` : "New playlist"}>
   <form onsubmit={e => { e.preventDefault(); void save(); }}>
-    <input type="text" placeholder="New playlist name" aria-label="New playlist name" maxlength="100" bind:value={name} />
-    <button class="primary" disabled={busy || !name.trim()}>{tracks.length ? "Create and add" : "Create"}</button>
+    <!-- svelte-ignore a11y_autofocus (The dialog was opened to type a name.) -->
+    <input type="text" autofocus placeholder="New playlist name" aria-label="New playlist name" maxlength="100" bind:value={name} />
+    <button class="primary" disabled={busy || !name.trim()}>{ids.length ? "Create and add" : "Create"}</button>
   </form>
   {#if error}<p role="alert">{error}</p>{/if}
-  {#each lists as list (list.id)}
-    <button class="destination" disabled={busy} onclick={() => save(list)}>
-      <Icon name="playlists" />{list.name}<small>{list.count}</small>
-    </button>
-  {/each}
-</dialog>
+  {#if ids.length}
+    {#each $playlists as list (list.id)}
+      <button class="destination" disabled={busy} onclick={() => save(list)}>
+        <Cover id={list.cover_id ?? undefined} size={34} fallback="playlists" /><span>{list.name}</span><small>{songs(list.count)}</small>
+      </button>
+    {/each}
+  {/if}
+</Sheet>
 
 <style>
-  form { display: flex; gap: 10px; margin: 20px 0; flex-wrap: wrap; }
+  form { display: flex; gap: 10px; margin: 4px 0 16px; flex-wrap: wrap; }
   input { flex: 1; min-width: 120px; }
-  .destination { width: 100%; justify-content: start; text-align: left; }
-  small { margin-left: auto; }
+  .destination { width: 100%; justify-content: start; gap: 12px; padding: 7px 10px; color: var(--text); }
+  span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  small { margin-left: auto; flex: none; color: var(--muted); }
   p { color: var(--warn); }
 </style>

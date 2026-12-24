@@ -52,7 +52,7 @@ with the new portable version. Keep `Data` in place.
   **Spin again** reshuffles them now.
 - Suggestions use the local `plays` table. A song counts as played after 30
   seconds or half its length, whichever comes first. Skips and seeks do not
-  count. Nothing leaves the computer.
+  count. Your listening history never leaves the computer.
 
 ## Using the library
 
@@ -127,6 +127,49 @@ The library and playback settings live in
 `%APPDATA%\com.cptcrabhands.tunebox\tunebox.sqlite3`. Migrations run
 in order; existing databases are backed up alongside the original before upgrades.
 
+## Right-click menus
+
+Right-click a song, album, artist, genre, playlist or a row in the queue, or use
+its **•••**. With several songs checked, the menu applies to all of them.
+
+- **Add to playlist** lists your playlists and makes new ones. Playlists can be
+  renamed, exported and deleted from their own menu.
+- **Edit file tags…** changes the title, artist, album, album artist, genre, year,
+  disc, track number and cover. These are written into the audio files, so other
+  players see them too. The audio itself is not touched. Fields that differ
+  between songs stay as they are unless you type something or choose **Clear**.
+- **Find a cover…** searches online. A cover can also come from a file.
+- **Auto tag…** looks up the album or song and shows what would change before
+  anything is saved.
+- **Custom tags…** are Soulgem’s own and never touch the files.
+
+## Lyrics
+
+**L** or the speech bubble in the player opens the lyrics of the current song.
+Soulgem uses lyrics you chose, then an `.lrc` file next to the song, then those
+inside the song file, and only then looks online. Lyrics with times follow the
+song; click a line to jump there.
+
+**Find lyrics…** searches by title, artist, album or any words you remember, and
+can be limited to lyrics that follow the song or have the same length. You can
+also write or paste them, or open a web search in your browser. **Also save in the
+song file** makes them visible to other players.
+
+## What goes online
+
+Only these actions use the internet, and each sends just the words needed for
+the search:
+
+| Action | Sent | To |
+| --- | --- | --- |
+| Lyrics panel open, song without lyrics | Title, artist, album, length | LRCLIB |
+| **Find lyrics…** | What is in the search fields | LRCLIB |
+| **Find a cover…**, **Auto tag…** | Album, artist, title | MusicBrainz, Cover Art Archive, iTunes, Deezer |
+| **Search the web** | Title and artist | Google, in your browser |
+
+**Settings → Lyrics → Look online** turns the first one off. Requests carry a
+generic program name and nothing about you or your library.
+
 ## Custom tags
 
 - Use **••• → Edit tags** on a song, or check songs and choose **Edit tags**.
@@ -148,7 +191,8 @@ in order; existing databases are backed up alongside the original before upgrade
 ## Playlists and moved files
 
 - Open **Playlists → New playlist**, or check songs in any song list and
-  choose **Add to playlist**. The **•••** menu adds a single song. Checked
+  choose **Add to playlist**. The **•••** menu adds a single song. The side
+  panel lists your playlists; hover over one for its play button. Checked
   songs are added in display order, including selections across pages.
 - Drag a row by its grip or use the arrows. Each occurrence has its own ID,
   so moving or removing one copy leaves the others in place. Check several
@@ -169,6 +213,10 @@ in order; existing databases are backed up alongside the original before upgrade
   Windows-1252 when UTF-8 decoding fails. **Export…** writes UTF-8, using
   relative paths for songs under the destination directory.
 
+- **Settings → Playlists → Import from MusicBee…** finds MusicBee’s playlist
+  folder, or lets you choose one, and brings in the playlists you tick. Nothing in
+  MusicBee changes. Automatic playlists are rules, not lists, and can’t be imported.
+
 ## Playback
 
 The record in the header carries the current cover. It winds up when the music
@@ -178,8 +226,14 @@ moves while muted.
 
 - Choose between **Ink**, **Bars**, **Scope**, **Starfield**, **Tunnel** and
   **Plasma** in **Settings** or at the top of the full window, or press **V**.
-- **C** switches where the colors come from: the theme, the cover of the current
-  song, or **Random**, which draws three new ones with every song.
+- Fifteen more are drawn after the visualizations of Windows Media Player:
+  Alchemy, Battery, Ambience, Particle, Plenoptic, Spikes, Thanks, Blazing Colors,
+  Eclectic Colors, Musical Colors, G-Force, Celestial, Winter Wave, PixelTrip and
+  Animator. They are new drawings and contain no code or images of the originals.
+- **C** switches where the colors come from: the theme, the **Original** colors,
+  the cover of the current song, or **Random**, which draws three new ones with
+  every song.
+- **F** or **Visualizer only** hides everything else until you move the mouse.
 - Turn off the header’s version in **Settings** to save power. Soulgem also
   respects the Windows setting for reduced animation.
 
@@ -210,7 +264,14 @@ the converter. Soulgem requests a 60 ms WASAPI buffer and registers the output
 thread with Windows Multimedia Class Scheduler Service (MMCSS) when available.
 Keep the process at Normal priority. Volume changes take effect at the output
 callback; live EQ edits can take up to about half a second to reach the device.
-Playback continues across WebView reloads.
+Playback continues across WebView reloads. If Windows ends the WebView, which
+happens when the computer runs out of memory, Soulgem opens its window again
+while the music goes on.
+
+The player thread never waits for the database: a thread of its own writes the
+session, the EQ and the play history. When playback still runs dry, the log says
+so along with the slowest step (`Playback ran dry`). Damaged spots in a file are
+skipped.
 
 A separate worker prepares the next queue occurrence, including shuffle and
 repeat, decoding about 500 ms ahead. The player joins the audio in the same
@@ -221,8 +282,10 @@ or an unreadable next file can still cause an audible break.
 ## Windows controls
 
 - **Ctrl+,** or **Settings** at the bottom of the side panel opens Settings.
-  **Space** toggles playback, **Ctrl+Left/Right** navigates the queue, and **V**
-  and **C** change the visualizer and its colors. Shortcuts leave text fields
+  **Player position** there moves the player to the bottom of the window.
+  **Space** toggles playback, **Ctrl+Left/Right** navigates the queue, **V** and
+  **C** change the visualizer and its colors, **F** hides everything but the
+  visualizer and **L** opens the lyrics. Shortcuts leave text fields
   and dialogs alone. Windows media controls show the title and artist and accept
   transport commands.
 - Hover over Soulgem on the Windows taskbar to use **Previous**, **Play/Pause**,

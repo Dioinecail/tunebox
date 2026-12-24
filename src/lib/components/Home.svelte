@@ -3,6 +3,7 @@
   import { fly } from "svelte/transition";
   import { commands, type GroupRow_Serialize as GroupRow, type Home_Serialize as Home, type Suggestion_Serialize as Suggestion } from "../bindings";
   import { coverUrl, tint } from "../covers";
+  import { openMenu } from "../menu";
   import { halo, still } from "../motion";
   import { album, playGroup, playSongs, shuffleGroup, songs } from "../play";
   import { player, send } from "../stores/player";
@@ -63,9 +64,11 @@
     if (days < 365) return `${Math.round(days / 30)} months ago`;
     return days < 700 ? "Over a year ago" : `${Math.floor(days / 365)} years ago`;
   }
+  const about = (event: MouseEvent, row: GroupRow) => openMenu(event, { kind: "group", group: row.group, cover: row.cover_id, count: row.songs });
+  const mixed = (event: MouseEvent, mix: Home["mixes"][number]) => openMenu(event, { kind: "songs", ids: mix.tracks, title: mix.name });
   onMount(() => {
     function key(event: KeyboardEvent) {
-      if (event.ctrlKey || event.altKey || event.metaKey || event.repeat || !/^[1-9]$/.test(event.key) || document.querySelector("dialog[open]") ||
+      if (event.ctrlKey || event.altKey || event.metaKey || event.repeat || !/^[1-9]$/.test(event.key) || document.querySelector("dialog[open], :popover-open") ||
         (event.target instanceof HTMLElement && event.target.closest("input,textarea,select"))) return;
       dial(Number(event.key) - 1);
     }
@@ -76,11 +79,12 @@
 
 {#snippet tile(row: GroupRow, detail?: string)}
   <CollectionTile name={row.group.name || "Unknown Album"} subtitle={row.group.artists} count={row.songs} cover={row.cover_id} kind="Album" {detail}
-    open={() => open(row.group.name)} play={() => playGroup(album(row.group.name))} />
+    open={() => open(row.group.name)} play={() => playGroup(album(row.group.name))} menu={e => about(e, row)} />
 {/snippet}
 {#snippet key(index: number)}
   {@const track = home!.speed_dial[index]}
-  <button class="key halo" class:current={track.id === active} aria-label="Play {track.title} by {track.artist}" title="{track.title} · {track.artist}" onclick={() => dial(index)}>
+  <button class="key halo" class:current={track.id === active} aria-label="Play {track.title} by {track.artist}" title="{track.title} · {track.artist}" onclick={() => dial(index)}
+    oncontextmenu={e => openMenu(e, { kind: "songs", ids: [track.id], title: track.title, subtitle: track.artist })}>
     <Cover id={track.id} fill />
     <kbd>{index + 1}</kbd>
     <span class="name">{track.title}</span>
@@ -116,7 +120,7 @@
                     <strong>{row.group.name}</strong>
                     <span>{row.group.artists}</span>
                   </div>
-                  <button class="cover" aria-label="Open {row.group.name}" onclick={() => open(row.group.name)}></button>
+                  <button class="cover" aria-label="Open {row.group.name}" onclick={() => open(row.group.name)} oncontextmenu={e => about(e, row)}></button>
                   <button class="go" aria-label="Play {row.group.name}" title="Play {row.group.name}" onclick={() => playGroup(album(row.group.name))}><Icon name="play" /></button>
                 </div>
               {/key}
@@ -134,7 +138,7 @@
           </div>
           {#if home.mixes.length}
             <Shelf title="Mixes" note="New ones every day" wide>
-              {#each home.mixes as mix (mix.key)}<MixCard {mix} play={() => playSongs(mix.tracks)} />{/each}
+              {#each home.mixes as mix (mix.key)}<MixCard {mix} play={() => playSongs(mix.tracks)} menu={e => mixed(e, mix)} />{/each}
             </Shelf>
           {/if}
           {#if home.forgotten.length}
@@ -152,7 +156,7 @@
           <div class="keys big" use:halo>{#each home.speed_dial as track, i (track.id)}{@render key(i)}{/each}</div>
           <p>{home.personal ? "The songs you play most, with recent favourites first. Press 1–9 on this page to start one." : "Random picks for now. This fills with your favourites as you listen."}</p>
         {:else if section === "mixes"}
-          <div class="grid mixgrid" use:halo>{#each home.mixes as mix (mix.key)}<MixCard {mix} play={() => playSongs(mix.tracks)} />{/each}</div>
+          <div class="grid mixgrid" use:halo>{#each home.mixes as mix (mix.key)}<MixCard {mix} play={() => playSongs(mix.tracks)} menu={e => mixed(e, mix)} />{/each}</div>
         {:else if section === "idle"}
           <div class="grid" use:halo>{#each home.forgotten as row (row.album.group.name)}{@render tile(row.album, idle(row))}{/each}</div>
         {:else}

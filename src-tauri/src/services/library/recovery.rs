@@ -16,6 +16,10 @@ fn merge(tx: &Transaction, old: u32, new: u32) -> Result<()> {
         (old, new),
     )?;
     tx.execute("UPDATE plays SET track_id=? WHERE track_id=?", (old, new))?;
+    tx.execute(
+        "UPDATE OR IGNORE lyrics SET track_id=? WHERE track_id=?",
+        (old, new),
+    )?;
     tx.execute("UPDATE tracks SET redirect=? WHERE redirect=?", (old, new))?;
     let key: String = tx.query_row(
         "SELECT path_key FROM tracks WHERE id=? AND redirect IS NULL",

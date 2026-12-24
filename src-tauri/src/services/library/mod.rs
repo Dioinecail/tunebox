@@ -1,7 +1,9 @@
 pub mod artwork;
 mod browse;
+pub mod edit;
 pub use browse::{AlbumRow, Browse, Category, GroupRow};
 pub mod home;
+pub mod lyrics;
 mod metadata;
 pub mod playlists;
 mod recovery;

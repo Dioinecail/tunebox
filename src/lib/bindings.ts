@@ -38,6 +38,9 @@ export const commands = {
 	deleteTag: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_tag", { id }, options),
 	getPlaylists: (options?: InvokeOptions) => __TAURI_INVOKE<Playlist_Serialize[]>("get_playlists", undefined, options),
 	importPlaylist: (options?: InvokeOptions) => __TAURI_INVOKE<number | null>("import_playlist", undefined, options),
+	/** MusicBee's playlists, from its usual folder or one the listener picks. */
+	musicbeePlaylists: (choose: boolean, options?: InvokeOptions) => __TAURI_INVOKE<MusicBeeFolder | null>("musicbee_playlists", { choose }, options),
+	importPlaylists: (files: string[], options?: InvokeOptions) => __TAURI_INVOKE<PlaylistImport>("import_playlists", { files }, options),
 	exportPlaylist: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("export_playlist", { id }, options),
 	playlistEntries: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<PlaylistEntry[]>("playlist_entries", { id }, options),
 	createPlaylist: (name: string, tracks: number[], options?: InvokeOptions) => __TAURI_INVOKE<number>("create_playlist", { name, tracks }, options),
@@ -55,13 +58,28 @@ export const commands = {
 	getChildren: (folder: number, path: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("get_children", { folder, path }, options),
 	countTracks: (view: Browse_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<number>("count_tracks", { view }, options),
 	getTrackDetail: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<TrackDetail_Serialize | null>("get_track_detail", { id }, options),
+	getDetails: (ids: number[], options?: InvokeOptions) => __TAURI_INVOKE<TrackDetail_Serialize[]>("get_details", { ids }, options),
+	editSongs: (edits: SongEdit_Deserialize[], cover: CoverEdit, options?: InvokeOptions) => __TAURI_INVOKE<EditReport>("edit_songs", { edits, cover }, options),
+	pickCover: (options?: InvokeOptions) => __TAURI_INVOKE<CoverPreview | null>("pick_cover", undefined, options),
+	fetchCover: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<CoverPreview>("fetch_cover", { url }, options),
+	findReleases: (album: string, artist: string, songs: number, options?: InvokeOptions) => __TAURI_INVOKE<FoundReleases_Serialize>("find_releases", { album, artist, songs }, options),
+	/** Load a release and work out which of its songs these are. */
+	matchRelease: (source: Source, id: string, tracks: number[], options?: InvokeOptions) => __TAURI_INVOKE<ReleaseMatch_Serialize>("match_release", { source, id, tracks }, options),
+	findSongs: (title: string, artist: string, album: string, durationMs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<FoundSongs_Serialize>("find_songs", { title, artist, album, durationMs }, options),
+	getLyrics: (id: number, online: boolean, options?: InvokeOptions) => __TAURI_INVOKE<Lyrics_Serialize | null>("get_lyrics", { id, online }, options),
+	searchLyrics: (title: string, artist: string, album: string, words: string, options?: InvokeOptions) => __TAURI_INVOKE<LyricsMatch_Serialize[]>("search_lyrics", { title, artist, album, words }, options),
+	/** Keep lyrics for a song in Soulgem, or forget them when `text` is missing. */
+	chooseLyrics: (id: number, text: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("choose_lyrics", { id, text }, options),
+	embedLyrics: (id: number, text: string, options?: InvokeOptions) => __TAURI_INVOKE<EditProblem | null>("embed_lyrics", { id, text }, options),
+	/** Open a web search in the default browser. */
+	searchWeb: (words: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("search_web", { words }, options),
 	playTrack: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("play_track", { id }, options),
 	playContext: (context: Context_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("play_context", { context }, options),
 	next: (options?: InvokeOptions) => __TAURI_INVOKE<null>("next", undefined, options),
 	prev: (options?: InvokeOptions) => __TAURI_INVOKE<null>("prev", undefined, options),
 	setShuffle: (enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_shuffle", { enabled }, options),
 	setRepeat: (mode: Repeat, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_repeat", { mode }, options),
-	queueAdd: (id: number, next: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("queue_add", { id, next }, options),
+	queueAdd: (ids: number[], next: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("queue_add", { ids, next }, options),
 	queueRemove: (key: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("queue_remove", { key }, options),
 	queueMove: (key: number, to: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("queue_move", { key, to }, options),
 	queuePlay: (key: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("queue_play", { key }, options),
@@ -158,9 +176,39 @@ export type Browse_Serialize = {
 	match_all: boolean,
 };
 
+export type CatalogSong = CatalogSong_Serialize | CatalogSong_Deserialize;
+
+export type CatalogSong_Deserialize = {
+	title: string,
+	artist: string,
+	album: string,
+	album_artist: string,
+	genre: string,
+	year?: number | null,
+	track_no?: number | null,
+	disc_no?: number | null,
+	duration_ms?: number | null,
+	thumb: string,
+	cover: string,
+};
+
+export type CatalogSong_Serialize = {
+	title: string,
+	artist: string,
+	album: string,
+	album_artist: string,
+	genre: string,
+	year: number | null,
+	track_no: number | null,
+	disc_no: number | null,
+	duration_ms: number | null,
+	thumb: string,
+	cover: string,
+};
+
 export type Category = "Artist" | "Album" | "Genre";
 
-export type CommandError = "InvalidTag" | "PlaylistName" | "StaleSelection" | "InvalidFile" | "PlayerUnavailable" | "InvalidVolume" | "StorageUnavailable" | "ScanBusy" | "InvalidFolder";
+export type CommandError = "InvalidTag" | "PlaylistName" | "StaleSelection" | "InvalidFile" | "PlayerUnavailable" | "InvalidVolume" | "StorageUnavailable" | "ScanBusy" | "InvalidFolder" | "Offline";
 
 export type Context = Context_Serialize | Context_Deserialize;
 
@@ -190,6 +238,19 @@ export type Context_Serialize = ({ View: {
 	start: number | null,
 } }) & { Album?: never; Playlist?: never; View?: never };
 
+export type CoverEdit = "Keep" | "Remove" | 
+/**  A cover from `fetch_cover` or `pick_cover`, by its hash. */
+{ Set: string };
+
+/**  A picture ready to go into song files, and to show before it does. */
+export type CoverPreview = {
+	hash: string,
+	path: string,
+	width: number,
+	height: number,
+	size: number,
+};
+
 export type CurrentTrack = CurrentTrack_Serialize | CurrentTrack_Deserialize;
 
 export type CurrentTrack_Deserialize = {
@@ -204,6 +265,19 @@ export type CurrentTrack_Serialize = {
 	title: string,
 	artist: string,
 	duration_ms: number | null,
+};
+
+export type EditFailure = {
+	id: number,
+	title: string,
+	problem: EditProblem,
+};
+
+export type EditProblem = "Missing" | "ReadOnly" | "InUse" | "DiskFull" | "Unsupported" | "Failed";
+
+export type EditReport = {
+	saved: number,
+	failed: EditFailure[],
 };
 
 export type EqCurve = EqCurve_Serialize | EqCurve_Deserialize;
@@ -259,6 +333,32 @@ export type FolderImport = {
 	duplicate: number,
 	nested: number,
 	invalid: number,
+};
+
+export type FoundReleases = FoundReleases_Serialize | FoundReleases_Deserialize;
+
+export type FoundReleases_Deserialize = {
+	releases: Release_Deserialize[],
+	/**  Catalogs that didn't answer. */
+	failed: Source[],
+};
+
+export type FoundReleases_Serialize = {
+	releases: Release_Serialize[],
+	/**  Catalogs that didn't answer. */
+	failed: Source[],
+};
+
+export type FoundSongs = FoundSongs_Serialize | FoundSongs_Deserialize;
+
+export type FoundSongs_Deserialize = {
+	songs: CatalogSong_Deserialize[],
+	failed: Source[],
+};
+
+export type FoundSongs_Serialize = {
+	songs: CatalogSong_Serialize[],
+	failed: Source[],
 };
 
 export type Group = Group_Serialize | Group_Deserialize;
@@ -327,6 +427,66 @@ export type Home_Serialize = {
 	fresh: GroupRow_Serialize[],
 };
 
+export type LyricLine = LyricLine_Serialize | LyricLine_Deserialize;
+
+export type LyricLine_Deserialize = {
+	at_ms?: number | null,
+	text: string,
+};
+
+export type LyricLine_Serialize = {
+	at_ms: number | null,
+	text: string,
+};
+
+export type Lyrics = Lyrics_Serialize | Lyrics_Deserialize;
+
+export type LyricsMatch = LyricsMatch_Serialize | LyricsMatch_Deserialize;
+
+export type LyricsMatch_Deserialize = {
+	id: number,
+	title: string,
+	artist: string,
+	album: string,
+	/**  Seconds. */
+	duration?: number | null,
+	instrumental: boolean,
+	synced: boolean,
+	text: string,
+};
+
+export type LyricsMatch_Serialize = {
+	id: number,
+	title: string,
+	artist: string,
+	album: string,
+	/**  Seconds. */
+	duration: number | null,
+	instrumental: boolean,
+	synced: boolean,
+	text: string,
+};
+
+export type LyricsOrigin = "Chosen" | "File" | "Embedded" | "Online";
+
+export type Lyrics_Deserialize = {
+	origin: LyricsOrigin,
+	instrumental: boolean,
+	synced: boolean,
+	lines: LyricLine_Deserialize[],
+	/**  As written, for editing. */
+	text: string,
+};
+
+export type Lyrics_Serialize = {
+	origin: LyricsOrigin,
+	instrumental: boolean,
+	synced: boolean,
+	lines: LyricLine_Serialize[],
+	/**  As written, for editing. */
+	text: string,
+};
+
 /**  A generated queue. The same day and spin always produce the same songs. */
 export type Mix = {
 	key: string,
@@ -334,6 +494,23 @@ export type Mix = {
 	detail: string,
 	covers: number[],
 	tracks: number[],
+};
+
+export type MusicBeeFolder = {
+	folder: string,
+	playlists: MusicBeePlaylist[],
+};
+
+export type MusicBeePlaylist = {
+	path: string,
+	name: string,
+	songs: number,
+	/**  Songs whose file is where the playlist says. */
+	found: number,
+	/**  Filled by rules that only MusicBee can follow. */
+	automatic: boolean,
+	/**  A playlist with this name exists already. */
+	exists: boolean,
 };
 
 export type PassFilter = {
@@ -395,6 +572,12 @@ export type PlaylistEntry = {
 	unavailable: boolean,
 };
 
+export type PlaylistImport = {
+	imported: number[],
+	/**  Files that held no songs or couldn't be read. */
+	failed: string[],
+};
+
 export type Playlist_Deserialize = {
 	id: number,
 	name: string,
@@ -435,7 +618,87 @@ export type QueueRow = {
 	missing: boolean,
 };
 
+export type Release = Release_Serialize | Release_Deserialize;
+
+export type ReleaseMatch = ReleaseMatch_Serialize | ReleaseMatch_Deserialize;
+
+export type ReleaseMatch_Deserialize = {
+	songs: CatalogSong_Deserialize[],
+	/**  For each local song, its place in `songs`. */
+	pairs: (number | null)[],
+};
+
+export type ReleaseMatch_Serialize = {
+	songs: CatalogSong_Serialize[],
+	/**  For each local song, its place in `songs`. */
+	pairs: (number | null)[],
+};
+
+export type Release_Deserialize = {
+	source: Source,
+	id: string,
+	title: string,
+	artist: string,
+	year?: number | null,
+	songs: number,
+	/**  What sets apart editions of one album, such as the country and format. */
+	note: string,
+	thumb: string,
+	cover: string,
+};
+
+export type Release_Serialize = {
+	source: Source,
+	id: string,
+	title: string,
+	artist: string,
+	year: number | null,
+	songs: number,
+	/**  What sets apart editions of one album, such as the country and format. */
+	note: string,
+	thumb: string,
+	cover: string,
+};
+
 export type Repeat = "Off" | "One" | "All";
+
+/**
+ *  New values for one song. A missing field stays as it is, and an empty text
+ *  or a zero removes it from the file.
+ */
+export type SongEdit = SongEdit_Serialize | SongEdit_Deserialize;
+
+/**
+ *  New values for one song. A missing field stays as it is, and an empty text
+ *  or a zero removes it from the file.
+ */
+export type SongEdit_Deserialize = {
+	id: number,
+	title?: string | null,
+	artist?: string | null,
+	album?: string | null,
+	album_artist?: string | null,
+	genre?: string | null,
+	year?: number | null,
+	track_no?: number | null,
+	disc_no?: number | null,
+};
+
+/**
+ *  New values for one song. A missing field stays as it is, and an empty text
+ *  or a zero removes it from the file.
+ */
+export type SongEdit_Serialize = {
+	id: number,
+	title: string | null,
+	artist: string | null,
+	album: string | null,
+	album_artist: string | null,
+	genre: string | null,
+	year: number | null,
+	track_no: number | null,
+	disc_no: number | null,
+};
 
 export type Sort = "Title" | "Artist" | "Album" | "Genre" | "Year" | "Added" | "Modified" | "Tag";
 
@@ -446,6 +709,8 @@ export type Sound = {
 	/**  About 16 ms of samples around 128, starting where the signal rises. */
 	wave: number[],
 };
+
+export type Source = "MusicBrainz" | "Apple" | "Deezer";
 
 export type Status = "Stopped" | "Playing" | "Paused";
 

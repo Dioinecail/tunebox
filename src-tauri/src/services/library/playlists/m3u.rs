@@ -1,4 +1,4 @@
-use super::{AppError, Library, Result, append, create};
+use super::{AppError, Library, Result, append, create, musicbee};
 use crate::services::library::{key, metadata};
 use std::{
     collections::HashMap,
@@ -21,9 +21,36 @@ fn extension(path: &Path) -> Result<bool> {
     }
 }
 
+/// The song a playlist line points to.
+fn local(line: &str, base: &Path) -> Result<Option<PathBuf>> {
+    // Only local audio paths. Never follow stream URLs or network shares
+    // supplied by an imported playlist.
+    if line.contains("://") || line.starts_with(['\\', '/']) || line.contains('\0') {
+        return Ok(None);
+    }
+    let path = Path::new(line);
+    if !metadata::supported(path) || (!path.is_absolute() && line.contains(':')) {
+        return Ok(None);
+    }
+    Ok(Some(std::path::absolute(base.join(path))?))
+}
+
 fn paths(file: &Path) -> Result<Vec<PathBuf>> {
-    let strict = extension(file)?;
     let base = file.parent().ok_or(AppError::InvalidFile)?;
+    let mut paths = Vec::new();
+    if file
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("mbp"))
+    {
+        for song in musicbee::songs(file)? {
+            paths.extend(local(&song, base)?);
+        }
+        if paths.is_empty() {
+            return Err(AppError::InvalidFile);
+        }
+        return Ok(paths);
+    }
+    let strict = extension(file)?;
     if fs::metadata(file)?.len() > 16 * 1024 * 1024 {
         return Err(AppError::InvalidFile);
     }
@@ -33,23 +60,11 @@ fn paths(file: &Path) -> Result<Vec<PathBuf>> {
         Err(_) if !strict => encoding_rs::WINDOWS_1252.decode(&bytes).0,
         _ => return Err(AppError::InvalidFile),
     };
-    let mut paths = Vec::new();
     for line in text.trim_start_matches('\u{feff}').lines().map(str::trim) {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        let line = line.trim_matches('"');
-        // Only local audio paths. Never follow stream URLs or network shares
-        // supplied by an imported playlist.
-        if line.contains("://") || line.starts_with(['\\', '/']) || line.contains('\0') {
-            continue;
-        }
-        let path = Path::new(line);
-        if !metadata::supported(path) || (!path.is_absolute() && line.contains(':')) {
-            continue;
-        }
-        let absolute = std::path::absolute(base.join(path))?;
-        paths.push(absolute);
+        paths.extend(local(line.trim_matches('"'), base)?);
     }
     if paths.is_empty() {
         return Err(AppError::InvalidFile);
@@ -57,22 +72,40 @@ fn paths(file: &Path) -> Result<Vec<PathBuf>> {
     Ok(paths)
 }
 
+enum Source {
+    Known,
+    New(Box<metadata::Tags>),
+    Absent,
+}
+
 impl Library {
+    fn known(&self, file: &metadata::File) -> Result<bool> {
+        Ok(self.read()?.query_row(
+            "SELECT EXISTS(SELECT 1 FROM tracks WHERE path_key=? AND missing=0 AND size=? AND mtime=?)",
+            (&file.key, file.stamp.0, file.stamp.1),
+            |r| r.get(0),
+        )?)
+    }
+
     pub fn import_playlist(&self, file: &Path) -> Result<u32> {
         let paths = paths(file)?;
         // Read tags once per unique file, before opening the write transaction.
+        // Songs the library already knows don't need reading at all.
         let mut sources = HashMap::new();
         let mut order = Vec::new();
         for path in paths {
             let original = path.to_str().ok_or(AppError::InvalidFile)?.to_owned();
             let normalized = key(&original);
             order.push(normalized.clone());
-            sources.entry(normalized).or_insert_with(|| {
-                let tags = metadata::File::inspect(&path)
-                    .ok()
-                    .map(metadata::File::read);
-                (original, tags)
-            });
+            if sources.contains_key(&normalized) {
+                continue;
+            }
+            let source = match metadata::File::inspect(&path) {
+                Ok(file) if self.known(&file)? => Source::Known,
+                Ok(file) => Source::New(Box::new(file.read())),
+                Err(_) => Source::Absent,
+            };
+            sources.insert(normalized, (original, source));
         }
         let _idle = self.idle()?;
         let mut db = self.write()?;
@@ -96,23 +129,21 @@ impl Library {
         }
         let id = create(&tx, &name)?;
         let mut ids = HashMap::new();
-        for (normalized, (path, tags)) in sources {
-            if let Some(tags) = tags {
-                let unchanged=tx.query_row("SELECT EXISTS(SELECT 1 FROM tracks WHERE path_key=? AND missing=0 AND size=? AND mtime=?)",
-                    (&normalized,tags.file.stamp.0,tags.file.stamp.1),|r|r.get::<_,bool>(0))?;
-                if !unchanged {
-                    tags.save(&tx)?;
+        for (normalized, (path, source)) in sources {
+            match source {
+                Source::Known => {}
+                Source::New(tags) => tags.save(&tx)?,
+                Source::Absent => {
+                    let title = Path::new(&path)
+                        .file_stem()
+                        .unwrap_or_default()
+                        .to_string_lossy();
+                    tx.execute(
+                        "INSERT INTO tracks(path,path_key,title,artist,missing,size,mtime)
+                        VALUES(?,?,?,'Unknown Artist',1,0,0) ON CONFLICT(path_key) DO NOTHING",
+                        (&path, &normalized, title.as_ref()),
+                    )?;
                 }
-            } else {
-                let title = Path::new(&path)
-                    .file_stem()
-                    .unwrap_or_default()
-                    .to_string_lossy();
-                tx.execute(
-                    "INSERT INTO tracks(path,path_key,title,artist,missing,size,mtime)
-                    VALUES(?,?,?,'Unknown Artist',1,0,0) ON CONFLICT(path_key) DO NOTHING",
-                    (&path, &normalized, title.as_ref()),
-                )?;
             }
             let track:u32=tx.query_row("UPDATE tracks SET standalone=NOT in_library,pending_move=0 WHERE path_key=? RETURNING id",[&normalized],|r|r.get(0))?;
             ids.insert(normalized, track);

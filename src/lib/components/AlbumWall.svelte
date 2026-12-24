@@ -7,6 +7,7 @@
   import { tick, untrack } from "svelte";
   import { commands, type AlbumRow_Serialize as AlbumRow, type Group_Serialize as Group } from "../bindings";
   import { halo, still } from "../motion";
+  import { openMenu } from "../menu";
   import { album, playGroup } from "../play";
   import AlbumDrawer, { shape } from "./AlbumDrawer.svelte";
   import CollectionTile from "./CollectionTile.svelte";
@@ -133,7 +134,7 @@
   });
 </script>
 
-<svelte:window onkeydown={e => { if (e.key === "Escape" && opened !== undefined && !document.querySelector("dialog[open]")) { opened = undefined; settle(); } }} />
+<svelte:window onkeydown={e => { if (e.key === "Escape" && opened !== undefined && !document.querySelector("dialog[open], :popover-open")) { opened = undefined; settle(); } }} />
 
 <div class="tools">
   <input type="search" placeholder="Find an album, artist or tag" aria-label="Search albums" bind:value={search} />
@@ -163,7 +164,8 @@
           <div class="row" style:transform="translateY({row * step + (row > split ? room : 0)}px)" style:gap="{GAP}px" style:grid-template-columns="repeat({columns}, minmax(0, 1fr))">
             {#each sorted.slice(row * columns, (row + 1) * columns) as entry (entry.name)}
               <CollectionTile name={entry.name || "Unknown Album"} subtitle={entry.artists} count={entry.songs} cover={entry.cover_id} kind="Album"
-                expanded={opened === entry.name} open={() => toggle(entry.name)} play={() => playGroup(album(entry.name))} />
+                expanded={opened === entry.name} open={() => toggle(entry.name)} play={() => playGroup(album(entry.name))}
+                menu={e => openMenu(e, { kind: "group", group: album(entry.name, entry.artists), cover: entry.cover_id, count: entry.songs })} />
             {/each}
           </div>
         {/each}

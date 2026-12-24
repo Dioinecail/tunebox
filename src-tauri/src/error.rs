@@ -25,6 +25,8 @@ pub enum AppError {
     ScanBusy,
     #[error("Choose an accessible folder with a valid Unicode path")]
     InvalidFolder,
+    #[error("Online service: {0}")]
+    Online(String),
 }
 
 #[derive(Serialize, Type)]
@@ -38,6 +40,7 @@ pub enum CommandError {
     StorageUnavailable,
     ScanBusy,
     InvalidFolder,
+    Offline,
 }
 
 impl From<AppError> for CommandError {
@@ -51,6 +54,7 @@ impl From<AppError> for CommandError {
             AppError::InvalidVolume => Self::InvalidVolume,
             AppError::ScanBusy => Self::ScanBusy,
             AppError::InvalidFolder => Self::InvalidFolder,
+            AppError::Online(_) => Self::Offline,
             _ => Self::StorageUnavailable,
         }
     }

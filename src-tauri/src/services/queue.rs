@@ -62,9 +62,7 @@ impl Queue {
         let shuffle = self.orders.shuffled.take().is_some();
         self.orders.canonical.clear();
         self.cursor = 0;
-        for track in tracks {
-            self.add(track, false);
-        }
+        self.add(&tracks, false);
         if let Some(index) = start.filter(|i| *i < self.entries().len()) {
             self.cursor = index;
         }
@@ -97,12 +95,17 @@ impl Queue {
         }
     }
 
-    pub fn add(&mut self, track: TrackRef, next: bool) {
-        self.orders.next_key += 1;
-        let entry = Entry {
-            key: self.orders.next_key,
-            track,
-        };
+    pub fn add(&mut self, tracks: &[TrackRef], next: bool) {
+        let entries: Vec<Entry> = tracks
+            .iter()
+            .map(|&track| {
+                self.orders.next_key += 1;
+                Entry {
+                    key: self.orders.next_key,
+                    track,
+                }
+            })
+            .collect();
         let current = self.current();
         let insert = |order: &mut Vec<Entry>| {
             let at = if next {
@@ -112,7 +115,8 @@ impl Queue {
             } else {
                 None
             };
-            order.insert(at.unwrap_or(order.len()), entry);
+            let at = at.unwrap_or(order.len());
+            order.splice(at..at, entries.iter().copied());
         };
         insert(&mut self.orders.canonical);
         if let Some(order) = &mut self.orders.shuffled {
@@ -213,9 +217,10 @@ mod tests {
         let original = q.entries().to_vec();
         q.set_shuffle(true);
         q.move_to(selected.key, 1);
-        q.add(Local(10), true);
+        q.add(&[Local(10), Local(11)], true);
         assert_eq!(q.current(), Some(selected));
         assert_eq!(q.entries()[2].track, Local(10));
+        assert_eq!(q.entries()[3].track, Local(11));
         q.set_shuffle(false);
         assert_eq!(&q.entries()[..3], &original);
         assert_eq!(q.cursor, 2);

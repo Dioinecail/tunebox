@@ -2,6 +2,8 @@ mod commands;
 mod db;
 mod desktop;
 mod error;
+#[cfg(windows)]
+mod revive;
 mod services;
 #[cfg(windows)]
 mod taskbar;
@@ -20,7 +22,7 @@ pub fn export_bindings() {
 }
 
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(desktop::open))
         .plugin(tauri_plugin_dialog::init())
         .manage(desktop::FolderDrop::default())
@@ -38,16 +40,16 @@ pub fn run() {
             let media = desktop::media(&handle)
                 .map_err(|e| tracing::warn!(%e,"SMTC unavailable"))
                 .ok();
-            let media = Arc::new(Mutex::new(media));
+            let media: desktop::Media = Arc::new(Mutex::new(media));
+            app.manage(media.clone());
             let mut last_track = None;
             let player = Player::start(
                 library.clone(),
                 settings.startup_volume()?,
                 move |event, state| {
                     if !matches!(event, Event::Position | Event::Profiles | Event::Equalizer) {
-                        let id = state.track.as_ref().map(|track| track.id);
-                        let changed = id != last_track;
-                        last_track = id;
+                        let changed = state.track != last_track;
+                        last_track = state.track.clone();
                         let media = media.clone();
                         let snapshot = state.clone();
                         let _ = handle.run_on_main_thread(move || {
@@ -85,6 +87,11 @@ pub fn run() {
             #[cfg(windows)]
             if let Err(e) = taskbar::install(app.handle()) {
                 tracing::warn!(%e, "Taskbar preview controls unavailable");
+            }
+            #[cfg(windows)]
+            {
+                app.manage(revive::Reviving::default());
+                revive::watch(app.handle())?;
             }
             let cache = app.path().app_cache_dir()?.join("artwork");
             app.manage(services::library::artwork::Artwork::start(
@@ -128,6 +135,18 @@ pub fn run() {
             }
         })
         .invoke_handler(commands::builder().invoke_handler())
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .expect("Failed to run Soulgem");
+    app.run(|_app, _event| {
+        #[cfg(windows)]
+        if let tauri::RunEvent::ExitRequested {
+            code: None, api, ..
+        } = _event
+            && _app
+                .try_state::<revive::Reviving>()
+                .is_some_and(|r| r.active())
+        {
+            api.prevent_exit();
+        }
+    });
 }

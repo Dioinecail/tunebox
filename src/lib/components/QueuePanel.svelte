@@ -44,7 +44,7 @@
   });
 </script>
 
-<svelte:window onkeydown={event => { if (event.key === "Escape") close(); }} />
+<svelte:window onkeydown={event => { if (event.key === "Escape" && !document.querySelector("dialog[open], :popover-open")) close(); }} />
 <aside aria-label="Playback queue">
   <header>
     <h2>Queue</h2>

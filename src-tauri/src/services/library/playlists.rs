@@ -5,6 +5,7 @@ use serde::Serialize;
 use specta::Type;
 use std::path::Path;
 mod m3u;
+pub mod musicbee;
 
 #[derive(Serialize, Type)]
 pub struct Playlist {

@@ -10,6 +10,7 @@
   import { untrack } from "svelte";
   import ViewToggle, { gridPreference } from "./ViewToggle.svelte";
   import CollectionTile from "./CollectionTile.svelte";
+  import { openMenu } from "../menu";
   import { halo } from "../motion";
   import { playGroup, songs as amount } from "../play";
 
@@ -70,9 +71,10 @@
       {#if $tiles}
         <CollectionTile name={group.name || `Unknown ${kind}`} subtitle={group.artists}
           count={songs} cover={cover_id} {kind} open={() => choose(group)}
-          play={kind === "Genre" ? undefined : () => playGroup(group)} />
+          play={kind === "Genre" ? undefined : () => playGroup(group)}
+          menu={e => openMenu(e, { kind: "group", group, cover: cover_id, count: songs })} />
       {:else}
-        <div class="item">
+        <div class="item" role="group" oncontextmenu={e => openMenu(e, { kind: "group", group, cover: cover_id, count: songs })}>
           <button class="open" aria-label="Open {group.name || `Unknown ${kind}`} · {amount(songs)}" onclick={() => choose(group)}></button>
           {#if kind === "Album"}
             <button class="art" aria-label="Play {group.name || "Unknown Album"}" title="Play {group.name || "Unknown Album"}" onclick={() => playGroup(group)}>
@@ -81,7 +83,7 @@
           {:else}<Icon name={kind} />{/if}
           <span>{group.name || `Unknown ${kind}`}{#if group.artists}<small>{group.artists}</small>{/if}</span>
           <small>{amount(songs)}</small>
-          <Icon name="right" />
+          <button class="more" title="Actions" aria-label="Actions for {group.name || `Unknown ${kind}`}" onclick={e => openMenu(e, { kind: "group", group, cover: cover_id, count: songs })}><Icon name="more" /></button>
         </div>
       {/if}
     {:else}<p>No {kind.toLowerCase()}s found.</p>{/each}
@@ -106,6 +108,7 @@
   .item:hover { background: var(--raised); }
   .open { position: absolute; inset: 0; padding: 0; }
   .open:hover:enabled { background: none; }
+  .more { position: relative; padding: 8px; margin: -8px 0; }
   .open:active:enabled { transform: none; }
   .art { position: relative; padding: 0; }
   .art i { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 18%; background: #05070da6; color: white; opacity: 0; transition: opacity .15s; }

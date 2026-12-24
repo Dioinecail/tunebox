@@ -48,7 +48,7 @@
 </section>
 <section>
   <strong>Keyboard shortcuts</strong>
-  <p>Space · Play or pause<br />Ctrl + ← / → · Previous or next<br />Ctrl + , · Settings<br />V · Next visualizer<br />C · Visualizer colors<br />1–9 on Home · Speed dial</p>
+  <p>Space · Play or pause<br />Ctrl + ← / → · Previous or next<br />Ctrl + , · Settings<br />V · Next visualizer<br />C · Visualizer colors<br />F · Visualizer only, in the full window<br />L · Lyrics<br />1–9 on Home · Speed dial</p>
   <button onclick={exportLog}>Export diagnostic log</button>
   <small>Review file paths before sharing.</small>
   <div role="status">{notice}</div>

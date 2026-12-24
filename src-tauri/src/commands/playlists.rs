@@ -1,5 +1,8 @@
 use super::{AppHandle, CommandError, DialogExt, Emitter, Library, Manager, State};
-use crate::services::library::playlists::{Playlist, PlaylistEntry};
+use crate::services::library::playlists::{Playlist, PlaylistEntry, musicbee::MusicBeePlaylist};
+use serde::Serialize;
+use specta::Type;
+use std::path::Path;
 
 #[tauri::command]
 pub async fn import_playlist(app: AppHandle) -> Result<Option<u32>, CommandError> {
@@ -8,13 +11,92 @@ pub async fn import_playlist(app: AppHandle) -> Result<Option<u32>, CommandError
             .dialog()
             .file()
             .set_title("Import playlist")
-            .add_filter("Playlists", &["m3u", "m3u8"])
+            .add_filter("Playlists", &["m3u", "m3u8", "mbp"])
             .blocking_pick_file()
         else {
             return Ok(None);
         };
         let path = file.into_path().map_err(|_| CommandError::InvalidFile)?;
         Ok(Some(app.state::<Library>().import_playlist(&path)?))
+    })
+    .await
+    .map_err(|_| CommandError::StorageUnavailable)?
+}
+
+#[derive(Serialize, Type)]
+pub struct MusicBeeFolder {
+    pub folder: String,
+    pub playlists: Vec<MusicBeePlaylist>,
+}
+
+/// MusicBee's playlists, from its usual folder or one the listener picks.
+#[tauri::command]
+pub async fn musicbee_playlists(
+    app: AppHandle,
+    choose: bool,
+) -> Result<Option<MusicBeeFolder>, CommandError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let folder = if choose {
+            let Some(folder) = app
+                .dialog()
+                .file()
+                .set_title("Choose the folder with MusicBee's playlists")
+                .blocking_pick_folder()
+            else {
+                return Ok(None);
+            };
+            folder
+                .into_path()
+                .map_err(|_| CommandError::InvalidFolder)?
+        } else {
+            app.path()
+                .audio_dir()
+                .map_err(|_| CommandError::InvalidFolder)?
+                .join("MusicBee")
+                .join("Playlists")
+        };
+        if !folder.is_dir() {
+            return Ok(None);
+        }
+        Ok(Some(MusicBeeFolder {
+            playlists: app.state::<Library>().musicbee_playlists(&folder)?,
+            folder: folder.to_string_lossy().into_owned(),
+        }))
+    })
+    .await
+    .map_err(|_| CommandError::StorageUnavailable)?
+}
+
+#[derive(Serialize, Type)]
+pub struct PlaylistImport {
+    pub imported: Vec<u32>,
+    /// Files that held no songs or couldn't be read.
+    pub failed: Vec<String>,
+}
+
+#[tauri::command]
+pub async fn import_playlists(
+    app: AppHandle,
+    files: Vec<String>,
+) -> Result<PlaylistImport, CommandError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let library = app.state::<Library>();
+        let mut report = PlaylistImport {
+            imported: Vec::new(),
+            failed: Vec::new(),
+        };
+        for file in files {
+            match library.import_playlist(Path::new(&file)) {
+                Ok(id) => report.imported.push(id),
+                Err(error @ crate::error::AppError::ScanBusy) => return Err(error.into()),
+                Err(error) => {
+                    tracing::warn!(%error, "Playlist not imported");
+                    report.failed.push(file);
+                }
+            }
+        }
+        let _ = app.emit("library://changed", ());
+        Ok(report)
     })
     .await
     .map_err(|_| CommandError::StorageUnavailable)?

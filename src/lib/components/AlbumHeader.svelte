@@ -1,6 +1,8 @@
 <script lang="ts">
   import { convertFileSrc } from "@tauri-apps/api/core";
   import { commands, type Group } from "../bindings";
+  import { openMenu } from "../menu";
+  import { album as named, playGroup, shuffleGroup, view } from "../play";
   import Icon from "./Icon.svelte";
 
   let { album, revision }: { album: Group; revision: number } = $props();
@@ -8,6 +10,7 @@
   let fetched = $state("");
   let subtitle = $derived(fetched || album.artists || "");
   let thumbnail = $state("");
+  let ids = $state.raw<number[]>([]);
   let image = $state("");
   let dialog: HTMLDialogElement;
   let zoom = $state(1);
@@ -21,11 +24,14 @@
     commands.getAlbumCover(album.name, false).then(path => {
       if (active) thumbnail = path ? convertFileSrc(path) : "";
     }).catch(() => { if (active) thumbnail = ""; });
+    commands.getTrackIds(view(named(album.name))).then(all => { if (active) ids = all; }).catch(() => {});
     commands.getAlbumArtists(album.name).then(artists => {
       if (active) fetched = artists;
     }).catch(() => {});
     return () => { active = false; };
   });
+
+  const menu = (event: MouseEvent) => openMenu(event, { kind: "group", group: named(album.name, subtitle), cover: ids[0], count: ids.length });
 
   function reset() {
     zoom = 1;
@@ -57,7 +63,7 @@
   }
 </script>
 
-<div class="album-header">
+<div class="album-header" role="group" aria-label={title} oncontextmenu={menu}>
   <button class="preview" aria-label="Enlarge album cover" disabled={!thumbnail}
     title={thumbnail ? "Enlarge album cover" : "No album cover"} onclick={open}>
     {#if thumbnail}
@@ -70,6 +76,11 @@
   <div class="text">
     <h1 title={title}>{title}</h1>
     <div title={subtitle}>{subtitle}</div>
+    <nav aria-label="Album">
+      <button class="play" onclick={() => playGroup(named(album.name))}><Icon name="play" />Play</button>
+      <button title="Shuffle this album" aria-label="Shuffle this album" onclick={() => shuffleGroup(named(album.name))}><Icon name="shuffle" /></button>
+      <button title="Edit tags, find a cover, add to a playlist…" aria-label="Album actions" onclick={menu}><Icon name="more" /></button>
+    </nav>
   </div>
 </div>
 
@@ -109,6 +120,10 @@
   .text { min-width: 0; }
   h1, .text div { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .text div { color: var(--muted); margin-top: 6px; }
+  nav { display: flex; align-items: center; gap: 4px; margin-top: 14px; }
+  nav button { padding: 10px; border-radius: 50%; color: var(--text); }
+  .play { padding: 10px 18px 10px 14px; margin-right: 6px; border-radius: 99px; background: var(--text); color: var(--bg); font-weight: 720; }
+  .play:hover:enabled { background: var(--accent); color: var(--on-accent); }
   dialog { position: fixed; inset: 0; margin: 0; padding: 0; border: 0; border-radius: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; overflow: hidden; background: var(--bg); transform: none; }
   .canvas { position: absolute; inset: 0; cursor: grab; touch-action: none; user-select: none; overflow: clip; }
   .dragging { cursor: grabbing; }

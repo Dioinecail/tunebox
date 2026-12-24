@@ -51,6 +51,33 @@ export function sample(now: number) {
   return levels;
 }
 
+const calmLevels = new Float32Array(BANDS);
+const calmWave = new Float32Array(128);
+let settled = 0;
+
+/** The same sound for shapes that should glide. The waveform is a new one about
+ *  30 times a second, so anything that follows it directly shakes. */
+export function glide(now: number) {
+  sample(now);
+  const dt = Math.min(.1, (now - settled) / 1000);
+  if (dt > 0) {
+    settled = now;
+    const rise = 1 - Math.exp(-dt * 9);
+    const fall = 1 - Math.exp(-dt * 3.2);
+    for (let i = 0; i < BANDS; i++) {
+      const gap = levels[i] - calmLevels[i];
+      calmLevels[i] += gap * (gap > 0 ? rise : fall);
+    }
+    const ease = 1 - Math.exp(-dt * 7);
+    for (let i = 0; i < 128; i++) {
+      // Neighbours are averaged, which rounds the corners off as well.
+      const at = (wave[Math.max(0, i - 2)] + wave[Math.max(0, i - 1)] * 2 + wave[i] * 3 + wave[Math.min(127, i + 1)] * 2 + wave[Math.min(127, i + 2)]) / 9;
+      calmWave[i] += (at - calmWave[i]) * ease;
+    }
+  }
+  return { levels: calmLevels, wave: calmWave };
+}
+
 export function average(from: number, to: number) {
   let sum = 0;
   for (let i = from; i < to; i++) sum += levels[i];

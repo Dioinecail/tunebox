@@ -8,6 +8,104 @@ use std::sync::{
 
 type Tagged = (u32, Frame);
 
+/// The outputs Windows has right now, by id.
+#[derive(Clone, Default, PartialEq)]
+pub(super) struct Endpoints {
+    pub default: Option<String>,
+    active: Vec<String>,
+}
+
+/// Look at the outputs without opening any of them. This runs all the time, and
+/// opening a device can disturb what it is playing.
+#[cfg(windows)]
+pub(super) fn endpoints() -> Endpoints {
+    use windows::{
+        Win32::{
+            Media::Audio::{
+                DEVICE_STATE_ACTIVE, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, eConsole,
+                eRender,
+            },
+            System::Com::{
+                CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
+            },
+        },
+        core::Result,
+    };
+    // SAFETY: plain COM calls. The id is copied before its memory is released.
+    unsafe {
+        let id = |device: IMMDevice| -> Result<String> {
+            let raw = device.GetId()?;
+            let text = raw.to_string().unwrap_or_default();
+            CoTaskMemFree(Some(raw.0 as _));
+            Ok(text)
+        };
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let list = || -> Result<Endpoints> {
+            let all: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+            let outputs = all.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
+            let mut active = (0..outputs.GetCount()?)
+                .filter_map(|i| outputs.Item(i).and_then(id).ok())
+                .collect::<Vec<_>>();
+            active.sort();
+            Ok(Endpoints {
+                default: all
+                    .GetDefaultAudioEndpoint(eRender, eConsole)
+                    .and_then(id)
+                    .ok(),
+                active,
+            })
+        };
+        list().unwrap_or_default()
+    }
+}
+
+#[cfg(not(windows))]
+pub(super) fn endpoints() -> Endpoints {
+    Endpoints {
+        default: Output::default_name(),
+        active: Output::devices().unwrap_or_default(),
+    }
+}
+
+/// Windows briefly reports no or other outputs while it rearranges them. A
+/// change counts once it is seen twice in a row.
+pub(super) struct Changes {
+    known: Endpoints,
+    seen: Endpoints,
+}
+
+impl Changes {
+    pub fn new(now: Endpoints) -> Self {
+        Self {
+            known: now.clone(),
+            seen: now,
+        }
+    }
+
+    pub fn settled(&mut self, now: Endpoints) -> bool {
+        let steady = now == self.seen;
+        self.seen = now;
+        if !steady || self.seen == self.known {
+            return false;
+        }
+        self.known = self.seen.clone();
+        true
+    }
+}
+
+/// Let the calling thread go first when the processor is busy. The player only
+/// works for a moment at a time, so nothing else has to wait for it.
+pub(super) fn hurry() {
+    #[cfg(windows)]
+    // SAFETY: the pseudo handle always refers to the calling thread.
+    unsafe {
+        use windows::Win32::System::Threading::{
+            GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_HIGHEST,
+        };
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+    }
+}
+
 pub(super) fn reserve_frames(rate: u32) -> usize {
     rate as usize / 2
 }
@@ -64,6 +162,8 @@ struct Control {
     failed: AtomicBool,
     volume: AtomicU8,
     underruns: AtomicU32,
+    /// Times Windows had already played everything when it asked for more.
+    late: AtomicU32,
     ending: AtomicBool,
     #[cfg(test)]
     mmcss: AtomicBool,
@@ -95,6 +195,7 @@ impl Output {
             failed: AtomicBool::new(false),
             volume: AtomicU8::new(volume),
             underruns: AtomicU32::new(0),
+            late: AtomicU32::new(0),
             ending: AtomicBool::new(false),
             #[cfg(test)]
             mmcss: AtomicBool::new(false),
@@ -196,6 +297,9 @@ impl Output {
     pub fn underruns(&self) -> u32 {
         self.control.underruns.load(Ordering::Relaxed)
     }
+    pub fn late(&self) -> u32 {
+        self.control.late.load(Ordering::Relaxed)
+    }
     pub fn ending(&self, value: bool) {
         self.control.ending.store(value, Ordering::Release);
     }
@@ -240,6 +344,9 @@ impl Render {
         let control = self.control.clone();
         #[cfg(windows)]
         let mut first = true;
+        // The first request fills the whole device buffer. A later one that
+        // large means the device ran dry before this thread got its turn.
+        let mut whole = 0;
         Ok(device.build_output_stream(
             config,
             move |data: &mut [T], _| {
@@ -249,6 +356,11 @@ impl Render {
                     let _registered = scheduling::register();
                     #[cfg(test)]
                     self.control.mmcss.store(_registered, Ordering::Relaxed);
+                }
+                if whole == 0 {
+                    whole = data.len();
+                } else if data.len() >= whole {
+                    self.control.late.fetch_add(1, Ordering::Relaxed);
                 }
                 self.fill(data, channels);
             },
@@ -313,6 +425,23 @@ impl Render {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_flickering_device_list_is_not_a_change() {
+        let list = |default: Option<&str>| Endpoints {
+            default: default.map(Into::into),
+            active: default.into_iter().map(Into::into).collect(),
+        };
+        let mut changes = Changes::new(list(Some("speakers")));
+        // Gone for one look, then back.
+        assert!(!changes.settled(list(None)));
+        assert!(!changes.settled(list(Some("speakers"))));
+        assert!(!changes.settled(list(Some("speakers"))));
+        // Really switched: told once.
+        assert!(!changes.settled(list(Some("headset"))));
+        assert!(changes.settled(list(Some("headset"))));
+        assert!(!changes.settled(list(Some("headset"))));
+    }
 
     #[test]
     fn decoder_stall_does_not_interrupt_buffered_playback() {

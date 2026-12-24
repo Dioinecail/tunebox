@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import { commands, type Tag_Serialize as Tag, type TagTarget } from "../bindings";
+  import { changed, say } from "../desk";
   import Icon from "./Icon.svelte";
+  import Sheet from "./Sheet.svelte";
 
-  let { saved }: { saved: () => void } = $props();
-  let dialog: HTMLDialogElement;
-  let target = $state.raw<TagTarget>({ Tracks: [] });
+  let { target, done, closed }: { target: TagTarget; done?: () => void; closed: () => void } = $props();
+  let sheet: Sheet;
   let total = $derived(target.Tracks?.length ?? 1);
   let tags = $state.raw<Tag[]>([]);
   let add = $state<number[]>([]);
@@ -13,25 +15,16 @@
   let search = $state("");
   let query = $derived(search.trim().toLowerCase());
   let error = $state("");
-  let busy = $state(false);
+  let busy = $state(true);
   let assigned = $derived(tags.filter(t => t.assigned || add.includes(t.id)));
   let suggestions = $derived(tags.filter(t => !t.assigned && !add.includes(t.id) && t.name.toLowerCase().includes(query)));
   let canCreate = $derived(query && !tags.some(t => t.name.toLowerCase() === query) && !create.some(n => n.toLowerCase() === query));
 
-  export async function open(selection: TagTarget) {
-    if (busy) return;
-    target = selection;
-    search = error = "";
-    add = [];
-    remove = [];
-    create = [];
-    tags = [];
-    busy = true;
-    dialog.showModal();
+  onMount(async () => {
     try { tags = await commands.getTags(target); }
     catch { error = "Couldn’t load tags. Close and try again."; }
     finally { busy = false; }
-  }
+  });
 
   function assign(id: number) {
     remove = remove.filter(n => n !== id);
@@ -58,17 +51,18 @@
     error = "";
     try {
       await commands.editTags(target,{add,remove,create:create.map(name => ({name,color:null}))});
-      dialog.close();
-      saved();
+      sheet.shut();
+      changed();
+      done?.();
+      say("Custom tags saved");
     } catch (e) {
       error = e === "InvalidTag" ? "Choose a different tag name." : "Couldn’t apply these changes. Reopen the editor and try again.";
     } finally { busy = false; }
   }
 </script>
 
-<dialog bind:this={dialog} aria-label="Edit tags">
-  <h2>{target.Tracks ? `Tags for ${total} ${total === 1 ? "song" : "songs"}` : "Playlist tags"}</h2>
-  <p>Changes stay in Soulgem. Audio files are untouched.</p>
+<Sheet bind:this={sheet} {closed} title={target.Tracks ? `Custom tags for ${total} ${total === 1 ? "song" : "songs"}` : "Playlist tags"}
+  note="These stay in Soulgem. Audio files are untouched.">
   <div class="assigned">
     {#each assigned as tag (tag.id)}
       {@const adding = add.includes(tag.id)}
@@ -102,16 +96,15 @@
     {/each}
   </div>
   {#if error}<p role="alert">{error}</p>{/if}
-  <footer>
-    <button disabled={busy} onclick={() => dialog.close()}>Cancel</button>
+  {#snippet footer()}
+    <button disabled={busy} onclick={() => sheet.shut()}>Cancel</button>
     <button class="primary" disabled={busy || !(add.length || remove.length || create.length)} onclick={save}>Save tags</button>
-  </footer>
-</dialog>
+  {/snippet}
+</Sheet>
 
 <style>
-  dialog { width: min(555px,90vw); }
   p,small { color: var(--muted); font-size: 13px; }
-  form,footer,.assigned div,.suggestions { display: flex; gap: 8px; align-items: center; }
+  form,.assigned div,.suggestions { display: flex; gap: 8px; align-items: center; }
   .assigned,.suggestions { max-height: 21vh; overflow: auto; }
   .assigned div { border-bottom: 1px solid var(--line); }
   .assigned p { margin: 8px 0; }
@@ -122,6 +115,5 @@
   input { flex: 1; min-width: 0; }
   .suggestions { flex-wrap: wrap; }
   .suggestions button { background: var(--raised); overflow-wrap: anywhere; }
-  footer { justify-content: end; margin-top: 20px; }
   p[role=alert] { color: var(--warn); }
 </style>

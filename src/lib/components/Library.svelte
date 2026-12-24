@@ -3,9 +3,11 @@
   import { fade } from "svelte/transition";
   import { listen } from "@tauri-apps/api/event";
   import { commands, type Folder, type Group, type Progress } from "../bindings";
+  import { changes, dialog, places } from "../desk";
   import { still } from "../motion";
   import { view } from "../play";
   import { send } from "../stores/player";
+  import { loadPlaylists, openPlaylist, playlists } from "../stores/playlists";
   import AlbumHeader from "./AlbumHeader.svelte";
   import AlbumWall from "./AlbumWall.svelte";
   import FolderBranch from "./FolderBranch.svelte";
@@ -15,6 +17,7 @@
   import Icon from "./Icon.svelte";
   import ImportStage from "./ImportStage.svelte";
   import NavButton from "./NavButton.svelte";
+  import PlaylistLinks from "./PlaylistLinks.svelte";
   import Playlists from "./Playlists.svelte";
   import SlidingTabs from "./SlidingTabs.svelte";
   import TagManager from "./TagManager.svelte";
@@ -47,6 +50,20 @@
     reveal = { name };
     go({ at: "library", tab: "albums" });
   }
+  function showPlaylist(id: number) {
+    openPlaylist.set(id);
+    go({ at: "playlists" });
+  }
+  $effect(() => {
+    void revision;
+    loadPlaylists().catch(() => error = "Couldn’t load the playlists.");
+  });
+  Object.assign(places, {
+    group: openGroup, playlist: showPlaylist,
+    renamed(kind: Group["kind"], from: string, to: string) {
+      if (screen.at === "group" && screen.group.kind === kind && screen.group.name === from) openGroup({ kind, name: to, artists: "" });
+    }
+  });
   const homes: Record<Group["kind"], Tab> = { Album: "albums", Artist: "artists", Genre: "genres" };
 
   let folders = $state<Folder[]>([]);
@@ -171,10 +188,17 @@
       if (saved?.at) go(saved);
     } catch { sessionStorage.removeItem("screen"); }
     const listener = listen<Progress>("library://scan_progress", event => update(event.payload));
+    let timer = 0;
+    const bump = () => { clearTimeout(timer); timer = window.setTimeout(() => revision++, 80); };
+    const edits = listen("library://changed", bump);
+    const stop = changes.subscribe(count => { if (count) bump(); });
     const drag = listen<FolderDrag>("library://folder_drag", event => folderDrag(event.payload));
     drag.catch(() => folderNotice = "Folder drop unavailable. Use + to add a folder.");
     listener.then(() => run("load")).catch(() => { error = "Couldn’t connect to the library."; });
     return () => {
+      stop();
+      clearTimeout(timer);
+      void edits.then(stop => stop());
       void listener.then(stop => stop());
       void drag.then(stop => stop(), () => {});
     };
@@ -191,14 +215,17 @@
   <nav class="main" aria-label="Main">
     <NavButton icon="home" label="Home" active={screen.at === "home"} onclick={() => go({ at: "home" })} />
     <NavButton icon="library" label="Library" active={screen.at === "library" || screen.at === "group"} onclick={() => { reveal = undefined; go({ at: "library", tab: screen.at === "library" ? "albums" : tab }); }} />
-    <NavButton icon="playlists" label="Playlists" active={screen.at === "playlists"} onclick={() => {
-      if (screen.at === "playlists") return;
-      localStorage.removeItem("activePlaylist");
-      go({ at: "playlists" });
-    }} />
+    <NavButton icon="playlists" label="Playlists" active={screen.at === "playlists" && !$playlists.some(p => p.id === $openPlaylist)} onclick={() => showPlaylist(0)} />
     <NavButton icon="tags" label="Tags" active={screen.at === "tags"} onclick={() => go({ at: "tags" })} />
   </nav>
-  <div class="folders">
+  <div class="section playlists">
+    <div class="label">
+      <h2>Playlists</h2>
+      <button title="New playlist" aria-label="New playlist" onclick={() => dialog.set({ at: "playlist", ids: [] })}><Icon name="add" /></button>
+    </div>
+    <nav aria-label="Your playlists"><PlaylistLinks showing={screen.at === "playlists"} open={showPlaylist} /></nav>
+  </div>
+  <div class="section folders">
     <div class="label">
       <h2>Folders</h2>
       <button title="Add folder" aria-label="Add music folder" disabled={busy} onclick={() => run("add")}><Icon name="add" /></button>
@@ -257,7 +284,7 @@
       {#key JSON.stringify(group)}
         {#if group.kind === "Album"}<AlbumHeader album={group} {revision} />
         {:else}<h1 title={group.name}>{group.name || `Unknown ${group.kind}`}</h1>{/if}
-        <TrackList folder={null} subfolder="" {group} {revision} scanning={progress.running} refresh={() => revision++} />
+        <TrackList folder={null} subfolder="" {group} {revision} scanning={progress.running} />
       {/key}
     </div>
   {:else if screen.at === "folder"}
@@ -269,7 +296,7 @@
       </div>
       {#if active}<small title={full(active, path)}>{full(active, path)}</small>{/if}
       {#key `${folder}:${path}`}
-        <TrackList {folder} subfolder={path} group={null} {revision} scanning={progress.running} refresh={() => revision++} />
+        <TrackList {folder} subfolder={path} group={null} {revision} scanning={progress.running} />
       {/key}
     </div>
   {:else}
@@ -277,7 +304,7 @@
     <div class="page">
       <div class="heading"><h1>Library</h1><SlidingTabs {tabs} bind:value={tab} label="Library views" /></div>
       {#if screen.tab === "songs"}
-        {#key tag}<TrackList folder={null} subfolder="" group={null} {revision} initialTag={tag} scanning={progress.running} refresh={() => revision++} />{/key}
+        {#key tag}<TrackList folder={null} subfolder="" group={null} {revision} initialTag={tag} scanning={progress.running} />{/key}
       {:else if screen.tab === "albums" && $wall}
         <AlbumWall {revision} {reveal} layout={wall} scanning={progress.running} page={openGroup} />
       {:else}
@@ -322,15 +349,19 @@
 
 <style>
   aside { grid-area: side; display: flex; flex-direction: column; min-height: 0; overflow: hidden auto; box-sizing: border-box; padding: 20px 14px 12px; background: linear-gradient(var(--panel)); border-right: 1px solid var(--line); }
+  /* Keep the dark end in the corner where it meets the player. */
+  :global([data-player=bottom]) aside { background: linear-gradient(to top, var(--panel)); }
   .brand { display: flex; align-items: center; gap: 11px; padding: 0 8px 22px; font-size: 23px; font-weight: 840; font-stretch: 118%; letter-spacing: -.045em; }
   .brand span { overflow: hidden; }
   @media(max-width: 640px) { .brand { gap: 8px; padding-inline: 2px 0; font-size: 16px; } }
   .main { display: grid; gap: 7px; flex: none; }
-  .folders { display: flex; flex-direction: column; flex: 1; min-height: 96px; margin-top: 26px; }
+  /* The two lists split the space, each leaving what it doesn't need to the other. */
+  .section { display: flex; flex-direction: column; flex: 1; min-height: 96px; max-height: max-content; margin-top: 20px; }
+  .folders { margin-bottom: auto; }
   .label { display: flex; align-items: center; justify-content: space-between; padding-left: 14px; }
   .label h2 { font-size: 14px; font-stretch: 100%; font-weight: 640; letter-spacing: 0; color: var(--muted); }
   .label button { padding: 7px; }
-  .folders nav { overflow: auto; flex: 1; min-height: 56px; }
+  .section nav { overflow: auto; flex: 1; min-height: 56px; }
   .folders small { display: block; margin: 6px 14px; white-space: normal; line-height: 1.5; }
   .folder-notice { display: flex; align-items: center; padding: 8px 0 8px 12px; color: var(--warn); font-size: 13px; }
   .folder-notice button { padding: 6px; margin-left: auto; }

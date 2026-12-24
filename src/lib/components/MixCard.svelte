@@ -3,10 +3,10 @@
   import { songs } from "../play";
   import Cover from "./Cover.svelte";
   import Icon from "./Icon.svelte";
-  let { mix, play }: { mix: Mix; play: () => void } = $props();
+  let { mix, play, menu }: { mix: Mix; play: () => void; menu?: (event: MouseEvent) => void } = $props();
 </script>
 
-<button class="mix" onclick={play} aria-label="Play {mix.name} · {songs(mix.tracks.length)}">
+<button class="mix" onclick={play} oncontextmenu={menu} aria-label="Play {mix.name} · {songs(mix.tracks.length)}">
   <span class="art halo">
     {#each mix.covers.slice(0, mix.covers.length < 4 ? 1 : 4) as id (id)}<Cover {id} fill />{:else}<Cover fill />{/each}
     <span class="play"><Icon name="play" /></span>

@@ -36,6 +36,15 @@
     settings: "M3 6h4m4 0h10M3 18h10m4 0h4M7 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
     close: "M6 6l12 12M6 18 18 6",
     search: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6",
+    lyrics: "M4 4h16v12h-9l-4 4v-4H4ZM8 8.5h8M8 12h5",
+    edit: "M4 20l1-4L16 5l3 3L8 19ZM14 7l3 3",
+    image: "M3 5h18v14H3ZM3 16l5-5 4 4 3-3 6 6M15.5 9h.1",
+    wand: "M4 20 14 10M12 8l4 4 4-4-4-4ZM6 3v4M4 5h4M19 15v4M17 17h4",
+    trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5",
+    export: "M12 15V4m-4 4 4-4 4 4M5 14v5h14v-5",
+    import: "M12 4v11m-4-4 4 4 4-4M5 14v5h14v-5",
+    check: "M5 13l4 4L19 7",
+    web: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18",
     clock: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2",
   };
   let { name }: { name: keyof typeof paths } = $props();

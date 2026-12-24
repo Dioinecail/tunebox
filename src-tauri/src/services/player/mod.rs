@@ -1,4 +1,5 @@
 mod decoder;
+mod health;
 mod output;
 mod persistence;
 mod preload;
@@ -44,7 +45,8 @@ pub enum Context {
 }
 pub enum Command {
     Device(Option<String>),
-    RefreshDevice,
+    /// The outputs that exist now, and the one Windows prefers.
+    RefreshDevice(Vec<String>, Option<String>),
     Files(Vec<TrackRef>),
     OpenError(String),
     Eq(
@@ -57,7 +59,7 @@ pub enum Command {
     Previous,
     Shuffle(bool),
     Repeat(Repeat),
-    Add(TrackRef, bool),
+    Add(Vec<TrackRef>, bool),
     Move(u32, usize),
     Remove(u32),
     Select(u32),
@@ -67,6 +69,8 @@ pub enum Command {
     Stop,
     Seek(u32),
     Volume(u8),
+    /// The playing song may have new tags.
+    Refresh,
 }
 
 #[derive(Clone, Serialize, Type, PartialEq)]
@@ -76,7 +80,7 @@ pub enum Status {
     Paused,
 }
 
-#[derive(Clone, Serialize, Type)]
+#[derive(Clone, PartialEq, Serialize, Type)]
 pub struct CurrentTrack {
     pub id: u32,
     pub title: String,
@@ -138,21 +142,27 @@ impl Player {
         std::thread::Builder::new()
             .name("audio-devices".into())
             .spawn(move || {
-                let mut previous = (Output::default_name(), Self::devices());
+                let mut changes = output::Changes::new(output::endpoints());
+                let mut tried = Instant::now();
                 loop {
-                    std::thread::sleep(Duration::from_secs(2));
+                    std::thread::sleep(Duration::from_millis(700));
                     let Some(snapshot) = weak.upgrade() else {
                         break;
                     };
-                    let current = (Output::default_name(), Self::devices());
-                    let retry = snapshot.lock().is_ok_and(|state| {
-                        state.status == Status::Paused
-                            && state.active_device.is_none()
-                            && state.error.is_some()
-                    });
-                    if current != previous || (retry && current.0.is_some()) {
-                        previous = current;
-                        if tx.send(Command::RefreshDevice).is_err() {
+                    let current = output::endpoints();
+                    let retry = tried.elapsed() >= Duration::from_secs(2)
+                        && current.default.is_some()
+                        && snapshot.lock().is_ok_and(|state| {
+                            state.status == Status::Paused
+                                && state.active_device.is_none()
+                                && state.error.is_some()
+                        });
+                    if changes.settled(current) || retry {
+                        tried = Instant::now();
+                        // Listing names opens every device, which takes a while.
+                        // Do it here rather than in the middle of the music.
+                        let (names, default) = (Self::devices(), Output::default_name());
+                        if tx.send(Command::RefreshDevice(names, default)).is_err() {
                             break;
                         }
                     }
@@ -210,13 +220,16 @@ impl Player {
         let snapshot = Arc::new(Mutex::new(state.clone()));
         let shared = snapshot.clone();
         let worker = preload::Worker::start(library.clone())?;
+        let store = persistence::Store::start(library.clone())?;
         let spectrum = Spectrum::default();
         let levels = spectrum.clone();
         std::thread::Builder::new()
             .name("soulgem-player".into())
             .spawn(move || {
+                output::hurry();
                 let mut engine = Engine {
                     worker,
+                    store,
                     disconnected: false,
                     library,
                     state,
@@ -289,6 +302,7 @@ fn metadata(library: &Library, track: TrackRef) -> Option<CurrentTrack> {
 
 struct Engine {
     worker: preload::Worker,
+    store: persistence::Store,
     disconnected: bool,
     library: Arc<Library>,
     state: PlayerState,
@@ -463,24 +477,12 @@ impl Session {
 }
 
 impl Engine {
-    fn save_eq(&mut self) -> bool {
-        let result = self
-            .library
-            .write()
-            .map_err(|_| EqError::Storage)
-            .and_then(|db| self.state.eq.persist(&db));
-        if let Err(ref error) = result {
-            tracing::error!(?error, "Could not persist equalizer");
-            self.state.error = Some("Couldn’t save live EQ settings.".into());
-        }
-        result.is_ok()
-    }
-
     fn run(&mut self, rx: Receiver<Command>, mut publish: impl FnMut(Event, &PlayerState, &Queue)) {
         let mut last = Instant::now();
         let mut checkpoint = last;
         let mut saved_revision = None;
         let mut save_eq_at: Option<Instant> = None;
+        let mut health = health::Health::new();
         loop {
             let timeout = match &self.session {
                 None => Duration::from_secs(60),
@@ -495,7 +497,9 @@ impl Engine {
             let timeout = save_eq_at.map_or(timeout, |at| {
                 timeout.min(at.saturating_duration_since(Instant::now()))
             });
-            let mut event = match rx.recv_timeout(timeout) {
+            let received = rx.recv_timeout(timeout);
+            health.wake();
+            let mut event = match received {
                 Ok(Command::Eq(edit, reply)) => {
                     let live = matches!(&edit, Edit::Curve(_) | Edit::Enabled(_));
                     let profiles =
@@ -505,6 +509,10 @@ impl Engine {
                     let _ = reply.send(result);
                     if success {
                         save_eq_at = live.then(|| Instant::now() + Duration::from_millis(350));
+                        if !live {
+                            // Replaces an older live state that still waits to be saved.
+                            self.store.equalizer(&self.state.eq);
+                        }
                         if profiles {
                             // End-of-track and device events below can supersede
                             // a state update, but must never hide a profile edit.
@@ -520,7 +528,7 @@ impl Engine {
                 }
                 Ok(Command::Flush(done)) => {
                     if save_eq_at.take().is_some() {
-                        self.save_eq();
+                        self.store.equalizer(&self.state.eq);
                     }
                     if let Some(session) = &self.session {
                         self.state.position_ms = session.position();
@@ -528,27 +536,36 @@ impl Engine {
                     if let Err(e) = self.save(saved_revision != Some(self.state.queue_revision)) {
                         tracing::error!(%e,"Session flush failed");
                     }
-                    let _ = done.send(());
+                    self.store.flush(done);
                     continue;
                 }
                 Ok(cmd) => Some(self.apply(cmd)),
                 Err(RecvTimeoutError::Timeout) => None,
                 Err(RecvTimeoutError::Disconnected) => {
                     if save_eq_at.is_some() {
-                        self.save_eq();
+                        self.store.equalizer(&self.state.eq);
                     }
                     return;
                 }
             };
             if save_eq_at.is_some_and(|at| Instant::now() >= at) {
                 save_eq_at = None;
-                if !self.save_eq() {
-                    save_eq_at = Some(Instant::now() + Duration::from_secs(5));
-                    event = Some(Event::Error);
-                }
+                self.store.equalizer(&self.state.eq);
             }
+            if self.store.lost_equalizer() {
+                save_eq_at = Some(Instant::now() + Duration::from_secs(5));
+                self.state.error = Some("Couldn’t save live EQ settings.".into());
+                event = Some(Event::Error);
+            }
+            if self.store.lost_session() {
+                saved_revision = None;
+                self.state.error = Some("Couldn’t save the playback session.".into());
+                event = Some(Event::Error);
+            }
+            health.lap("command");
             if self.session.as_ref().is_some_and(|s| s.output.failed()) {
                 event = Some(self.reconnect());
+                health.lap("reconnect");
             }
             if let Some(session) = &mut self.session {
                 let playing = self.state.status == Status::Playing;
@@ -560,12 +577,14 @@ impl Engine {
                         &self.state.eq,
                     )
                     .and_then(|_| session.pump(playing, &self.state.eq));
+                health.lap("decode");
+                health.check(&session.output);
                 if let Some(track) = session.transition() {
                     self.state.track = Some(track);
                     self.queue.cursor = next.expect("preloaded entry");
                     event = Some(Event::TrackChanged);
                 }
-                self.state.underruns = session.output.underruns();
+                self.state.underruns = session.output.underruns() + session.output.late();
                 let position = session.position();
                 self.state.position_ms = self
                     .state
@@ -580,9 +599,8 @@ impl Engine {
                         self.state.position_ms,
                         self.state.track.as_ref().and_then(|t| t.duration_ms),
                     )
-                    && let Err(e) = self.library.record_play(entry.track)
                 {
-                    tracing::warn!(%e,"Could not record play");
+                    self.store.play(entry.track);
                 }
                 match result {
                     Ok(true) => {
@@ -624,15 +642,16 @@ impl Engine {
                     || checkpoint.elapsed() >= Duration::from_secs(5)
                 {
                     if let Err(e) = self.save(saved_revision != Some(self.state.queue_revision)) {
-                        tracing::error!(%e,"Could not save playback session");
-                        self.state.error = Some("Couldn’t save the playback session.".into());
+                        tracing::error!(%e, "Could not store the queue");
                     } else {
                         saved_revision = Some(self.state.queue_revision);
                     }
                     checkpoint = Instant::now();
                 }
+                health.lap("save");
                 self.state.revision = self.state.revision.wrapping_add(1);
                 publish(event, &self.state, &self.queue);
+                health.lap("events");
                 last = Instant::now();
             }
         }
@@ -690,15 +709,19 @@ impl Engine {
                     return self.reconnect();
                 }
             }
-            Command::RefreshDevice => {
+            Command::RefreshDevice(names, default) => {
                 let desired = self
                     .state
                     .preferred_device
                     .clone()
-                    .filter(|d| Player::devices().contains(d))
-                    .or_else(Output::default_name);
+                    .filter(|d| names.contains(d))
+                    .or(default);
+                // No device at all is no reason to stop one that still plays. If
+                // it is really gone, its stream reports that itself.
                 if self.disconnected
-                    || (self.session.is_some() && desired != self.state.active_device)
+                    || (self.session.is_some()
+                        && desired.is_some()
+                        && desired != self.state.active_device)
                 {
                     return self.reconnect();
                 }
@@ -750,12 +773,12 @@ impl Engine {
                 self.changed();
             }
             Command::Repeat(mode) => self.queue.repeat = mode,
-            Command::Add(track, next) => {
+            Command::Add(tracks, next) => {
                 let empty = self.queue.current().is_none();
-                self.queue.add(track, next);
+                self.queue.add(&tracks, next);
                 self.changed();
-                if empty {
-                    self.state.track = metadata(&self.library, track);
+                if let Some(first) = tracks.first().filter(|_| empty) {
+                    self.state.track = metadata(&self.library, *first);
                     self.state.position_ms = 0;
                 }
             }
@@ -850,6 +873,13 @@ impl Engine {
                 self.state.volume = volume.min(100);
                 if let Some(s) = &self.session {
                     s.output.volume(self.state.volume);
+                }
+            }
+            Command::Refresh => {
+                if let Some(track) = &mut self.state.track
+                    && let Some(fresh) = metadata(&self.library, TrackRef::Local(track.id))
+                {
+                    *track = fresh;
                 }
             }
         }
