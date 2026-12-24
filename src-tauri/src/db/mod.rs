@@ -13,7 +13,9 @@ const MIGRATIONS: &[&str] = &[
     include_str!("008_artwork.sql"),
     include_str!("009_albums.sql"),
     include_str!("010_album_names.sql"),
-    include_str!("011_plays.sql"),
+    include_str!("011_pass_filters.sql"),
+    include_str!("012_folder_exclusions.sql"),
+    include_str!("013_plays.sql"),
 ];
 
 pub fn open(dir: &Path) -> Result<Connection, AppError> {
@@ -23,8 +25,19 @@ pub fn open(dir: &Path) -> Result<Connection, AppError> {
     let mut db = Connection::open(dir.join("tunebox.sqlite3"))?;
     db.pragma_update(None, "foreign_keys", true)?;
     db.pragma_update(None, "journal_mode", "WAL")?;
+    renumber(&db)?;
     migrate(&mut db, dir, MIGRATIONS)?;
     Ok(db)
+}
+
+/// Early redesign builds added play history as version 11, a number the EQ
+/// filters also used. Step those libraries back so they get the filters.
+fn renumber(db: &Connection) -> Result<(), AppError> {
+    let version: usize = db.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    if version == 11 && db.table_exists(None, "plays")? {
+        db.pragma_update(None, "user_version", 10)?;
+    }
+    Ok(())
 }
 
 fn migrate(db: &mut Connection, dir: &Path, migrations: &[&str]) -> Result<(), AppError> {
@@ -99,6 +112,43 @@ mod tests {
                 )
                 .unwrap();
         }
+    }
+
+    #[test]
+    fn early_redesign_libraries_keep_plays_and_gain_the_skipped_upgrades() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut db = Connection::open(dir.path().join("tunebox.sqlite3")).unwrap();
+        let mut early = MIGRATIONS[..10].to_vec();
+        early.push(include_str!("013_plays.sql"));
+        migrate(&mut db, dir.path(), &early).unwrap();
+        db.execute_batch("INSERT INTO folders(path,prefix) VALUES('C:/Music','c:/music/');
+            INSERT INTO tracks(path,path_key,title,artist,size,mtime) VALUES('C:/Music/one.wav','c:/music/one.wav','Anthem','Artist',10,1);
+            INSERT INTO plays(track_id) VALUES(1),(1);
+            INSERT INTO settings VALUES('example','saved');").unwrap();
+        drop(db);
+        // The second launch must leave an upgraded library alone.
+        for _ in 0..2 {
+            let db = open(dir.path()).unwrap();
+            let count = |sql: &str| db.query_row(sql, [], |r| r.get::<_, i32>(0)).unwrap();
+            assert_eq!(count("SELECT count(*) FROM plays"), 2);
+            assert_eq!(
+                count("SELECT count(*) FROM settings WHERE key='example'"),
+                1
+            );
+            assert_eq!(count("SELECT count(*) FROM excluded_folders"), 0);
+            assert_eq!(
+                count(
+                    "SELECT count(*) FROM pragma_table_info('eq_profiles') WHERE name='pass_filters'"
+                ),
+                1
+            );
+            assert_eq!(count("PRAGMA user_version"), MIGRATIONS.len() as i32);
+        }
+        let backup = Connection::open(dir.path().join("before-v11.sqlite3")).unwrap();
+        let plays: i32 = backup
+            .query_row("SELECT count(*) FROM plays", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(plays, 2);
     }
 
     #[test]

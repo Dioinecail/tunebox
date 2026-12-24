@@ -66,9 +66,12 @@ with the new portable version. Keep `Data` in place.
   your search, sort, filters and song selections. In Grid view, hovering a
   song, artist or album cover shows a play button at the bottom right of the
   artwork to play that song, all of the artist’s songs or the whole album.
+  Hover over a shortened title, album name or artist name to scroll through
+  the full text. Moving the pointer away resets the line.
 - Drag one or more folders from Windows Explorer anywhere onto the window, or
   use **+** beside **Folders**. A record fills up while the songs are added;
-  choose **Keep browsing** to carry on in the background. Soulgem indexes audio in each folder and its subfolders.
+  choose **Keep browsing** to carry on in the background. Soulgem indexes audio
+  in each folder and its subfolders.
   It skips duplicates and folders already covered by a listed parent. Adding
   a parent later keeps existing entries and shares their songs. Songs appear in batches before background
   hashing finishes. Hashing reads the full files once to support future relinking.
@@ -94,10 +97,24 @@ with the new portable version. Keep `Data` in place.
   check, especially on network drives. **Cancel scan** keeps committed batches.
   Offline folders retain their cached tracks. Missing files are marked after
   a successful scan, and files with unreadable tags fall back to their names.
-- Select a folder and choose **Remove folder** to hide its tracks without
-  touching files. Tracks covered by another selected folder stay visible.
-- Covers load as songs scroll into view. Soulgem tries embedded front art, other
-  embedded pictures, `cover.jpg`, then `folder.jpg` beside the song.
+- Right-click any folder in the sidebar and choose **Play folder** to play
+  its songs and subfolders in album, disc, and track order. **Stop scanning
+  folder** removes the folder from the library without deleting files.
+  Add an excluded subfolder again to resume scanning it.
+- After a manual **Rescan**, choose **Keep missing** for manual relinking or
+  **Remove from library** to hide confirmed missing songs. Playlist entries
+  and tags are retained. A later scan restores songs that return. Offline
+  folders and incomplete scans don't contribute to the cleanup prompt.
+- Covers load as songs scroll into view. Soulgem prefers embedded front art, then
+  other embedded pictures. If neither works, it looks beside the song and
+  in artwork subfolders such as `Artwork`, `Covers`, and `Scans`. Tracks
+  in `CD1` or `Disc 02` folders can also use the parent album's artwork.
+  It recognizes matching song filenames, disc numbers (`CD2 Front.png`,
+  `cover02.jpg`), common names like `cover`, `front`, and `folder`, and
+  album names. For ambiguous names it favors larger, nearly square images
+  and skips obvious back covers and booklet scans. For a reliable override
+  when there's no embedded art, put `01 Song.jpg` beside `01 Song.flac`.
+  Supported formats are JPEG, PNG, WebP, GIF, and BMP up to 16 MiB.
   Identical images share 64 px and 300 px JPEG thumbnails under the app’s
   local cache directory (`artwork`). Unreferenced thumbnails are cleaned
   at startup and after scans. Missing or unsupported art shows a music note.
@@ -187,13 +204,16 @@ visible page. Changing the filter afterwards does not change the queue.
   overrides the restored volume on the next launch.
 
 The player thread decodes with Symphonia, converts to stereo and resamples
-to the selected device rate with Rubato. A lock-free ring holds up to 200 ms
-of audio. Seeks invalidate old frames and reset the converter. The WASAPI
-callback applies the current gain as frames leave the ring so volume changes
-do not wait behind buffered audio. Playback continues across WebView reloads.
+to the selected device rate with Rubato. A lock-free ring holds up to 500 ms
+of audio to cover short decoder stalls. Seeks invalidate old frames and reset
+the converter. Soulgem requests a 60 ms WASAPI buffer and registers the output
+thread with Windows Multimedia Class Scheduler Service (MMCSS) when available.
+Keep the process at Normal priority. Volume changes take effect at the output
+callback; live EQ edits can take up to about half a second to reach the device.
+Playback continues across WebView reloads.
 
 A separate worker prepares the next queue occurrence, including shuffle and
-repeat, decoding about 250 ms ahead. The player joins the audio in the same
+repeat, decoding about 500 ms ahead. The player joins the audio in the same
 ring and changes the displayed song when the callback crosses the boundary.
 Changing the next entry cancels its preparation. Encoder padding, slow storage
 or an unreadable next file can still cause an audible break.
@@ -214,10 +234,10 @@ or an unreadable next file can still cause an audible break.
   device by name. If unavailable, Soulgem tries the default. Check the active
   output shown under the menu. **Refresh** updates the list after plugging in
   hardware. Identically named endpoints share one choice.
-- **Settings → Theme** has twelve presets, some modeled on other players. **Make your
-  own** starts from the current colors; pick a background, primary, secondary and
-  accent color and Soulgem works out the rest, shifting shades that would be hard
-  to read. Themes are saved on this device.
+- **Settings → Theme** has sixteen presets, dark and light, some modeled on other
+  players. **Make your own** starts from the current colors; pick a background,
+  primary, secondary and accent color and Soulgem works out the rest, shifting
+  shades that would be hard to read. Themes are saved on this device.
 - Settings also includes startup volume, music folders and diagnostic log export.
   Logs can contain file paths and panic details.
 - **Close to the notification area** is off initially. When enabled, close
@@ -231,13 +251,32 @@ or an unreadable next file can still cause an audible break.
 Open **Equalizer** in the header. It starts flat and bypassed. Turn it on
 to hear the ten bands (±12 dB) and preamp (−24 to +12 dB). Double-click
 a slider to zero it. Edit a frequency below a slider in whole Hz (20–20,000)
-and press Enter or click away to apply. **Reset to flat** zeros all eleven
-gains and restores the original center frequencies.
+and press Enter or click away to apply. Below each frequency, set **Q**
+from 0.1 to 10. Lower Q spreads a boost or cut across more frequencies;
+higher Q makes it sharper. At 0 dB, changing Q has no effect on sound.
+**Reset to flat** zeros all eleven gains and restores the original center
+frequencies and default Q (0.50). Existing profiles keep their saved sound.
+
+**High-pass** cuts frequencies below its cutoff, and **Low-pass** cuts
+frequencies above it. Both start off and have a 12 dB/octave slope.
+Set the cutoff in Hz or drag the diamond horizontally. Scroll over the
+diamond or edit Q to adjust resonance. Like Chrome Web Audio, these two
+filters use Q in dB at the cutoff (0.1–10). Large values can cause clipping.
+Profiles remember both switches, cutoffs and Q values. **Reset to flat**
+turns both filters off and restores 20 Hz and 20,000 Hz respectively.
 
 The curve previews the combined response of the bands and preamp, even
-while bypassed. Dots mark the center frequencies. It uses the last output
+while bypassed. Enable **Show individual bands** to overlay a dashed curve
+for each nonzero band, color-matched to its dot and gain label. These curves
+exclude preamp. The solid line still shows the combined response. Soulgem
+remembers this display preference independently of your EQ profiles.
+
+Drag a dot left or right to change its frequency, or up or
+down to adjust gain. Scroll over a dot to raise or lower Q by 0.1, or hold
+Shift for 0.01 steps. With a dot focused, use the arrow keys for frequency
+and gain and Page Up/Down for Q. The graph uses the last output
 sample rate (48 kHz before playback) and skips bands at or above half that
-rate. Profiles save both frequencies and gains.
+rate. Profiles save frequencies, gains and Q.
 If the peak indicator lights up, lower the preamp. It measures the signal
 before master volume.
 

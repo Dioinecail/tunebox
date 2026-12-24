@@ -446,7 +446,8 @@ impl Session {
                 && self.source.pending.is_empty()
                 && self.next.as_ref().is_none_or(|p| p.boundary.is_none()),
         );
-        if self.source.eof || self.output.queued() >= self.output.rate as usize / 20 {
+        // Count only frames from this seek, not stale frames awaiting discard.
+        if self.source.eof || self.output.sent >= u64::from(self.output.rate) / 8 {
             self.output.pause(false);
         }
         if self.source.eof && self.source.pending.is_empty() && self.output.queued() == 0 {

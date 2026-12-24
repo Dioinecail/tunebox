@@ -4,6 +4,8 @@
   import { listen } from "@tauri-apps/api/event";
   import { commands, type Folder, type Group, type Progress } from "../bindings";
   import { still } from "../motion";
+  import { view } from "../play";
+  import { send } from "../stores/player";
   import AlbumHeader from "./AlbumHeader.svelte";
   import AlbumWall from "./AlbumWall.svelte";
   import FolderBranch from "./FolderBranch.svelte";
@@ -70,11 +72,36 @@
   let error = $state("");
   let revision = $state(0);
   let removeDialog: HTMLDialogElement;
+  let missingDialog: HTMLDialogElement;
+  let missing = $state.raw<number[]>([]);
+  let folderMenu: HTMLDivElement;
+  let target = $state.raw<{ folder: Folder; path: string }>();
   let issuesDialog: HTMLDialogElement;
   let lastRefresh = 0;
   let lastUpdated = 0;
   let ran = false;
   const name = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() || path;
+
+  const full = (folder: Folder, path: string) => folder.path + (path ? "\\" + path.replace(/\//g, "\\") : "");
+
+  function context(event: MouseEvent, folder: Folder, path: string) {
+    event.preventDefault();
+    target = { folder, path };
+    folderMenu.showPopover();
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    const x = event.clientX || rect.left;
+    const y = event.clientY || rect.bottom;
+    folderMenu.style.left = `${Math.max(4, Math.min(x, innerWidth - folderMenu.offsetWidth - 4))}px`;
+    folderMenu.style.top = `${Math.max(4, Math.min(y, innerHeight - folderMenu.offsetHeight - 4))}px`;
+    folderMenu.querySelector("button")?.focus();
+  }
+
+  function playFolder() {
+    folderMenu.hidePopover();
+    if (!target) return;
+    const { folder, path } = target;
+    void send(commands.playContext({ View: { start: null, view: { ...view(null), folder: folder.id, subfolder: path, sort: "Album" } } }));
+  }
 
   function update(next: Progress) {
     progress = next;
@@ -95,12 +122,19 @@
     update(await commands.scanProgress());
   }
 
-  async function run(action: "load" | "add" | "remove" | "scan", dropId: number | null = null) {
+  async function run(action: "load" | "add" | "remove" | "scan" | "missing", dropId: number | null = null) {
     error = "";
     folderNotice = "";
     pending = true;
     try {
-      if (action === "remove" && active) await commands.removeFolder(active.id);
+      if (action === "remove" && target) {
+        const { folder, path } = target;
+        await commands.removeFolder(folder.id, path);
+        if (path && screen.at === "folder" && screen.folder === folder.id && `${screen.path}/`.startsWith(`${path}/`)) {
+          go({ at: "folder", folder: folder.id, path: "" });
+        }
+      }
+      if (action === "missing") await commands.removeMissing(missing);
       if (action === "add") {
         ran = false;
         importing = "wait";
@@ -117,7 +151,10 @@
         importing = "run";
       }
       // Adding a root already schedules reconciliation after the watch is armed.
-      if (action === "scan") await commands.rescan();
+      if (action === "scan") {
+        missing = await commands.rescan();
+        if (missing.length) missingDialog.showModal();
+      }
       await refresh();
     } catch (e) {
       importing = "no";
@@ -169,6 +206,7 @@
     <nav aria-label="Music folders">
       {#each folders as folder (folder.id)}
         <FolderBranch root={folder.id} label={name(folder.path)} path="" current={screen.at === "folder" && screen.folder === folder.id ? screen.path : null}
+          context={(event, path) => context(event, folder, path)}
           choose={path => go({ at: "folder", folder: folder.id, path })} {revision} />
       {:else}
         <small>Drop folders anywhere in the window to add them.</small>
@@ -227,9 +265,9 @@
     <div class="page">
       <div class="heading">
         <h1 title={path || active?.path}>{name(path || active?.path || "")}</h1>
-        {#if !path}<button disabled={busy} onclick={() => removeDialog.showModal()}>Remove folder</button>{/if}
+        {#if !path}<button disabled={busy || !active} onclick={() => { target = { folder: active!, path: "" }; removeDialog.showModal(); }}>Remove folder</button>{/if}
       </div>
-      {#if active}<small title={active.path}>{active.path}{path ? "\\" + path.replace(/\//g, "\\") : ""}</small>{/if}
+      {#if active}<small title={full(active, path)}>{full(active, path)}</small>{/if}
       {#key `${folder}:${path}`}
         <TrackList {folder} subfolder={path} group={null} {revision} scanning={progress.running} refresh={() => revision++} />
       {/key}
@@ -256,12 +294,24 @@
   {/if}
 </main>
 
+<div class="folder-menu" popover="auto" bind:this={folderMenu} role="group" aria-label="Folder actions">
+  <button onclick={playFolder}><Icon name="play" />Play folder</button>
+  <button disabled={busy} onclick={() => { folderMenu.hidePopover(); removeDialog.showModal(); }}><Icon name="close" />Stop scanning folder…</button>
+</div>
 <dialog bind:this={removeDialog} aria-label="Remove music folder">
-  <h2>Remove folder?</h2>
-  <p>{active?.path}</p>
-  <p>Files stay on disk. Songs in other selected folders will remain in the library.</p>
+  <h2>Stop scanning this folder?</h2>
+  {#if target}<p>{full(target.folder, target.path)}</p>{/if}
+  {#if target?.path}<p>This includes all subfolders, even ones added separately.</p>{/if}
+  <p>Its songs will leave the library. Files stay on disk. Add the folder again to resume scanning.</p>
   <button onclick={() => removeDialog.close()}>Cancel</button>
-  <button class="primary" onclick={() => { removeDialog.close(); void run("remove"); }}>Remove</button>
+  <button class="primary" disabled={busy} onclick={() => { removeDialog.close(); void run("remove"); }}>Stop scanning</button>
+</dialog>
+<dialog bind:this={missingDialog} aria-label="Missing songs">
+  <h2>Remove {missing.length.toLocaleString()} missing {missing.length === 1 ? "song" : "songs"}?</h2>
+  <p>These files couldn’t be found during the rescan. Remove them from the library, or keep them marked as missing so you can relink them.</p>
+  <p>Playlist entries and custom tags are preserved. If the files return, a scan will restore the songs.</p>
+  <button onclick={() => missingDialog.close()}>Keep missing</button>
+  <button class="primary" disabled={busy} onclick={() => { missingDialog.close(); void run("missing"); }}>Remove from library</button>
 </dialog>
 <dialog bind:this={issuesDialog} aria-label="Scan warnings">
   <button class="close" aria-label="Close warnings" onclick={() => issuesDialog.close()}><Icon name="close" /></button>
@@ -284,6 +334,9 @@
   .folders small { display: block; margin: 6px 14px; white-space: normal; line-height: 1.5; }
   .folder-notice { display: flex; align-items: center; padding: 8px 0 8px 12px; color: var(--warn); font-size: 13px; }
   .folder-notice button { padding: 6px; margin-left: auto; }
+  .folder-menu { position: fixed; inset: auto; margin: 0; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: inherit; box-shadow: 0 16px 40px var(--shadow); }
+  .folder-menu:popover-open { display: grid; }
+  .folder-menu button { width: 100%; justify-content: start; gap: 11px; }
   .foot { justify-content: start; gap: 13px; padding: 10px 14px; font-weight: 540; flex: none; }
   .warn { color: var(--warn); }
   .scan { display: flex; align-items: center; flex: none; }

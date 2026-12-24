@@ -1,7 +1,7 @@
-use super::{EqCurve, EqState};
-use std::f64::consts::{SQRT_2, TAU};
+use super::{EqCurve, EqState, PassFilter};
+use std::f64::consts::TAU;
 
-// Peaking EQ, transposed direct form II. Stereo shares coefficients only.
+// Transposed direct form II. Stereo shares coefficients only.
 struct Biquad {
     b: [f64; 3],
     a: [f64; 2],
@@ -9,10 +9,10 @@ struct Biquad {
 }
 
 impl Biquad {
-    fn new(rate: u32, frequency: u32, db: f64) -> Self {
+    fn new(rate: u32, frequency: u32, db: f64, q: f64) -> Self {
         let omega = TAU * frequency as f64 / rate as f64;
         let amplitude = 10f64.powf(db / 40.);
-        let alpha = omega.sin() / (2. * SQRT_2);
+        let alpha = omega.sin() / (2. * q);
         let a0 = 1. + alpha / amplitude;
         let a1 = -2. * omega.cos() / a0;
         Self {
@@ -22,6 +22,21 @@ impl Biquad {
                 (1. - alpha * amplitude) / a0,
             ],
             a: [a1, (1. - alpha / amplitude) / a0],
+            history: [[0.; 2]; 2],
+        }
+    }
+
+    fn pass(rate: u32, filter: PassFilter, highpass: bool) -> Self {
+        let omega = TAU * filter.frequency as f64 / rate as f64;
+        let (sin, cos) = omega.sin_cos();
+        // Web Audio expresses Q in dB for lowpass and highpass only.
+        let alpha = sin / (2. * 10f64.powf(filter.q / 20.));
+        let a0 = 1. + alpha;
+        let sign = if highpass { -1. } else { 1. };
+        let b0 = (1. - sign * cos) / (2. * a0);
+        Self {
+            b: [b0, sign * 2. * b0, b0],
+            a: [-2. * cos / a0, (1. - alpha) / a0],
             history: [[0.; 2]; 2],
         }
     }
@@ -43,12 +58,21 @@ struct Bank {
 
 impl Bank {
     fn new(rate: u32, curve: EqCurve) -> Self {
-        let filters = curve
+        let pass = |filter: PassFilter, highpass| {
+            (filter.enabled && 2 * filter.frequency < rate)
+                .then(|| Biquad::pass(rate, filter, highpass))
+        };
+        let peaks = curve
             .frequencies
             .into_iter()
             .zip(curve.bands)
-            .filter(|(hz, db)| 2 * hz < rate && *db != 0.)
-            .map(|(hz, db)| Biquad::new(rate, hz, db))
+            .zip(curve.q)
+            .filter(|((hz, db), _)| 2 * hz < rate && *db != 0.)
+            .map(|((hz, db), q)| Biquad::new(rate, hz, db, q));
+        let filters = pass(curve.highpass, true)
+            .into_iter()
+            .chain(peaks)
+            .chain(pass(curve.lowpass, false))
             .collect();
         Self {
             gain: 10f64.powf(curve.preamp / 20.),
@@ -130,6 +154,73 @@ impl Equalizer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pass_filters_reject_opposite_ends_and_match_web_audio_resonance() {
+        for highpass in [true, false] {
+            let mut curve = EqCurve::default();
+            let filter = if highpass {
+                &mut curve.highpass
+            } else {
+                &mut curve.lowpass
+            };
+            filter.enabled = true;
+            filter.frequency = 1000;
+            filter.q = 3.;
+            let measure = |hz: f64| {
+                let mut bank = Bank::new(48000, curve);
+                let mut power = 0.;
+                for i in 0..9600 {
+                    let x = (TAU * hz * i as f64 / 48000.).sin();
+                    let [y, right] = bank.process([x as f32, 0.]);
+                    assert_eq!(right, 0.);
+                    if i >= 4800 {
+                        power += f64::from(y).powi(2);
+                    }
+                }
+                10. * (power / 2400.).log10()
+            };
+            assert!((measure(1000.) - 3.).abs() < 0.01);
+            assert!(measure(if highpass { 100. } else { 10000. }) < -39.);
+            assert!(measure(if highpass { 10000. } else { 100. }).abs() < 0.1);
+        }
+    }
+
+    #[test]
+    fn cutoff_filters_follow_bypass_and_nyquist() {
+        let mut settings = EqState::default();
+        settings.curve.highpass.enabled = true;
+        settings.curve.lowpass.enabled = true;
+        let input = [0.25, -0.5];
+        assert_eq!(Equalizer::new(48000, &settings).process(input), input);
+        settings.enabled = true;
+        assert_eq!(Equalizer::new(48000, &settings).current.filters.len(), 2);
+        assert_eq!(Equalizer::new(32000, &settings).current.filters.len(), 1);
+    }
+
+    #[test]
+    fn higher_q_narrows_the_boost_without_changing_center_gain() {
+        let measure = |q, hz: f64| {
+            let mut curve = EqCurve::default();
+            curve.bands[5] = 6.;
+            curve.q[5] = q;
+            let mut bank = Bank::new(48000, curve);
+            let mut power = 0.;
+            for i in 0..9600 {
+                let x = (TAU * hz * i as f64 / 48000.).sin();
+                let [y, _] = bank.process([x as f32, 0.]);
+                if i >= 4800 {
+                    power += f64::from(y).powi(2);
+                }
+            }
+            10. * (power / 2400.).log10()
+        };
+        for q in [0.1, 10.] {
+            assert!((measure(q, 1000.) - 6.).abs() < 0.01);
+        }
+        assert!(measure(0.1, 1500.) > 5.);
+        assert!(measure(10., 1500.) < 0.2);
+    }
 
     #[test]
     fn center_gains_match_and_channels_are_independent() {

@@ -10,8 +10,12 @@ export const themes = [
   { id: "Mint", name: "Mint" },
   { id: "Amber", name: "Amber" },
   { id: "Lilac", name: "Lilac" },
+  { id: "Navy", name: "Navy" },
   { id: "Clay", name: "Clay" },
   { id: "Paper", name: "Paper" },
+  { id: "Sky", name: "Sky" },
+  { id: "Linen", name: "Linen" },
+  { id: "Sage", name: "Sage" },
   { id: "YouTube", name: "YouTube Music" },
   { id: "Spotify", name: "Spotify" },
   { id: "Apple", name: "Apple Music" },
@@ -38,6 +42,11 @@ function readCustom(): CustomTheme[] {
   }
 }
 export const customThemes = writable(readCustom());
+// The two colors saved by the earlier color pickers become a theme of their own.
+const [main, picked] = ["theme.main", "theme.accent"].map(key => localStorage.getItem(key) ?? "");
+if (localStorage.getItem("theme") === "Custom" && COLOR.test(main) && COLOR.test(picked) && !get(customThemes).some(t => t.id === "Custom")) {
+  customThemes.update(list => [...list, { id: "Custom", name: "Custom", bg: main, primary: picked, secondary: picked, accent: picked }]);
+}
 export const theme = saved("theme", [...themes, ...get(customThemes)].map(t => t.id));
 
 /** Counts up after the colors on screen change, for anything drawn on a canvas. */

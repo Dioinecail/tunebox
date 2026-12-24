@@ -91,7 +91,7 @@ pub(super) struct Analyzer {
     stride: usize,
     hop: usize,
     since: usize,
-    // The ring holds up to 200 ms, so results wait here until they are heard.
+    // The ring holds up to 500 ms, so results wait here until they are heard.
     pending: VecDeque<(u64, Reading)>,
 }
 

@@ -62,7 +62,9 @@ impl Worker {
                     let Ok(mut source) = Source::open(detail.path.as_ref(), job.rate) else {
                         continue;
                     };
-                    while !source.eof && source.pending.len() < job.rate as usize / 4 {
+                    while !source.eof
+                        && source.pending.len() < super::output::reserve_frames(job.rate)
+                    {
                         if job.cancel.load(Ordering::Acquire) || source.decode_packet().is_err() {
                             break;
                         }

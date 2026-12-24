@@ -1,5 +1,6 @@
 <script lang="ts">
   import Cover from "./Cover.svelte";
+  import GridLabel from "./GridLabel.svelte";
   import Icon from "./Icon.svelte";
   import { songs } from "../play";
   import type { Category } from "../bindings";
@@ -20,14 +21,13 @@
       <button class="play" type="button" {disabled} aria-label="Play {name}" title="Play {name}" onclick={play}><Icon name="play" /></button>
     {/if}
   </div>
-  <div class="info" aria-hidden="true">
-    <strong>{name}</strong>
-    <span>{subtitle || detail || songs(count)}</span>
-    {#if subtitle && detail}<span>{detail}</span>{/if}
-  </div>
   <button class="open" type="button" {disabled} aria-expanded={expanded}
     aria-label={`Open ${name}${subtitle ? ` · ${subtitle}` : ""} · ${songs(count)}`}
-    title={subtitle ? `${name} · ${subtitle}` : name} onclick={open}></button>
+    title={subtitle ? `${name} · ${subtitle}` : name} onclick={open}>
+    <strong><GridLabel>{name}</GridLabel></strong>
+    <span><GridLabel>{subtitle || detail || songs(count)}</GridLabel></span>
+    {#if subtitle && detail}<span>{detail}</span>{/if}
+  </button>
 </div>
 
 <style>
@@ -41,9 +41,12 @@
   .play { position: absolute; right: 10px; bottom: 10px; z-index: 4; width: 42px; height: 42px; padding: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent); box-shadow: 0 8px 20px -4px #000b; opacity: 0; pointer-events: none; transform: translateY(12px) scale(.7); transition: opacity .18s, transform .45s var(--spring); }
   .card:hover .play, .card:has(:focus-visible) .play { opacity: 1; pointer-events: auto; transform: none; }
   .play:hover:enabled { background: var(--accent); color: var(--on-accent); transform: scale(1.1); }
-  .info { display: grid; gap: 1px; padding: 10px 2px 0; }
-  .open { position: absolute; inset: 0; padding: 0; border-radius: 12px; }
+  .open { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; width: 100%; padding: 10px 2px 0; color: var(--text); font: inherit; text-align: left; }
+  /* The whole card opens it, while the names on top can still scroll. */
+  .open::before { content: ""; position: absolute; inset: 0; border-radius: 12px; }
   .open:hover:enabled { background: none; }
+  .open:focus-visible { outline: none; }
+  .open:focus-visible::before { outline: 2px solid var(--primary); outline-offset: 2px; }
   .open:active:enabled { transform: none; }
   strong, span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   strong { font-size: 14px; font-weight: 640; }
