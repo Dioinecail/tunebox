@@ -49,7 +49,7 @@ impl Artwork {
         });
         // Reserve one worker for playback. A fast scroll can't queue work ahead of it.
         let worker = |name: &str, large: bool| -> std::io::Result<SyncSender<Job>> {
-            let (tx, rx) = mpsc::sync_channel(if large { 4 } else { 32 });
+            let (tx, rx) = mpsc::sync_channel(32);
             let cache = cache.clone();
             std::thread::Builder::new()
                 .name(name.into())
@@ -364,6 +364,37 @@ mod tests {
         picture::Picture,
         tag::{Tag, TagType},
     };
+
+    #[test]
+    fn a_screenful_of_large_covers_all_arrive() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("music");
+        fs::create_dir(&root).unwrap();
+        image::RgbImage::from_pixel(600, 600, image::Rgb([90, 20, 160]))
+            .save(root.join("cover.jpg"))
+            .unwrap();
+        for i in 0..24 {
+            fs::write(root.join(format!("{i}.wav")), wav()).unwrap();
+        }
+        let library = Arc::new(open(dir.path()));
+        library.add(&root).unwrap();
+        library.scan(|_| {}).unwrap();
+        let rows = library.tracks(&Browse::default(), 0, 24).unwrap();
+        let artwork = Arc::new(Artwork::start(library, dir.path().join("cache")).unwrap());
+        let requests: Vec<_> = rows
+            .iter()
+            .map(|row| {
+                let (artwork, id) = (artwork.clone(), row.id);
+                tauri::async_runtime::spawn(async move { artwork.get(id, true).await })
+            })
+            .collect();
+        let found = requests
+            .into_iter()
+            .map(|request| tauri::async_runtime::block_on(request).unwrap())
+            .filter(Option::is_some)
+            .count();
+        assert_eq!(found, 24);
+    }
 
     #[test]
     fn disc_folders_use_local_art_then_matching_scans_then_shared_cover() {

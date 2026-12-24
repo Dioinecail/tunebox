@@ -1,9 +1,9 @@
 <script module lang="ts">
   import { writable } from "svelte/store";
 
-  export function gridPreference(section: string) {
+  export function gridPreference(section: string, fallback: "grid" | "list" = "list") {
     const key = `layout:${section}`;
-    const store = writable(localStorage.getItem(key) === "grid");
+    const store = writable((localStorage.getItem(key) ?? fallback) === "grid");
     return {
       subscribe: store.subscribe,
       set(grid: boolean) {
@@ -25,7 +25,7 @@
 </div>
 
 <style>
-  div { display: flex; flex: none; padding: 2px; border: 1px solid var(--border); border-radius: 9px; background: var(--sidebar); }
-  button { padding: 6px 8px; border-radius: 6px; color: var(--muted); }
-  button[aria-pressed=true] { color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
+  div { display: flex; flex: none; padding: 3px; border: 1px solid var(--line); border-radius: 11px; background: var(--field); }
+  button { padding: 7px 9px; border-radius: 8px; }
+  button[aria-pressed=true], button[aria-pressed=true]:hover:enabled { color: var(--on-primary); background: var(--primary); }
 </style>

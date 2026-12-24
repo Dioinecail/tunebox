@@ -1,13 +1,13 @@
-Tunebox Portable - Windows 10/11 x64
+Soulgem Portable - Windows 10/11 x64
 
-Extract the entire Tunebox folder to a writable location and run tunebox.exe.
+Extract the entire Soulgem folder to a writable location and run soulgem.exe.
 Microsoft Edge WebView2 Runtime is required. No installer is included.
 
-The Data folder is created beside tunebox.exe on first launch. It contains
+The Data folder is created beside soulgem.exe on first launch. It contains
 your library database, playlists, tags, preferences, artwork cache and logs.
 Music stays in its original location. Paths can change between computers;
 reconnect the drive or relink missing files if needed.
 
-To update, quit Tunebox (including the tray icon), back up Data, and replace
-tunebox.exe with the new portable executable. Keep Data beside it.
+To update, quit Soulgem (including the tray icon), back up Data, and replace
+soulgem.exe with the new portable executable. Keep Data beside it.
 Quit before moving the folder or unplugging a drive.

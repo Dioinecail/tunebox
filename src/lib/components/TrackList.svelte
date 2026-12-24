@@ -6,8 +6,8 @@
   import TagFilter from "./TagFilter.svelte";
   import Icon from "./Icon.svelte";
   import Cover from "./Cover.svelte";
-  import GroupLink from "./GroupLink.svelte";
   import GridLabel from "./GridLabel.svelte";
+  import GroupLink from "./GroupLink.svelte";
   import PlaylistDialog from "./PlaylistDialog.svelte";
   import { SvelteMap } from "svelte/reactivity";
   const checked = new SvelteMap<number,number>();
@@ -25,6 +25,7 @@
     } catch { message = "Couldn’t relink this file. Rescan and try again."; }
   }
   import { player, send } from "../stores/player";
+  import { halo } from "../motion";
 
   let activeId = $derived($player?.track?.id);
   let playing = $derived($player?.status === "Playing");
@@ -206,7 +207,7 @@
       <Icon name={descending ? "down" : "up"} />
     </button>
   </div>
-  {#if total !== undefined}<span>{total.toLocaleString()} {total === 1 ? "song" : "songs"}</span>{/if}
+  <span class="count">{total === undefined ? "" : `${total.toLocaleString()} ${total === 1 ? "song" : "songs"}`}</span>
   <ViewToggle layout={tiles} />
   <button class="play-all" disabled={!total || search.trim() !== query} onclick={() => send(commands.playContext({ View: { view, start: null } }))}>
     <Icon name="play" />{query || tagIds.length ? "Play results" : folder ? "Play folder" : "Play all"}
@@ -234,11 +235,11 @@
 {/if}
 <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to scroll the virtual viewport independently of individual rows.) -->
 <div class="list" role="region" aria-label="Songs" tabindex="0"
-  bind:this={list} bind:clientWidth={width} bind:clientHeight={height} onscroll={() => scroll = list.scrollTop}>
+  use:halo bind:this={list} bind:clientWidth={width} bind:clientHeight={height} onscroll={() => scroll = list.scrollTop}>
   {#if failure}
     <p>{failure} <button onclick={() => retry++}>Retry</button></p>
   {:else if total === undefined}
-    <p>Loading songs…</p>
+    <p class="wait">Loading songs…</p>
   {:else if !total}
     <p>{query || tagIds.length ? "No songs match this filter." : scanning ? "Looking for music…" : "No audio files found. Add music to the folder and rescan."}</p>
   {:else}
@@ -251,7 +252,7 @@
             style:grid-column={i === 0 ? offset % columns + 1 : undefined} style:height="{rowHeight}px">
             <input type="checkbox" aria-label="Select {track.title}" checked={checked.has(track.id)}
               onchange={e => { if (e.currentTarget.checked) checked.set(track.id, offset+i); else checked.delete(track.id); }} />
-            <button class="action" disabled={track.missing}
+            <button class="action" class:halo={$tiles} disabled={track.missing}
               aria-label="{current && playing ? 'Pause' : 'Play'} {track.title}"
               onclick={() => current ? send(playing ? commands.pause() : commands.resume()) : play(track.id)}>
               <Cover id={track.id} size={34} tile={$tiles} />
@@ -341,16 +342,17 @@
 <style>
   .actions { width: min(320px, 75vw); }
   .actions button:not(.close) { display: flex; width: 100%; justify-content: start; gap: 14px; }
-  .play-all { color: var(--accent); margin-left: auto; }
-  .sorting { display: flex; align-items: center; border: 1px solid var(--border); border-radius: 9px; }
-  .sorting button { padding: 8px; color: var(--accent); }
-  select { background: var(--sidebar); border: none; padding: 8px; border-radius: 9px; color: var(--text); font: inherit; }
+  .play-all { color: var(--link); margin-left: auto; }
+  .sorting { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 9px; }
+  .sorting button { padding: 8px; color: var(--link); }
+  select { background-color: transparent; border: none; padding-block: 9px; box-shadow: none !important; }
   .tools, label { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
   .tools { margin: 14px 0; justify-content: space-between; flex-wrap: wrap; }
-  label { flex: 1 1 126px; max-width: 340px; min-width: 0; background: var(--field); border-radius: 9px; border: 1px solid var(--border); padding: 8px 12px; }
-  label input { width: 100%; }
-  label:focus-within { border-color: var(--accent); }
-  input { background: transparent; min-width: 0; border: none; font: 14px "Segoe UI", sans-serif; outline: none; }
+  label { box-sizing: border-box; flex: 1 1 120px; max-width: 340px; min-width: 0; background: var(--field); border-radius: 9px; border: 1px solid var(--line); padding: 8px 12px; }
+  label input[type=search] { width: 100%; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+  label:focus-within { border-color: var(--primary); }
+  input { background: transparent; min-width: 0; border: none; font: 500 14px var(--font); outline: none; }
+  .count { min-width: 80px; }
   .list { overflow: auto; flex: 1; min-height: 0; scrollbar-gutter: stable; overflow-anchor: none; }
   .space { position: relative; overflow: hidden; }
   .window { position: absolute; width: 100%; left: 0; }
@@ -358,29 +360,29 @@
     display: grid; grid-template-columns: minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr) 55px;
     gap: 16px; align-items: center; padding: 0 12px; text-align: left;
   }
-  .selection { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--accent); font-size: 13px; }
-  .row input { accent-color: var(--accent); width: 15px; height: 15px; margin: 0 5px; flex: none; outline: revert; }
+  .selection { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--link); font-size: 13px; }
+  .row input { accent-color: var(--primary); width: 15px; height: 15px; margin: 0 5px; flex: none; outline: revert; }
   .columns { font-size: 12px; color: var(--muted); height: 38px; border-bottom: 1px solid var(--line); margin-inline: 59px 42px; }
   .columns :global(svg) { justify-self: end; margin-right: 8px; }
   .row { display: flex; align-items: center; box-sizing: border-box; border-bottom: 1px solid var(--line); }
-  .row:hover, .row.selected { background: var(--field); }
-  .row.current { background: var(--selected); }
-  .current .title, .current .action:first-child { color: var(--accent); }
-  .song { position: relative; height: 100%; flex: 1; min-width: 0; font-size: 14px; color: var(--secondary); }
+  .row:hover, .row.selected { background: var(--raised); }
+  .row.current { background: var(--wash); }
+  .current .title, .current .action:first-child { color: var(--live); }
+  .song { position: relative; height: 100%; flex: 1; min-width: 0; font-size: 14px; color: var(--muted); }
   .title:hover:enabled { background: transparent; }
   /* Keep the row's play/selection target underneath the two navigation buttons. */
   .title::before { content: ""; position: absolute; inset: 0; }
   .action { width: 34px; padding: 8px; color: var(--muted); }
   .action > :global(svg), .overlay :global(svg) { width: 15px; }
-  .action:hover:enabled { color: var(--accent); }
+  .action:hover:enabled { color: var(--link); }
   .row .action:first-of-type { position: relative; padding: 0; flex: none; }
-  .overlay { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; background: #0009; color: white; border-radius: 5px; }
+  .overlay { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; background: #05070daa; color: white; border-radius: 6px; }
   .current .overlay, .row:hover .overlay, .action:focus-visible .overlay { opacity: 1; }
   span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .title { color: var(--text); justify-content: start; min-width: 0; padding: 0; }
   .duration { text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; }
   .missing { opacity: .65; }
-  em { font-style: normal; font-size: 12px; margin-right: 5px; color: var(--warning); }
+  em { font-style: normal; font-size: 12px; margin-right: 5px; color: var(--warn); }
   dl { display: grid; grid-template-columns: 105px minmax(0,1fr); gap: 12px; font-size: 14px; }
   dt { color: var(--muted); }
   dd { margin: 0; }
@@ -390,22 +392,24 @@
   }
   .tiles { display: grid; }
   .tiles .row { min-width: 0; position: relative; flex-direction: column; padding: 8px; border: none; border-radius: 12px; align-items: stretch; }
-  .tiles .row:has(input:checked), .tiles .current { background: color-mix(in srgb,var(--accent) 13%,transparent); }
+  .tiles .row:has(input:checked), .tiles .current { background: color-mix(in srgb,var(--primary) 13%,transparent); }
   .tiles .row input { position: absolute; top: 16px; left: 12px; z-index: 1; filter: drop-shadow(0 1px 3px #0009); }
-  .tiles .row .action:first-of-type { width: 100%; }
+  .tiles .row .action:first-of-type { width: 100%; border-radius: 12px; }
   .tiles .overlay {
-    inset: auto 5px 5px auto;
-    width: 30px;
-    height: 30px;
+    inset: auto 9px 9px auto;
+    z-index: 4;
+    width: 38px;
+    height: 38px;
     border-radius: 50%;
-    background: var(--accent-fill);
+    background: var(--accent);
     color: var(--on-accent);
-    box-shadow: 0 2px 8px #0008;
-    transition: opacity .12s;
+    box-shadow: 0 8px 20px -4px #000b;
+    transform: translateY(10px) scale(.7);
+    transition: opacity .15s, transform .45s var(--spring);
   }
   .tiles .overlay :global(svg) { width: 16px; height: 16px; }
   .tiles .row .overlay { opacity: 0; }
-  .tiles .row:hover .overlay, .tiles .row .action:focus-visible .overlay { opacity: 1; }
+  .tiles .row:hover .overlay, .tiles .row .action:focus-visible .overlay { opacity: 1; transform: none; }
   .tiles .song { display: flex; flex-direction: column; align-items: start; gap: 3px; padding: 8px 4px 0; height: auto; font-size: 13px; }
   .tiles .title { width: calc(100% - 32px); font-weight: 600; }
   .tiles .album { display: block; max-width: 100%; color: var(--muted); }

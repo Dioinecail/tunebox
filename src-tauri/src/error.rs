@@ -15,7 +15,7 @@ pub enum AppError {
     Database(#[from] rusqlite::Error),
     #[error("Storage: {0}")]
     Storage(#[from] std::io::Error),
-    #[error("Database version {0} requires a newer version of Tunebox")]
+    #[error("Database version {0} requires a newer version of Soulgem")]
     NewerSchema(usize),
     #[error("Volume must be between 0 and 100")]
     InvalidVolume,

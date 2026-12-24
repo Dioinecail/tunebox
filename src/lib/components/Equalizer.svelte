@@ -154,9 +154,7 @@
   }
 </script>
 
-<button class="open" class:enabled={eq?.enabled} onclick={() => { open = true; panel.showModal(); }}>
-  <Icon name="eq" />Equalizer
-</button>
+<button class:enabled={eq?.enabled} title="Equalizer" aria-label="Equalizer" onclick={() => { open = true; panel.showModal(); }}><Icon name="eq" /></button>
 
 <dialog bind:this={panel} aria-labelledby="eq-title" onclose={() => { open = false; mode = null; error = ""; }}>
   <div class="heading">
@@ -282,24 +280,22 @@
 </dialog>
 
 <style>
-  .open { margin-left: auto; }
-  .open.enabled { color: var(--accent); }
-  dialog { width: min(760px, 89vw); max-height: 94vh; box-sizing: border-box; padding: clamp(14px, 2vw, 24px); font: 14px "Segoe UI", sans-serif; letter-spacing: normal; }
+  dialog { width: min(760px, 89vw); max-height: 94vh; box-sizing: border-box; padding: clamp(14px, 2vw, 24px); font-size: 14px; }
   .heading, .toggle, .profiles, form, .actions, .preamp, .meter { display: flex; align-items: center; gap: 8px; }
   .heading { margin-bottom: 10px; flex-wrap: wrap; }
   .heading h2 { margin-right: auto; font-size: 24px; }
-  .toggle span { display: flex; align-items: center; background: var(--track); border-radius: 20px; padding: 3px; width: 30px; }
+  .toggle span { display: flex; align-items: center; background: var(--line); border-radius: 20px; padding: 3px; width: 30px; }
   .toggle span::after { content: ""; border-radius: 50%; background: white; width: 15px; height: 15px; }
-  .toggle[aria-checked=true] span { background: var(--accent-fill); justify-content: end; }
-  .toggle[aria-checked=true] span::after { background: var(--on-accent); }
+  .toggle[aria-checked=true] span { background: var(--primary); justify-content: end; }
+  .toggle[aria-checked=true] span::after { background: var(--on-primary); }
   form, .profiles, .actions { flex-wrap: wrap; }
   form { margin-top: 12px; }
   form span { flex: 1; }
-  select, input[type=text] { background: var(--main); border: 1px solid var(--border); color: inherit; border-radius: 8px; padding: 9px 12px; font: inherit; }
+  select, input[type=text] { background-color: var(--field); border: 1px solid var(--line); color: inherit; border-radius: 8px; padding-block: 9px; font: inherit; }
   select { width: min(240px, 45%); }
   input[type=text] { min-width: 100px; flex: 1; }
-  small { margin-left: auto; color: var(--warning); font-size: 13px; }
-  .editor { background: var(--main); border-radius: 12px; margin-block: 12px; }
+  small { margin-left: auto; color: var(--warn); font-size: 13px; }
+  .editor { background: var(--field); border-radius: 12px; margin-block: 12px; }
   .passes { display: flex; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; padding: 2px 12px; }
   .pass, .pass label { display: flex; align-items: center; gap: 5px; }
   .pass { gap: 12px; font-size: 12px; color: var(--muted); }
@@ -308,32 +304,32 @@
   .sliders { overflow-x: auto; }
   .bands {
     --length: clamp(90px, 18vh, 195px);
-    --gain: var(--accent);
+    --gain: var(--primary);
     padding: 8px 8px 12px;
     min-width: 550px;
     display: grid;
     grid-template-columns: 28px repeat(10,minmax(0,1fr)) 22px;
-    font: 12px "Segoe UI", sans-serif;
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
   }
   .bypassed { --gain: var(--muted); }
   .band, .scale, .units { display: flex; flex-direction: column; align-items: center; justify-content: space-between; }
   .band { gap: 7px; }
   .band span { color: var(--gain); }
-  input[type=number] { box-sizing: border-box; width: calc(100% - 4px); max-width: 56px; text-align: center; padding: 5px 0; background: var(--field); color: inherit; border: 1px solid var(--border); border-radius: 5px; font: inherit; }
+  input[type=number] { box-sizing: border-box; width: calc(100% - 4px); max-width: 56px; text-align: center; padding: 5px 0; background: var(--field); color: inherit; border: 1px solid var(--line); border-radius: 5px; font: inherit; }
   input[type=number]::-webkit-inner-spin-button { appearance: none; }
-  input[type=number]:invalid { border-color: var(--error); }
+  input[type=number]:invalid { border-color: var(--warn); }
   .scale, .units { color: var(--muted); }
   .scale { margin-top: 22px; height: var(--length); }
   .units { gap: 7px; }
   .units span { line-height: 27px; }
   .units span:first-child { margin-top: auto; }
   .hint { color: var(--muted); padding: 0 12px 10px; text-align: center; font-size: 12px; }
-  input[type=range] { cursor: pointer; margin: 0; accent-color: var(--accent); }
+  input[type=range] { cursor: pointer; margin: 0; accent-color: var(--primary); }
   .bands input[type=range] { appearance: none; background: transparent; writing-mode: vertical-lr; direction: rtl; width: 24px; height: var(--length); }
   .bands input::-webkit-slider-runnable-track {
     width: 5px; border-radius: 4px;
-    background: linear-gradient(to top, var(--border) min(50%,var(--level)), var(--gain) min(50%,var(--level)), var(--gain) max(50%,var(--level)), var(--border) max(50%,var(--level)));
+    background: linear-gradient(to top, var(--line) min(50%,var(--level)), var(--gain) min(50%,var(--level)), var(--gain) max(50%,var(--level)), var(--line) max(50%,var(--level)));
   }
   .bands input::-webkit-slider-thumb {
     appearance: none; width: 18px; height: 12px; margin-left: -6.5px; background: var(--gain); border-radius: 4px; box-shadow: 0 1px 4px #0008;
@@ -343,10 +339,10 @@
   .preamp span { width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
   .meter { color: var(--muted); font-size: 13px; margin: 10px 0; }
   .meter::before { content: ""; border-radius: 50%; width: 7px; height: 7px; background: currentColor; }
-  .hot, p { color: var(--error); }
+  .hot, p { color: var(--warn); }
   .actions { border-top: 1px solid var(--line); padding-top: 10px; }
   .actions button:first-child { margin-right: auto; }
-  @media(max-height: 740px) {
+  @media(max-height: 860px) {
     dialog { padding-block: 12px; }
     .heading { margin-bottom: 4px; }
     .editor { margin-block: 6px; }
@@ -355,6 +351,7 @@
     .actions { padding-top: 6px; }
   }
   @media(max-width: 600px) {
+    .show-bands { order: 1; }
     .bands { font-size: 11px; padding-inline: 2px; }
     button { padding-inline: 8px; }
   }

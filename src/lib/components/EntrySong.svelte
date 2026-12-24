@@ -1,7 +1,7 @@
 <script lang="ts">
   import Cover from "./Cover.svelte";
-  import GroupLink from "./GroupLink.svelte";
   import GridLabel from "./GridLabel.svelte";
+  import GroupLink from "./GroupLink.svelte";
 
   let { id, number, title, artist, play, unavailable, path, close, tile = false }: {
     id: number; number: number; title: string; artist: string; play: () => void;
@@ -25,7 +25,7 @@
 
 <style>
   .song { position: relative; display: flex; align-items: center; min-width: 0; flex: 1; gap: 14px; padding: 8px; border-radius: 8px; font-size: 14px; }
-  .song:hover { background: var(--hover); }
+  .song:hover { background: var(--raised); }
   .text { min-width: 0; flex: 1; }
   button, small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   button { padding: 0; color: inherit; text-align: left; width: 100%; }

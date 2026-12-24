@@ -1,77 +1,97 @@
-const dark = "#111413";
-export const darkPresets = {
-  Default: { main: dark, accent: "#77abfa" },
-  Mint: { main: dark, accent: "#97e4c4" },
-  Amber: { main: dark, accent: "#fbc779" },
-  Lilac: { main: dark, accent: "#c8afff" }
-};
-export const lightPresets = {
-  Sky: { main: "#f3f7ff", accent: "#2359b7" },
-  Linen: { main: "#fff8ec", accent: "#994322" },
-  Sage: { main: "#f1faf4", accent: "#12684f" }
-};
-const presets = { ...darkPresets, ...lightPresets };
+import { tick } from "svelte";
+import { get, writable } from "svelte/store";
+import { still } from "./motion";
+import { build, type Colors } from "./palette";
 
-type Colors = { main: string; accent: string };
-export type Theme = { name: keyof typeof presets | "Custom"; custom: Colors };
+/** Built-in theme ids match the data-theme rules in themes.css. */
+export const themes = [
+  { id: "Default", name: "Soulgem" },
+  { id: "Mono", name: "Monochrome" },
+  { id: "Mint", name: "Mint" },
+  { id: "Amber", name: "Amber" },
+  { id: "Lilac", name: "Lilac" },
+  { id: "Navy", name: "Navy" },
+  { id: "Clay", name: "Clay" },
+  { id: "Paper", name: "Paper" },
+  { id: "Sky", name: "Sky" },
+  { id: "Linen", name: "Linen" },
+  { id: "Sage", name: "Sage" },
+  { id: "YouTube", name: "YouTube Music" },
+  { id: "Spotify", name: "Spotify" },
+  { id: "Apple", name: "Apple Music" },
+  { id: "SoundCloud", name: "SoundCloud" },
+  { id: "Winamp", name: "Winamp" }
+];
 
-export function loadTheme(): Theme {
-  const name = localStorage.getItem("theme") ?? "";
-  function saved(key: keyof Colors) {
-    const value = localStorage.getItem(`theme.${key}`) ?? "";
-    return /^#[0-9a-f]{6}$/i.test(value) ? value : presets.Default[key];
+export function saved<T extends string>(key: string, options: readonly T[]) {
+  const value = localStorage.getItem(key) as T;
+  const store = writable(options.includes(value) ? value : options[0]);
+  store.subscribe(next => localStorage.setItem(key, next));
+  return store;
+}
+
+export type CustomTheme = Colors & { id: string; name: string };
+const COLOR = /^#[0-9a-f]{6}$/i;
+function readCustom(): CustomTheme[] {
+  try {
+    const list: unknown = JSON.parse(localStorage.getItem("custom-themes") ?? "[]");
+    return Array.isArray(list) ? list.filter(t => t && typeof t.id === "string" && typeof t.name === "string" &&
+      [t.bg, t.primary, t.secondary, t.accent].every(c => COLOR.test(c))) : [];
+  } catch {
+    return [];
   }
-  return {
-    name: name === "Custom" || Object.keys(presets).includes(name) ? name as Theme["name"] : "Default",
-    custom: { main: saved("main"), accent: saved("accent") }
-  };
+}
+export const customThemes = writable(readCustom());
+// The two colors saved by the earlier color pickers become a theme of their own.
+const [main, picked] = ["theme.main", "theme.accent"].map(key => localStorage.getItem(key) ?? "");
+if (localStorage.getItem("theme") === "Custom" && COLOR.test(main) && COLOR.test(picked) && !get(customThemes).some(t => t.id === "Custom")) {
+  customThemes.update(list => [...list, { id: "Custom", name: "Custom", bg: main, primary: picked, secondary: picked, accent: picked }]);
+}
+export const theme = saved("theme", [...themes, ...get(customThemes)].map(t => t.id));
+
+/** Counts up after the colors on screen change, for anything drawn on a canvas. */
+export const look = writable(0);
+let set: string[] = [];
+function dress() {
+  const root = document.documentElement;
+  const id = get(theme);
+  const custom = get(customThemes).find(t => t.id === id);
+  root.dataset.theme = id;
+  set.forEach(name => root.style.removeProperty(name));
+  const properties = custom ? Object.entries(build(custom)) : [];
+  set = properties.map(([name, value]) => { root.style.setProperty(name, value); return name; });
+  look.update(n => n + 1);
+}
+theme.subscribe(dress);
+customThemes.subscribe(list => { localStorage.setItem("custom-themes", JSON.stringify(list)); dress(); });
+
+/** The colors of a theme as an inline style, for its card in Settings. */
+export const inline = (colors: Colors) => Object.entries(build(colors)).map(([name, value]) => `${name}:${value}`).join(";");
+
+/** Switch themes, spreading the new colors out from the given element. */
+export function wear(id: string, from: Element) {
+  if (get(still) || !document.startViewTransition) return theme.set(id);
+  const box = from.getBoundingClientRect();
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  const reach = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  const change = document.startViewTransition(async () => { theme.set(id); await tick(); });
+  change.ready.then(() => document.documentElement.animate(
+    { clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${reach}px at ${x}px ${y}px)`] },
+    { duration: 620, easing: "cubic-bezier(.32, .72, 0, 1)", pseudoElement: "::view-transition-new(root)" }
+  ), () => { /* Another change replaced this one. */ });
 }
 
-export function colors(theme: Theme) {
-  return theme.name === "Custom" ? theme.custom : presets[theme.name];
-}
-
-function luminance(hex: string) {
-  const linear = [1, 3, 5].map(i => {
-    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
-}
-
-// Keep the chosen fill, but move small accent text toward the foreground
-// when the two picker colors are too close to read.
-function readable(hex: string, background: number) {
-  const target = background > 0.179 ? 0 : 255;
-  let value = hex;
-  for (let i = 1; i <= 20; i++) {
-    const light = luminance(value);
-    if ((Math.max(light, background) + 0.05) / (Math.min(light, background) + 0.05) >= 5.5) break;
-    value = hex.replace(/[\da-f]{2}/gi, pair =>
-      Math.round(parseInt(pair, 16) * (1 - i / 20) + target * i / 20).toString(16).padStart(2, "0"));
-  }
-  return value;
-}
-
-export function applyTheme(theme: Theme) {
-  const { main, accent } = colors(theme);
-  const light = luminance(main);
-  const isLight = light > 0.179;
-  const style = document.documentElement.style;
-  style.colorScheme = isLight ? "light" : "dark";
-  style.setProperty("--main", main);
-  style.setProperty("--accent-fill", accent);
-  style.setProperty("--accent", readable(accent, light));
-  const brightAccent = luminance(accent) > 0.179;
-  style.setProperty("--on-accent", brightAccent ? "black" : "white");
-  style.setProperty("--accent-hover", `color-mix(in srgb, var(--accent-fill) 85%, ${brightAccent ? "white" : "black"})`);
-  style.setProperty("--text", isLight ? (light > 0.5 ? "#19202b" : "black") : (light < 0.08 ? "#f5f6f3" : "white"));
-  style.setProperty("--muted", readable(isLight ? "#536074" : "#a6b0ac", light));
-  style.setProperty("--warning", readable(isLight ? "#924209" : "#ffcb82", light));
-  style.setProperty("--error", readable(isLight ? "#ae2929" : "#ff9a77", light));
-  // For midtones, increase contrast on raised surfaces.
-  style.setProperty("--shade", light < 0.06 || (isLight && light < 0.55) ? "white" : "black");
-  localStorage.setItem("theme", theme.name);
-  localStorage.setItem("theme.main", theme.custom.main);
-  localStorage.setItem("theme.accent", theme.custom.accent);
+/** Start a new theme from the colors on screen. */
+export function createTheme() {
+  const style = getComputedStyle(document.documentElement);
+  const color = (name: string) => style.getPropertyValue(name).trim();
+  const list = get(customThemes);
+  const id = `custom-${Date.now().toString(36)}`;
+  let number = 1;
+  const name = () => number > 1 ? `My theme ${number}` : "My theme";
+  while (list.some(t => t.name === name())) number++;
+  customThemes.set([...list, { id, name: name(), bg: color("--bg"), primary: color("--primary"), secondary: color("--secondary"), accent: color("--accent") }]);
+  theme.set(id);
+  return id;
 }

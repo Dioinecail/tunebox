@@ -40,6 +40,17 @@ pub struct GroupRow {
     pub cover_id: u32,
 }
 
+/// Everything the album wall needs to lay out and sort itself.
+#[derive(Serialize, Type)]
+pub struct AlbumRow {
+    pub name: String,
+    pub artists: String,
+    pub songs: u32,
+    pub cover_id: u32,
+    pub year: Option<u32>,
+    pub added: f64,
+}
+
 #[derive(Default, Deserialize, Type)]
 pub struct Browse {
     pub folder: Option<u32>,
@@ -221,6 +232,34 @@ impl Library {
                     })
                 },
             )?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Every matching album at once. The wall virtualizes its rows, and needs
+    /// the full list to jump by letter and to size the scrollbar.
+    pub fn albums(&self, query: String) -> Result<Vec<AlbumRow>> {
+        let (filter, args) = Browse {
+            query,
+            ..Default::default()
+        }
+        .filter();
+        let db = self.read()?;
+        let mut stmt = db.prepare_cached(&format!(
+            "SELECT record_name,json_group_array(DISTINCT artist),count(*),
+                coalesce(min(id) FILTER(WHERE missing=0 AND art_hash IS NOT NULL),min(id) FILTER(WHERE missing=0),min(id)),
+                max(year),max(date_added) {filter} GROUP BY 1 ORDER BY 1"
+        ))?;
+        Ok(stmt
+            .query_map(params_from_iter(args), |r| {
+                Ok(AlbumRow {
+                    name: r.get(0)?,
+                    artists: join_artists(r.get(1)?),
+                    songs: r.get(2)?,
+                    cover_id: r.get(3)?,
+                    year: r.get(4)?,
+                    added: r.get(5)?,
+                })
+            })?
             .collect::<rusqlite::Result<_>>()?)
     }
 
@@ -438,6 +477,19 @@ mod tests {
         }
         let albums = lib.groups(Category::Album, "".into(), false, 0).unwrap();
         assert_eq!(albums.len(), 70);
+        let wall = lib.albums(String::new()).unwrap();
+        assert_eq!(wall.len(), 70);
+        for (row, album) in albums.iter().zip(&wall) {
+            assert_eq!(
+                (&row.group.name, row.songs, row.cover_id),
+                (&album.name, album.songs, album.cover_id)
+            );
+        }
+        let found = lib
+            .groups(Category::Album, "record 12".into(), false, 0)
+            .unwrap();
+        assert!(found.len() < 70);
+        assert_eq!(lib.albums("record 12".into()).unwrap().len(), found.len());
         let view = Browse {
             group: Some(albums.into_iter().next().unwrap().group),
             sort: Sort::Album,

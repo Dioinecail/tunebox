@@ -1,5 +1,10 @@
 <script lang="ts">
   const paths = {
+    home: "M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z",
+    library: "M4 4v16M9 4v16M14 4.5l5 15.2M4 4h5M4 20h5",
+    wave: "M3 12c2-7 4-7 6 0s4 7 6 0 4-7 6 0",
+    open: "M14 4h6v6m0-6-9 9M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5",
+    left: "M15 6l-6 6 6 6",
     grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
     list: "M3 5h2m4 0h12M3 12h2m4 0h12M3 19h2m4 0h12",
     tags: "M3 3h8l9 9-8 8-9-9ZM7.5 7.5h.2M15 3l7 7",

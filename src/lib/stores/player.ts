@@ -9,7 +9,7 @@ export async function send(request: Promise<unknown>) {
   try {
     await request;
   } catch {
-    transportError.set("The audio player is unavailable. Restart Tunebox and try again.");
+    transportError.set("The audio player is unavailable. Restart Soulgem and try again.");
   }
 }
 

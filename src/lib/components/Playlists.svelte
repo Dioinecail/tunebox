@@ -3,6 +3,7 @@
   import TagEditor from "./TagEditor.svelte";
   import TagFilter from "./TagFilter.svelte";
   import { send } from "../stores/player";
+  import { halo } from "../motion";
   import Icon from "./Icon.svelte";
   import EntrySong from "./EntrySong.svelte";
   import ViewToggle, { gridPreference } from "./ViewToggle.svelte";
@@ -198,7 +199,7 @@
 {#if error}
   <p role="alert">{error} <button onclick={() => { error = ""; version++; }}>Refresh</button></p>
 {:else if status}<p role="status">{status}</p>{/if}
-<div class="list" class:tiles={active ? $songs : $collections}>
+<div class="list" class:tiles={active ? $songs : $collections} use:halo>
   {#if loading && !entries.length}
     <p>Loading playlists…</p>
   {:else if active}
@@ -257,34 +258,33 @@
 </div>
 
 <style>
-  .labels { margin: 0 0 10px; color: var(--accent); font-size: 13px; overflow-wrap: anywhere; }
-  input[type=search] { font: inherit; font-size: 14px; padding: 9px 12px; border-radius: 9px; border: 1px solid var(--border); background: var(--field); }
+  .labels { margin: 0 0 10px; color: var(--link); font-size: 13px; overflow-wrap: anywhere; }
   .heading,.tools,.entry { display: flex; align-items: center; gap: 6px; }
   .heading,.tools { flex-wrap: wrap; margin-bottom: 12px; }
   h1,.tools small { margin-right: auto; }
   h1,span,small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .back { align-self: start; padding-left: 0; color: var(--accent); }
+  .back { align-self: start; padding-left: 0; color: var(--link); }
   .list { flex: 1; overflow-y: auto; min-height: 0; }
   .playlist,.entry { border-bottom: 1px solid var(--line); }
-  .playlist { width: 100%; font-size: 16px; color: var(--accent); padding: 18px 10px; gap: 16px; }
+  .playlist { width: 100%; font-size: 16px; color: var(--link); padding: 18px 10px; gap: 16px; }
   .playlist span { flex: 1; text-align: left; color: var(--text); }
-  .entry.over { box-shadow: inset 0 2px var(--accent); }
-  .entry.chosen { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .entry.over { box-shadow: inset 0 2px var(--primary); }
+  .entry.chosen { background: color-mix(in srgb, var(--primary) 10%, transparent); }
   .entry button { padding: 8px; }
   .grip { display: flex; cursor: grab; padding-block: 12px; color: var(--muted); touch-action: none; user-select: none; }
   small { display: block; color: var(--muted); font-size: 13px; }
-  input[type=checkbox] { accent-color: var(--accent); }
-  input[type=text] { display: block; margin-block: 20px; width: 100%; font: inherit; padding: 10px; }
-  p[role=alert] { color: var(--error); }
+  input[type=checkbox] { accent-color: var(--primary); }
+  input[type=text] { display: block; margin-block: 20px; width: 100%; }
+  p[role=alert] { color: var(--warn); }
   @media(max-width: 660px) {
     .entry { gap: 0; flex-wrap: wrap; }
     .entry button { padding: 4px; }
   }
-  .tiles { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(178px,100%),1fr)); align-content: start; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(160px,100%),1fr)); gap: 22px 18px; align-content: start; padding-top: 6px; }
   .tiles p { grid-column: 1/-1; }
   .tiles .entry { min-width: 0; padding: 8px; gap: 3px; border: none; border-radius: 12px; flex-wrap: wrap; align-content: start; }
   .tiles .entry :global(.song) { order: -1; }
   .tiles .entry button { padding: 5px; }
   .tiles .grip { padding: 7px 2px; }
-  .tiles .entry.over { box-shadow: inset 2px 0 var(--accent); }
+  .tiles .entry.over { box-shadow: inset 2px 0 var(--primary); }
 </style>

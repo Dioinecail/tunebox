@@ -1,55 +1,71 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { fade } from "svelte/transition";
   import { listen } from "@tauri-apps/api/event";
+  import { commands, type Folder, type Group, type Progress } from "../bindings";
+  import { still } from "../motion";
+  import { view } from "../play";
   import { send } from "../stores/player";
-  import { commands, type Category, type Group, type Folder, type Progress } from "../bindings";
-  import GroupList from "./GroupList.svelte";
   import AlbumHeader from "./AlbumHeader.svelte";
+  import AlbumWall from "./AlbumWall.svelte";
   import FolderBranch from "./FolderBranch.svelte";
+  import Gem from "./Gem.svelte";
+  import GroupList from "./GroupList.svelte";
+  import Home from "./Home.svelte";
   import Icon from "./Icon.svelte";
-  import TrackList from "./TrackList.svelte";
+  import ImportStage from "./ImportStage.svelte";
+  import NavButton from "./NavButton.svelte";
   import Playlists from "./Playlists.svelte";
+  import SlidingTabs from "./SlidingTabs.svelte";
   import TagManager from "./TagManager.svelte";
-  let managingTags = $state(false);
-  let initialTag = $state<number>();
-  let playlists = $state(false);
+  import TrackList from "./TrackList.svelte";
+  import { gridPreference } from "./ViewToggle.svelte";
+
+  let { settings }: { settings: () => void } = $props();
+  const tabs = [["albums", "Albums"], ["artists", "Artists"], ["genres", "Genres"], ["songs", "Songs"]] as const;
+  type Tab = (typeof tabs)[number][0];
+  type Screen =
+    | { at: "home" } | { at: "playlists" } | { at: "tags" }
+    | { at: "library"; tab: Tab; tag?: number }
+    | { at: "group"; group: Group }
+    | { at: "folder"; folder: number; path: string };
+  let screen = $state.raw<Screen>({ at: "home" });
+  let tab = $state<Tab>("albums");
+  let reveal = $state.raw<{ name: string }>();
+  const wall = gridPreference("albums", "grid");
+
+  // A new launch starts on Home. Reloading the window stays where it was.
+  function go(next: Screen) {
+    screen = next;
+    if (next.at === "library") tab = next.tab;
+    sessionStorage.setItem("screen", JSON.stringify(next));
+  }
+  $effect(() => { if (screen.at === "library" && screen.tab !== tab) { reveal = undefined; go({ at: "library", tab }); } });
+  export function openGroup(target: Group) { go({ at: "group", group: target }); }
+  function openAlbum(name: string) {
+    wall.set(true);
+    reveal = { name };
+    go({ at: "library", tab: "albums" });
+  }
+  const homes: Record<Group["kind"], Tab> = { Album: "albums", Artist: "artists", Genre: "genres" };
 
   let folders = $state<Folder[]>([]);
-  let folderArea: HTMLDivElement;
-  let hovering = $state(false);
   let folderNotice = $state("");
+  let dropping = $state(false);
+  // Shown for imports the listener starts, never for background updates.
+  let importing = $state<"no" | "wait" | "run" | "done">("no");
   type FolderDrag = [number, number, number | null] | null;
 
   function folderDrag(payload: FolderDrag) {
-    hovering = false;
+    dropping = false;
     if (!payload || document.querySelector("dialog[open]")) return;
-    const [x, y, dropId] = payload;
-    const target = document.elementFromPoint(x / window.devicePixelRatio, y / window.devicePixelRatio);
-    if (!target || !folderArea?.contains(target)) return;
-    if (dropId === null) hovering = true;
+    const dropId = payload[2];
+    if (dropId === null) dropping = true;
     else if (busy) folderNotice = "Wait for the library update to finish, then drop again.";
     else void run("add", dropId);
   }
-  let selected = $state<number | null>(null);
-  const categories: Category[] = ["Artist","Album","Genre"];
-  let category = $state<Category | null>(null);
-  let group = $state<Group | null>(null);
-  let subfolder = $state("");
 
-  function navigate(kind: Category | null, folder: number | null = null, path = "", target: Group | null = null) {
-    managingTags = false;
-    initialTag = undefined;
-    playlists = false;
-    category = kind;
-    selected = folder;
-    subfolder = path;
-    group = target;
-    localStorage.setItem("libraryView", JSON.stringify({kind,folder,path,target}));
-  }
-  export function openGroup(target: Group) {
-    navigate(target.kind, null, "", target);
-  }
-  let active = $derived(folders.find(f => f.id === selected));
+  let active = $derived(screen.at === "folder" ? folders.find(f => f.id === (screen as { folder: number }).folder) : undefined);
   let progress = $state<Progress>();
   let pending = $state(false);
   let busy = $derived(pending || !!progress?.running);
@@ -59,11 +75,18 @@
   let missingDialog: HTMLDialogElement;
   let missing = $state.raw<number[]>([]);
   let folderMenu: HTMLDivElement;
-  let targetFolder = $state<{ folder: Folder; path: string }>();
+  let target = $state.raw<{ folder: Folder; path: string }>();
+  let issuesDialog: HTMLDialogElement;
+  let lastRefresh = 0;
+  let lastUpdated = 0;
+  let ran = false;
+  const name = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() || path;
+
+  const full = (folder: Folder, path: string) => folder.path + (path ? "\\" + path.replace(/\//g, "\\") : "");
 
   function context(event: MouseEvent, folder: Folder, path: string) {
     event.preventDefault();
-    targetFolder = { folder, path };
+    target = { folder, path };
     folderMenu.showPopover();
     const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
     const x = event.clientX || rect.left;
@@ -75,22 +98,15 @@
 
   function playFolder() {
     folderMenu.hidePopover();
-    if (!targetFolder) return;
-    const { folder, path } = targetFolder;
-    void send(commands.playContext({ View: { start: null, view: {
-      folder: folder.id, subfolder: path, group: null, query: "",
-      sort: "Album", descending: false, tag_ids: [], match_all: false
-    } } }));
+    if (!target) return;
+    const { folder, path } = target;
+    void send(commands.playContext({ View: { start: null, view: { ...view(null), folder: folder.id, subfolder: path, sort: "Album" } } }));
   }
-  let issuesDialog: HTMLDialogElement;
-  let lastRefresh = 0;
-  let lastUpdated = 0;
-  const name = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() || path;
-  let title = $derived(group ? group.name || `Unknown ${group.kind}` : category ? `${category}s` :
-    active ? name(subfolder || active.path) : "All songs");
 
   function update(next: Progress) {
     progress = next;
+    if (next.running) ran = true;
+    else if (importing === "run" && ran) importing = next.cancelled ? "no" : "done";
     if (!next.running || (next.updated !== lastUpdated && performance.now() - lastRefresh > 500)) {
       revision++;
       lastRefresh = performance.now();
@@ -102,7 +118,7 @@
 
   async function refresh() {
     folders = await commands.getFolders();
-    if (selected !== null && !folders.some(f => f.id === selected)) navigate(null);
+    if (screen.at === "folder" && !active) go({ at: "library", tab: "songs" });
     update(await commands.scanProgress());
   }
 
@@ -111,16 +127,19 @@
     folderNotice = "";
     pending = true;
     try {
-      if (action === "remove" && targetFolder) {
-        const { folder, path } = targetFolder;
+      if (action === "remove" && target) {
+        const { folder, path } = target;
         await commands.removeFolder(folder.id, path);
-        if (selected === folder.id && path && (subfolder === path || subfolder.startsWith(path + "/"))) {
-          navigate(null, folder.id);
+        if (path && screen.at === "folder" && screen.folder === folder.id && `${screen.path}/`.startsWith(`${path}/`)) {
+          go({ at: "folder", folder: folder.id, path: "" });
         }
       }
       if (action === "missing") await commands.removeMissing(missing);
       if (action === "add") {
+        ran = false;
+        importing = "wait";
         const result = await commands.addFolder(dropId);
+        if (!result?.added) importing = "no";
         if (!result) return;
         const { added, duplicate, nested, invalid } = result;
         folderNotice = [
@@ -129,7 +148,7 @@
           invalid && "Only accessible folders can be added."
         ].filter(Boolean).join(" ");
         if (!added) return;
-        if (dropId === null) navigate(null);
+        importing = "run";
       }
       // Adding a root already schedules reconciliation after the watch is armed.
       if (action === "scan") {
@@ -138,6 +157,7 @@
       }
       await refresh();
     } catch (e) {
+      importing = "no";
       error = e === "InvalidFolder" ? "Choose an accessible music folder."
         : e === "ScanBusy" ? "A scan is already running." : "Couldn’t update the library.";
     } finally {
@@ -147,13 +167,9 @@
 
   onMount(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem("libraryView") ?? "null");
-      if (saved?.playlists) playlists = true;
-      else if (saved?.tags) managingTags = true;
-      else if (saved && (!saved.kind || categories.includes(saved.kind))) {
-        navigate(saved.kind, saved.folder, saved.path, saved.target);
-      }
-    } catch { localStorage.removeItem("libraryView"); }
+      const saved = JSON.parse(sessionStorage.getItem("screen") ?? "null");
+      if (saved?.at) go(saved);
+    } catch { sessionStorage.removeItem("screen"); }
     const listener = listen<Progress>("library://scan_progress", event => update(event.payload));
     const drag = listen<FolderDrag>("library://folder_drag", event => folderDrag(event.payload));
     drag.catch(() => folderNotice = "Folder drop unavailable. Use + to add a folder.");
@@ -163,139 +179,136 @@
       void drag.then(stop => stop(), () => {});
     };
   });
+
+  let stage = $derived<"drop" | "importing" | "done" | undefined>(dropping ? "drop" : importing === "run" ? "importing" : importing === "done" ? "done" : undefined);
+  let scanned = $derived(!progress?.running ? 0 : progress.hashing
+    ? .5 + .5 * progress.hashed / Math.max(1, progress.to_hash)
+    : progress.total ? .5 * Math.min(1, progress.scanned / progress.total) : .04);
 </script>
 
-<div class="workspace">
-  <aside>
-    <button class:active={!playlists && !managingTags && !category && selected === null} onclick={() => navigate(null)}>
-      <Icon name="music" />All songs
-    </button>
-    {#each categories as kind}
-      <button class:active={category === kind} onclick={() => navigate(kind)}><Icon name={kind} />{kind}s</button>
-    {/each}
-    <button class:active={playlists} onclick={() => {
-      if (playlists) return;
-      navigate(null);
-      playlists = true;
+<aside>
+  <div class="brand"><Gem /><span>Soulgem</span></div>
+  <nav class="main" aria-label="Main">
+    <NavButton icon="home" label="Home" active={screen.at === "home"} onclick={() => go({ at: "home" })} />
+    <NavButton icon="library" label="Library" active={screen.at === "library" || screen.at === "group"} onclick={() => { reveal = undefined; go({ at: "library", tab: screen.at === "library" ? "albums" : tab }); }} />
+    <NavButton icon="playlists" label="Playlists" active={screen.at === "playlists"} onclick={() => {
+      if (screen.at === "playlists") return;
       localStorage.removeItem("activePlaylist");
-      localStorage.setItem("libraryView", JSON.stringify({playlists:true}));
-    }}><Icon name="playlists" />Playlists</button>
-    <button class:active={managingTags} onclick={() => {
-      navigate(null);
-      managingTags = true;
-      localStorage.setItem("libraryView",JSON.stringify({tags:true}));
-    }}><Icon name="tags" />Tags</button>
-    <div class="folders" bind:this={folderArea} class:hovering>
-      <div class="label">
-        Folders
-        <button title="Add folder" aria-label="Add music folder" disabled={busy} onclick={() => run("add")}><Icon name="add" /></button>
+      go({ at: "playlists" });
+    }} />
+    <NavButton icon="tags" label="Tags" active={screen.at === "tags"} onclick={() => go({ at: "tags" })} />
+  </nav>
+  <div class="folders">
+    <div class="label">
+      <h2>Folders</h2>
+      <button title="Add folder" aria-label="Add music folder" disabled={busy} onclick={() => run("add")}><Icon name="add" /></button>
+    </div>
+    <nav aria-label="Music folders">
+      {#each folders as folder (folder.id)}
+        <FolderBranch root={folder.id} label={name(folder.path)} path="" current={screen.at === "folder" && screen.folder === folder.id ? screen.path : null}
+          context={(event, path) => context(event, folder, path)}
+          choose={path => go({ at: "folder", folder: folder.id, path })} {revision} />
+      {:else}
+        <small>Drop folders anywhere in the window to add them.</small>
+      {/each}
+    </nav>
+  </div>
+  {#if folderNotice}
+    <div class="folder-notice" role="status">{folderNotice}
+      <button aria-label="Dismiss folder message" onclick={() => folderNotice = ""}><Icon name="close" /></button>
+    </div>
+  {/if}
+  {#if progress?.warnings}
+    <button class="foot warn" onclick={() => issuesDialog.showModal()}><Icon name="info" />{progress.warnings.toLocaleString()} {progress.warnings === 1 ? "warning" : "warnings"}</button>
+  {/if}
+  {#if progress?.running}
+    <div class="scan" role="status">
+      <button class="ring" disabled={importing !== "no"} title="Show progress" aria-label="Show progress" onclick={() => { ran = true; importing = "run"; }}>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" /><circle class="arc" cx="10" cy="10" r="8" pathLength="1" style:stroke-dashoffset={1 - scanned} /></svg>
+        <span>{progress.hashing ? "Checking files" : "Updating"}</span>
+      </button>
+      <button aria-label="Cancel scan" title="Cancel scan" onclick={() => commands.cancelScan().catch(() => error = "Couldn’t stop the scan.")}><Icon name="close" /></button>
+    </div>
+  {:else}
+    <button class="foot" disabled={busy || !folders.length} title={progress?.scanned ? `${progress.scanned.toLocaleString()} files checked, ${progress.updated.toLocaleString()} updated` : undefined}
+      onclick={() => run("scan")}><Icon name="refresh" />{progress?.cancelled ? "Scan stopped. Rescan" : "Rescan"}</button>
+  {/if}
+  <button class="foot" title="Settings (Ctrl + ,)" onclick={settings}><Icon name="settings" />Settings</button>
+</aside>
+
+<main>
+  {#if error}
+    <div class="error" role="alert">{error}<button onclick={() => run("load")}>Reload</button></div>
+  {/if}
+  {#if !progress}
+    <p class="padded">Loading library…</p>
+  {:else if screen.at === "playlists"}
+    <div class="page"><Playlists {revision} scanning={progress.running} /></div>
+  {:else if screen.at === "tags"}
+    <div class="page"><TagManager browse={tag => go({ at: "library", tab: "songs", tag })} /></div>
+  {:else if !folders.length}
+    <ImportStage phase="empty" {revision} busy={busy} add={() => run("add")} />
+  {:else if screen.at === "home"}
+    <Home {revision} open={openAlbum} />
+  {:else if screen.at === "group"}
+    {@const group = screen.group}
+    <div class="page" class:album={group.kind === "Album"}>
+      <button class="back" onclick={() => go({ at: "library", tab: homes[group.kind] })}><Icon name="left" />All {group.kind.toLowerCase()}s</button>
+      {#key JSON.stringify(group)}
+        {#if group.kind === "Album"}<AlbumHeader album={group} {revision} />
+        {:else}<h1 title={group.name}>{group.name || `Unknown ${group.kind}`}</h1>{/if}
+        <TrackList folder={null} subfolder="" {group} {revision} scanning={progress.running} refresh={() => revision++} />
+      {/key}
+    </div>
+  {:else if screen.at === "folder"}
+    {@const { folder, path } = screen}
+    <div class="page">
+      <div class="heading">
+        <h1 title={path || active?.path}>{name(path || active?.path || "")}</h1>
+        {#if !path}<button disabled={busy || !active} onclick={() => { target = { folder: active!, path: "" }; removeDialog.showModal(); }}>Remove folder</button>{/if}
       </div>
-      <nav aria-label="Music folders">
-        {#each folders as folder (folder.id)}
-          <FolderBranch root={folder.id} label={name(folder.path)} path="" current={selected === folder.id ? subfolder : null}
-            context={(event, path) => context(event, folder, path)}
-            choose={path => navigate(null,folder.id,path)} {revision} />
-        {:else}
-          <small>Drop folders here</small>
-        {/each}
-      </nav>
-      {#if hovering}
-        <div class="drop-hint">{busy ? "Library busy" : "Drop to add folders"}</div>
+      {#if active}<small title={full(active, path)}>{full(active, path)}</small>{/if}
+      {#key `${folder}:${path}`}
+        <TrackList {folder} subfolder={path} group={null} {revision} scanning={progress.running} refresh={() => revision++} />
+      {/key}
+    </div>
+  {:else}
+    {@const tag = screen.tag}
+    <div class="page">
+      <div class="heading"><h1>Library</h1><SlidingTabs {tabs} bind:value={tab} label="Library views" /></div>
+      {#if screen.tab === "songs"}
+        {#key tag}<TrackList folder={null} subfolder="" group={null} {revision} initialTag={tag} scanning={progress.running} refresh={() => revision++} />{/key}
+      {:else if screen.tab === "albums" && $wall}
+        <AlbumWall {revision} {reveal} layout={wall} scanning={progress.running} page={openGroup} />
+      {:else}
+        {@const kind = screen.tab === "albums" ? "Album" : screen.tab === "artists" ? "Artist" : "Genre"}
+        {#key kind}<GroupList {kind} {revision} choose={openGroup} layout={kind === "Album" ? wall : undefined} />{/key}
       {/if}
     </div>
-    {#if folderNotice}
-      <div class="folder-notice" role="status">{folderNotice}
-        <button aria-label="Dismiss folder message" onclick={() => folderNotice = ""}><Icon name="close" /></button>
-      </div>
-    {/if}
-    {#if progress?.running}
-      <button onclick={() => commands.cancelScan().catch(() => error = "Couldn’t stop the scan.")}>
-        <Icon name="close" />Cancel scan
-      </button>
-    {:else}
-      <button disabled={busy || !folders.length} onclick={() => run("scan")}><Icon name="refresh" />Rescan</button>
-    {/if}
-  </aside>
-  <main class:album-view={group?.kind === "Album"}>
-    {#if error}
-      <div class="status" role="alert">{error}<button onclick={() => run("load")}>Reload</button></div>
-    {/if}
-    {#if !progress}
-      <div class="empty">Loading library…</div>
-    {:else if playlists}
-      <Playlists {revision} scanning={progress.running} />
-    {:else if managingTags}
-      <TagManager browse={id => { navigate(null); initialTag = id; }} />
-    {:else if !folders.length}
-      <div class="empty">
-        <div class="record" aria-hidden="true"></div>
-        <h1>Bring your music in</h1>
-        <p>Choose a folder to start your library.<br />Tunebox includes songs in subfolders, too.</p>
-        <button class="primary" disabled={busy} onclick={() => run("add")}><Icon name="add" />Add folder</button>
-      </div>
-    {:else}
-      {#if group}<button class="back" onclick={() => navigate(category)}>← All {category}s</button>{/if}
-      {#if group?.kind === "Album"}
-        {#key JSON.stringify(group)}
-          <AlbumHeader album={group} {revision} />
-        {/key}
-      {:else}
-        <div class="heading">
-          <h1 title={title}>{title}</h1>
-          {#if active && !subfolder}
-            <button disabled={busy} onclick={() => {
-              if (active) { targetFolder = { folder: active, path: "" }; removeDialog.showModal(); }
-            }}>Remove folder</button>
-          {:else if !category && !active}
-            <button class="primary" disabled={busy} onclick={() => run("add")}><Icon name="add" />Add folder</button>
-          {/if}
-        </div>
-      {/if}
-      {#if active}<small title={active.path}>{active.path}{subfolder ? "\\" + subfolder.replace(/\//g,"\\") : ""}</small>{/if}
-      {#key JSON.stringify([category,group,selected,subfolder,initialTag])}
-        {#if category && !group}
-          <GroupList kind={category} {revision} choose={openGroup} />
-        {:else}
-          <TrackList folder={selected} {subfolder} {group} {revision} {initialTag} scanning={progress.running} refresh={() => revision++} />
-        {/if}
-      {/key}
-      {#if progress.running || progress.cancelled || progress.warnings || progress.scanned}
-        <div class="status" role="status">
-          {#if progress.running}
-            <span class="pulse"></span>
-            {progress.hashing ? `Hashing files · ${progress.hashed} done` : `Scanning · ${progress.scanned} files checked`}
-          {:else if progress.cancelled}
-            Scan cancelled
-          {:else}
-            {progress.scanned.toLocaleString()} checked · {progress.updated.toLocaleString()} updated
-            {#if progress.relinked} · {progress.relinked} relinked{/if}
-          {/if}
-          {#if progress.warnings}
-            <button onclick={() => issuesDialog.showModal()}>{progress.warnings} warnings</button>
-          {/if}
-        </div>
-      {/if}
-    {/if}
-  </main>
-</div>
+  {/if}
+  {#if stage}
+    <div class="overlay" transition:fade={{ duration: $still ? 0 : 240 }}>
+      <ImportStage phase={stage} {progress} {revision} {busy} hide={() => importing = "no"}
+        finish={() => { importing = "no"; go({ at: "home" }); }} />
+    </div>
+  {/if}
+</main>
 
 <div class="folder-menu" popover="auto" bind:this={folderMenu} role="group" aria-label="Folder actions">
   <button onclick={playFolder}><Icon name="play" />Play folder</button>
-  <button disabled={busy} onclick={() => { folderMenu.hidePopover(); removeDialog.showModal(); }}>
-    <Icon name="close" />Stop scanning folder…
-  </button>
+  <button disabled={busy} onclick={() => { folderMenu.hidePopover(); removeDialog.showModal(); }}><Icon name="close" />Stop scanning folder…</button>
 </div>
 <dialog bind:this={removeDialog} aria-label="Remove music folder">
   <h2>Stop scanning this folder?</h2>
-  <p>{targetFolder?.folder.path}{targetFolder?.path ? "\\" + targetFolder.path.replace(/\//g, "\\") : ""}</p>
-  {#if targetFolder?.path}<p>This includes all subfolders, even ones added separately.</p>{/if}
+  {#if target}<p>{full(target.folder, target.path)}</p>{/if}
+  {#if target?.path}<p>This includes all subfolders, even ones added separately.</p>{/if}
   <p>Its songs will leave the library. Files stay on disk. Add the folder again to resume scanning.</p>
   <button onclick={() => removeDialog.close()}>Cancel</button>
   <button class="primary" disabled={busy} onclick={() => { removeDialog.close(); void run("remove"); }}>Stop scanning</button>
 </dialog>
 <dialog bind:this={missingDialog} aria-label="Missing songs">
   <h2>Remove {missing.length.toLocaleString()} missing {missing.length === 1 ? "song" : "songs"}?</h2>
-  <p>These files couldn’t be found during the rescan. Remove them from the library or keep them marked as missing for manual relinking.</p>
+  <p>These files couldn’t be found during the rescan. Remove them from the library, or keep them marked as missing so you can relink them.</p>
   <p>Playlist entries and custom tags are preserved. If the files return, a scan will restore the songs.</p>
   <button onclick={() => missingDialog.close()}>Keep missing</button>
   <button class="primary" disabled={busy} onclick={() => { missingDialog.close(); void run("missing"); }}>Remove from library</button>
@@ -308,47 +321,43 @@
 </dialog>
 
 <style>
-  .folder-menu { position: fixed; inset: auto; margin: 0; padding: 5px; background: var(--panel); color: inherit; border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 24px #0004; }
-  .folder-menu button { width: 100%; justify-content: start; gap: 10px; }
-  .workspace { display: grid; grid-template-columns: clamp(165px, 23vw, 250px) minmax(0,1fr); min-height: 0; }
-  aside, main { min-height: 0; display: flex; flex-direction: column; }
-  aside { border-right: 1px solid var(--line); background: var(--sidebar); padding: 22px 14px 14px; }
-  aside > button { width: 100%; justify-content: start; padding: 10px 12px; gap: 12px; }
-  aside button.active { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
-  .back { align-self: start; color: var(--accent); padding-left: 0; }
-  .folders { display: flex; flex-direction: column; flex: 1; min-height: 102px; position: relative; margin-top: 22px; border-radius: 8px; }
-  .hovering { outline: 2px dashed var(--accent); background: color-mix(in srgb, var(--accent) 9%, transparent); }
-  .drop-hint { position: absolute; inset: auto 4px 4px; padding: 8px; background: var(--accent-fill); color: var(--on-accent); border-radius: 6px; text-align: center; font-size: 13px; font-weight: 600; }
-  .folder-notice { display: flex; align-items: center; padding: 8px 0 8px 10px; color: var(--warning); font-size: 13px; }
+  aside { grid-area: side; display: flex; flex-direction: column; min-height: 0; overflow: hidden auto; box-sizing: border-box; padding: 20px 14px 12px; background: linear-gradient(var(--panel)); border-right: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 11px; padding: 0 8px 22px; font-size: 23px; font-weight: 840; font-stretch: 118%; letter-spacing: -.045em; }
+  .brand span { overflow: hidden; }
+  @media(max-width: 640px) { .brand { gap: 8px; padding-inline: 2px 0; font-size: 16px; } }
+  .main { display: grid; gap: 7px; flex: none; }
+  .folders { display: flex; flex-direction: column; flex: 1; min-height: 96px; margin-top: 26px; }
+  .label { display: flex; align-items: center; justify-content: space-between; padding-left: 14px; }
+  .label h2 { font-size: 14px; font-stretch: 100%; font-weight: 640; letter-spacing: 0; color: var(--muted); }
+  .label button { padding: 7px; }
+  .folders nav { overflow: auto; flex: 1; min-height: 56px; }
+  .folders small { display: block; margin: 6px 14px; white-space: normal; line-height: 1.5; }
+  .folder-notice { display: flex; align-items: center; padding: 8px 0 8px 12px; color: var(--warn); font-size: 13px; }
   .folder-notice button { padding: 6px; margin-left: auto; }
-  .label { display: flex; align-items: center; justify-content: space-between; margin: 0 0 4px 12px; text-transform: uppercase; font-size: 11px; letter-spacing: 1.5px; color: var(--muted); font-weight: 600; }
-  nav { overflow: auto; flex: 1; min-height: 60px; }
-  aside { overflow-y: auto; }
-  nav small { margin: 8px 12px; display: block; }
-  small, h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .folder-menu { position: fixed; inset: auto; margin: 0; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: inherit; box-shadow: 0 16px 40px var(--shadow); }
+  .folder-menu:popover-open { display: grid; }
+  .folder-menu button { width: 100%; justify-content: start; gap: 11px; }
+  .foot { justify-content: start; gap: 13px; padding: 10px 14px; font-weight: 540; flex: none; }
+  .warn { color: var(--warn); }
+  .scan { display: flex; align-items: center; flex: none; }
+  .ring { flex: 1; min-width: 0; justify-content: start; gap: 12px; padding: 10px 13px; color: var(--text); }
+  .ring:disabled { opacity: 1; }
+  .ring span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ring svg { width: 20px; height: 20px; flex: none; transform: rotate(-90deg); }
+  circle { fill: none; stroke: var(--line); stroke-width: 3; }
+  .arc { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 1; transition: stroke-dashoffset .4s linear; }
+
+  main { grid-area: main; position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .page { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 22px var(--gutter) 0; }
+  .padded { padding: 0 var(--gutter); }
+  .album { overflow-y: auto; }
+  .album :global(.list) { min-height: 104px; }
+  .heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 18px; }
+  .heading h1 { min-width: 0; }
+  h1, small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  h1 { padding-bottom: 3px; }
   small { color: var(--muted); flex: none; }
-  main { padding: 26px clamp(16px,3vw,44px) 0; }
-  .heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 5px; }
-  .heading button { flex: none; }
-  .album-view { overflow-y: auto; }
-  .album-view :global(.list) { min-height: 104px; }
-  .empty { margin: auto; text-align: center; padding-bottom: 32px; }
-  .empty p { margin: 10px auto 24px; font-size: 15px; }
-  .record {
-    width: 134px; aspect-ratio: 1; border-radius: 50%; margin: 0 auto 28px;
-    background: radial-gradient(circle,#151815 4%,var(--accent) 4.5% 22%,var(--sidebar) 23% 26%,transparent 27%),
-      conic-gradient(from 45deg, #bfdbbc29, transparent 15% 35%, #bfdbbc29 50%, transparent 65% 85%, #bfdbbc29),
-      repeating-radial-gradient(circle,#202521 0 2px,#141815 3px 4px);
-    box-shadow: 0 0 0 1px #404843, 0 10px 24px #0006;
-  }
-  .status { display: flex; align-items: center; gap: 8px; min-height: 42px; font-size: 13px; color: var(--secondary); border-top: 1px solid var(--line); }
-  .status button { color: var(--warning); margin-left: auto; }
-  .pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
-  @media(max-width: 660px) {
-    .heading { align-items: start; flex-direction: column; }
-    h1 { font-size: 22px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-    aside { padding-inline: 6px; }
-    .status { flex-wrap: wrap; }
-    .record { width: 90px; }
-  }
+  .back { align-self: start; margin: -8px 0 6px -10px; gap: 4px; padding: 7px 12px 7px 6px; }
+  .error { display: flex; align-items: center; justify-content: space-between; padding: 6px var(--gutter); color: var(--warn); background: color-mix(in oklab, var(--bg) 84%, var(--warn)); font-size: 14px; }
+  .overlay { position: absolute; inset: 0; z-index: 6; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(18px); }
 </style>

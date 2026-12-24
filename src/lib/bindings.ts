@@ -48,6 +48,9 @@ export const commands = {
 	reorderPlaylist: (id: number, entries: number[], options?: InvokeOptions) => __TAURI_INVOKE<null>("reorder_playlist", { id, entries }, options),
 	relinkTrack: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("relink_track", { id }, options),
 	getGroups: (kind: Category, query: string, descending: boolean, offset: number, options?: InvokeOptions) => __TAURI_INVOKE<GroupRow_Serialize[]>("get_groups", { kind, query, descending, offset }, options),
+	getAlbums: (query: string, options?: InvokeOptions) => __TAURI_INVOKE<AlbumRow_Serialize[]>("get_albums", { query }, options),
+	getHome: (day: number, spin: number, options?: InvokeOptions) => __TAURI_INVOKE<Home_Serialize>("get_home", { day, spin }, options),
+	getSpectrum: (options?: InvokeOptions) => __TAURI_INVOKE<Sound>("get_spectrum", undefined, options),
 	getAlbumArtists: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("get_album_artists", { name }, options),
 	getChildren: (folder: number, path: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("get_children", { folder, path }, options),
 	countTracks: (view: Browse_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<number>("count_tracks", { view }, options),
@@ -108,6 +111,29 @@ export const tauriEvents = {
 };
 
 /* Types */
+/**  Everything the album wall needs to lay out and sort itself. */
+export type AlbumRow = AlbumRow_Serialize | AlbumRow_Deserialize;
+
+/**  Everything the album wall needs to lay out and sort itself. */
+export type AlbumRow_Deserialize = {
+	name: string,
+	artists: string,
+	songs: number,
+	cover_id: number,
+	year?: number | null,
+	added: number | null,
+};
+
+/**  Everything the album wall needs to lay out and sort itself. */
+export type AlbumRow_Serialize = {
+	name: string,
+	artists: string,
+	songs: number,
+	cover_id: number,
+	year: number | null,
+	added: number | null,
+};
+
 export type Browse = Browse_Serialize | Browse_Deserialize;
 
 export type Browse_Deserialize = {
@@ -141,18 +167,28 @@ export type Context = Context_Serialize | Context_Deserialize;
 export type Context_Deserialize = ({ View: {
 	view: Browse_Deserialize,
 	start?: number | null,
-} }) & { Album?: never; Playlist?: never } | ({ Album: number }) & { Playlist?: never; View?: never } | ({ Playlist: {
+} }) & { Album?: never; Playlist?: never; Songs?: never } | ({ Album: number }) & { Playlist?: never; Songs?: never; View?: never } | ({ Playlist: {
 	id: number,
 	entry?: number | null,
-} }) & { Album?: never; View?: never };
+} }) & { Album?: never; Songs?: never; View?: never } | 
+/**  A generated list such as a mix. `start` is a position in `ids`. */
+({ Songs: {
+	ids: number[],
+	start?: number | null,
+} }) & { Album?: never; Playlist?: never; View?: never };
 
 export type Context_Serialize = ({ View: {
 	view: Browse_Serialize,
 	start: number | null,
-} }) & { Album?: never; Playlist?: never } | ({ Album: number }) & { Playlist?: never; View?: never } | ({ Playlist: {
+} }) & { Album?: never; Playlist?: never; Songs?: never } | ({ Album: number }) & { Playlist?: never; Songs?: never; View?: never } | ({ Playlist: {
 	id: number,
 	entry: number | null,
-} }) & { Album?: never; View?: never };
+} }) & { Album?: never; Songs?: never; View?: never } | 
+/**  A generated list such as a mix. `start` is a position in `ids`. */
+({ Songs: {
+	ids: number[],
+	start: number | null,
+} }) & { Album?: never; Playlist?: never; View?: never };
 
 export type CurrentTrack = CurrentTrack_Serialize | CurrentTrack_Deserialize;
 
@@ -261,6 +297,45 @@ export type Group_Serialize = {
 	artists: string,
 };
 
+export type Home = Home_Serialize | Home_Deserialize;
+
+export type Home_Deserialize = {
+	songs: number,
+	/**  Listens in the last seven days. */
+	week: number,
+	/**  False until there is history, when the speed dial shows random picks. */
+	personal: boolean,
+	spotlight?: GroupRow_Deserialize | null,
+	speed_dial: Track_Deserialize[],
+	mixes: Mix[],
+	recent: GroupRow_Deserialize[],
+	forgotten: Suggestion_Deserialize[],
+	fresh: GroupRow_Deserialize[],
+};
+
+export type Home_Serialize = {
+	songs: number,
+	/**  Listens in the last seven days. */
+	week: number,
+	/**  False until there is history, when the speed dial shows random picks. */
+	personal: boolean,
+	spotlight: GroupRow_Serialize | null,
+	speed_dial: Track_Serialize[],
+	mixes: Mix[],
+	recent: GroupRow_Serialize[],
+	forgotten: Suggestion_Serialize[],
+	fresh: GroupRow_Serialize[],
+};
+
+/**  A generated queue. The same day and spin always produce the same songs. */
+export type Mix = {
+	key: string,
+	name: string,
+	detail: string,
+	covers: number[],
+	tracks: number[],
+};
+
 export type PassFilter = {
 	enabled: boolean,
 	frequency: number,
@@ -340,6 +415,10 @@ export type Progress = {
 	running: boolean,
 	cancelled: boolean,
 	hashing: boolean,
+	/**  Songs expected, or zero until a new folder has been counted. */
+	total: number,
+	/**  Songs whose contents still need a fingerprint when hashing starts. */
+	to_hash: number,
 	scanned: number,
 	updated: number,
 	hashed: number,
@@ -360,7 +439,32 @@ export type Repeat = "Off" | "One" | "All";
 
 export type Sort = "Title" | "Artist" | "Album" | "Genre" | "Year" | "Added" | "Modified" | "Tag";
 
+/**  What is audible right now. */
+export type Sound = {
+	/**  Loudness from bass to treble, 0 to 255. */
+	levels: number[],
+	/**  About 16 ms of samples around 128, starting where the signal rises. */
+	wave: number[],
+};
+
 export type Status = "Stopped" | "Playing" | "Paused";
+
+/**  An album with the reason it was suggested. */
+export type Suggestion = Suggestion_Serialize | Suggestion_Deserialize;
+
+/**  An album with the reason it was suggested. */
+export type Suggestion_Deserialize = {
+	album: GroupRow_Deserialize,
+	/**  Days since the last listen, or `None` when it was never played. */
+	idle_days?: number | null,
+};
+
+/**  An album with the reason it was suggested. */
+export type Suggestion_Serialize = {
+	album: GroupRow_Serialize,
+	/**  Days since the last listen, or `None` when it was never played. */
+	idle_days: number | null,
+};
 
 export type Tag = Tag_Serialize | Tag_Deserialize;
 

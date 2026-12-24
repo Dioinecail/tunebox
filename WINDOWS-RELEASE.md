@@ -1,19 +1,31 @@
-# Tunebox 0.1.0 — Windows release notes
+# Soulgem 0.1.0 — Windows release notes
 
-Run `src-tauri\target\release\bundle\nsis\Tunebox_0.1.0_x64-setup.exe`
+Run `src-tauri\target\release\bundle\nsis\Soulgem_0.1.0_x64-setup.exe`
 as the current user. The installer downloads the WebView2 bootstrapper if
 the runtime is missing. Allow network access for that step. The local build
 is unsigned and Windows may display a warning. The installer registers
 Open With choices for MP3, FLAC, WAV, M4A, AAC, ALAC, OGG and OGA.
 
-Quit Tunebox before upgrading. Run the newer installer under the same
+Quit Soulgem before upgrading. Run the newer installer under the same
 Windows account. To uninstall, use Windows Settings → Apps. Keep app data
 if you want to reinstall with the same library.
 
+## Moving from Tunebox
+
+Soulgem is the same app under a new name. It uses the same data folder, so the
+library, playlists and settings carry over. The database is upgraded on first
+launch and backed up first; older Tunebox builds cannot open it afterwards.
+
+- **Installed:** the installer sees Soulgem as a new program and leaves Tunebox
+  in place. Quit and uninstall Tunebox first, and leave the option to delete
+  application data unticked. Then run the Soulgem installer.
+- **Portable:** put `soulgem.exe` beside the existing `Data` folder and delete
+  `tunebox.exe`.
+
 ## Back up and restore
 
-1. Quit Tunebox, including **Quit** from the tray if enabled. In Task Manager
-   check that `tunebox.exe` has exited.
+1. Quit Soulgem, including **Quit** from the tray if enabled. In Task Manager
+   check that `soulgem.exe` has exited.
 2. Copy `%APPDATA%\com.cptcrabhands.tunebox` to a dated backup folder.
    Keep `tunebox.sqlite3` and any matching `-wal` and `-shm` sidecars together.
    Back up the music files separately. The database stores custom tags,
@@ -23,7 +35,7 @@ if you want to reinstall with the same library.
    into the original directory. For a migration backup, copy a single
    `before-vN.sqlite3` as `tunebox.sqlite3`, with no sidecars. This snapshot
    contains the state immediately **before** schema version N.
-4. Reopen Tunebox with the same or a newer compatible build. Verify playlist
+4. Reopen Soulgem with the same or a newer compatible build. Verify playlist
    order, custom tags, the paused queue and music drive paths before rescanning.
    An older backup omits changes since it was taken.
 

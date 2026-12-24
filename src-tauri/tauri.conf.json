@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Tunebox",
+  "productName": "Soulgem",
   "version": "0.1.0",
   "identifier": "com.cptcrabhands.tunebox",
   "build": {
@@ -11,7 +11,7 @@
   },
   "app": {
     "windows": [
-      { "title": "Tunebox", "width": 960, "height": 680, "minWidth": 460, "minHeight": 530, "dragDropEnabled": true }
+      { "title": "Soulgem", "width": 960, "height": 680, "minWidth": 460, "minHeight": 530, "dragDropEnabled": true }
     ],
     "security": {
       "assetProtocol": { "enable": true, "scope": ["$APPCACHE/artwork/*.jpg"] },

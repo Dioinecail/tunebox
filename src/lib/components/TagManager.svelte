@@ -67,7 +67,7 @@
     {#each tags.filter(t => t.name.toLowerCase().includes(query.trim().toLowerCase())) as tag (tag.id)}
       <div class="row">
         <button class="tag" title="Show tagged songs" onclick={() => browse(tag.id)}>
-          <i style:background={tag.color ?? "var(--accent)"}></i>
+          <i style:background={tag.color ?? "var(--primary)"}></i>
           <span>{tag.name}<small>{tag.songs} {tag.songs === 1 ? "song" : "songs"} · {tag.playlists} {tag.playlists === 1 ? "playlist" : "playlists"}</small></span>
         </button>
         <button aria-label="Edit {tag.name}" onclick={() => edit("Edit tag",tag)}>Edit</button>
@@ -97,7 +97,7 @@
       <h2>{mode}</h2>
       <input type="text" aria-label="Tag name" placeholder="Tag name" maxlength="64" bind:value={name} />
       <div class="colors">
-        <label>Color <input type="color" aria-label="Tag color" value={color ?? "#77abfa"} oninput={e => color = e.currentTarget.value} /></label>
+        <label>Color <input type="color" aria-label="Tag color" value={color ?? "#5b8cff"} oninput={e => color = e.currentTarget.value} /></label>
         <button type="button" disabled={!color} onclick={() => color = null}>{color ? "Reset to default" : "Default color"}</button>
       </div>
     {/if}
@@ -118,14 +118,14 @@
   span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   small { display: block; color: var(--muted); font-size: 13px; }
   i { width: 12px; height: 12px; border-radius: 50%; flex: none; }
-  input:not([type=color]),select { width: 100%; margin: 16px 0; font: inherit; padding: 10px 12px; background: var(--field); border: 1px solid var(--border); border-radius: 8px; }
-  input[type=search] { max-width: 320px; min-width: 0; flex: 1; font-size: 14px; }
+  input:not([type=color]),select { width: 100%; margin: 16px 0; }
+  input[type=search] { max-width: 320px; min-width: 0; flex: 1; }
   .tiles { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(230px,100%),1fr)); gap: 10px; align-content: start; }
   .tiles p { grid-column: 1/-1; }
-  .tiles .row { min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px; gap: 2px; }
+  .tiles .row { min-width: 0; background: var(--field); border: 1px solid var(--line); border-radius: 12px; padding: 8px; gap: 2px; }
   .tiles .tag { flex: 0 0 100%; min-width: 0; }
   .tiles .row button { padding: 8px; }
   .tiles i { width: 22px; height: 22px; }
   footer { margin-top: 20px; justify-content: end; }
-  p[role=alert] { color: var(--error); }
+  p[role=alert] { color: var(--warn); }
 </style>

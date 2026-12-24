@@ -1,10 +1,10 @@
 mod eq;
 mod playlists;
 mod tags;
-use crate::services::library::{Browse, Category, GroupRow, QueueRow};
+use crate::services::library::{AlbumRow, Browse, Category, GroupRow, QueueRow, home::Home};
 use crate::services::library::{Folder, Library as LibraryService, Progress, Track, TrackDetail};
 use crate::services::library::{artwork::Artwork, watch::LiveUpdates};
-use crate::services::player::{Command, Context, Player, PlayerState};
+use crate::services::player::{Command, Context, Player, PlayerState, Sound};
 use crate::services::queue::{Repeat, TrackRef};
 type Library = std::sync::Arc<LibraryService>;
 use crate::{error::CommandError, services::settings::Settings};
@@ -96,6 +96,24 @@ fn player_snapshot(player: State<'_, Player>) -> PlayerState {
 }
 
 #[tauri::command]
+fn get_spectrum(player: State<'_, Player>) -> Sound {
+    player.spectrum()
+}
+
+#[tauri::command]
+async fn get_home(library: State<'_, Library>, day: u32, spin: u32) -> Result<Home, CommandError> {
+    Ok(library.home(day, spin)?)
+}
+
+#[tauri::command]
+async fn get_albums(
+    library: State<'_, Library>,
+    query: String,
+) -> Result<Vec<AlbumRow>, CommandError> {
+    Ok(library.albums(query)?)
+}
+
+#[tauri::command]
 async fn output_devices() -> Result<Vec<String>, CommandError> {
     tauri::async_runtime::spawn_blocking(Player::devices)
         .await
@@ -134,7 +152,7 @@ async fn export_log(app: AppHandle) -> Result<bool, CommandError> {
         let Some(file) = app
             .dialog()
             .file()
-            .set_file_name("tunebox.log")
+            .set_file_name("soulgem.log")
             .add_filter("Log", &["log"])
             .blocking_save_file()
         else {
@@ -151,7 +169,7 @@ async fn export_log(app: AppHandle) -> Result<bool, CommandError> {
             .path()
             .app_log_dir()
             .map_err(|_| CommandError::StorageUnavailable)?
-            .join("tunebox.log");
+            .join("soulgem.log");
         let data = std::fs::read(source).map_err(|_| CommandError::StorageUnavailable)?;
         std::fs::write(path, data).map_err(|_| CommandError::StorageUnavailable)?;
         Ok(true)
@@ -386,6 +404,9 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
         playlists::reorder_playlist,
         playlists::relink_track,
         get_groups,
+        get_albums,
+        get_home,
+        get_spectrum,
         get_album_artists,
         get_children,
         count_tracks,

@@ -2,7 +2,8 @@
   export const DEFAULT_Q = 0.5;
   export function bandColor(index: number) {
     const hue = (index * 137 + 28) % 360;
-    return `light-dark(hsl(${hue} 80% 35%), hsl(${hue} 85% 70%))`;
+    // Equal lightness keeps every hue readable on each theme.
+    return `light-dark(oklch(.46 .14 ${hue}), oklch(.82 .12 ${hue}))`;
   }
 </script>
 
@@ -206,23 +207,23 @@
 </div>
 
 <style>
-  .response { display: grid; grid-template-columns: 30px 1fr 22px; gap: 8px; color: var(--muted); font: 11px "Segoe UI", sans-serif; text-align: center; padding: 12px 4px 23px; }
+  .response { display: grid; grid-template-columns: 30px 1fr 22px; gap: 8px; color: var(--muted); font-size: 12px; text-align: center; padding: 12px 4px 23px; }
   .axis { display: flex; flex-direction: column; justify-content: space-between; text-align: right; }
   .plot { position: relative; height: clamp(76px, 16vh, 148px); }
-  .plot span { position: absolute; top: 100%; transform: translateX(-50%); white-space: nowrap; pointer-events: none; }
+  .plot span { position: absolute; top: 100%; white-space: nowrap; transform: translateX(-50%); pointer-events: none; }
   svg { display: block; width: 100%; height: 100%; }
   line { stroke: var(--line); vector-effect: non-scaling-stroke; }
-  .zero { stroke: var(--track); }
-  polyline { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+  .zero { stroke: color-mix(in oklab, var(--bg) 72%, var(--text)); }
+  polyline { fill: none; stroke: var(--primary); stroke-width: 2; vector-effect: non-scaling-stroke; }
   .individual { stroke-width: 1.5; stroke-dasharray: 4 3; }
-  polygon { fill: var(--accent); opacity: .13; }
-  .plot button { position: absolute; width: 22px; height: 22px; padding: 0; transform: translate(-50%,-50%); border-radius: 50%; cursor: grab; touch-action: none; }
-  .plot button:hover:enabled, .plot button.dragging { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+  polygon { fill: var(--primary); opacity: .13; }
+  .plot button { position: absolute; width: 24px; height: 24px; padding: 0; translate: -50% -50%; border-radius: 50%; cursor: grab; touch-action: none; }
+  .plot button:hover:enabled, .plot button.dragging { background: color-mix(in srgb, var(--primary) 24%, transparent); }
   .plot button.dragging { cursor: grabbing; z-index: 2; }
-  i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); pointer-events: none; }
+  i { width: 8px; height: 8px; border-radius: 50%; background: var(--primary); pointer-events: none; }
   .plot .cutoff { cursor: ew-resize; }
-  .cutoff i { width: 10px; height: 10px; border-radius: 2px; transform: rotate(45deg); outline: 1px solid var(--main); }
-  output { display: none; position: absolute; top: 0; left: 50%; transform: translateX(-50%); padding: 3px 7px; border-radius: 5px; background: var(--panel); color: var(--text); white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; }
+  .cutoff i { width: 10px; height: 10px; border-radius: 2px; transform: rotate(45deg); outline: 1px solid var(--bg); }
+  output { display: none; position: absolute; top: 0; left: 50%; z-index: 3; transform: translateX(-50%); padding: 4px 9px; border-radius: 7px; background: var(--raised); color: var(--text); white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; }
   output.below { top: auto; bottom: 0; }
-  button:is(:hover,.dragging) + output, .plot:not(:has(button:hover,.dragging)) button:focus-visible + output { display: block; }
+  button:is(:hover, .dragging) + output, .plot:not(:has(button:hover, .dragging)) button:focus-visible + output { display: block; }
 </style>

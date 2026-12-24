@@ -46,8 +46,8 @@
 
 <style>
   div { display: flex; min-width: 112px; border-radius: 8px; }
-  .active { background: color-mix(in srgb, var(--accent) 12%, transparent); }
-  .active button { color: var(--accent); }
+  .active { background: color-mix(in srgb, var(--primary) 12%, transparent); }
+  .active button { color: var(--link); }
   .arrow { padding: 4px; }
   .name { flex: 1; min-width: 0; justify-content: start; padding-inline: 4px; }
   span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

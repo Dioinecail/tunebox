@@ -39,7 +39,7 @@
   <button class="close" aria-label="Cancel" onclick={() => dialog.close()}><Icon name="close" /></button>
   <h2>{tracks.length ? `Add ${tracks.length} ${tracks.length === 1 ? "song" : "songs"} to playlist` : "New playlist"}</h2>
   <form onsubmit={e => { e.preventDefault(); void save(); }}>
-    <input placeholder="New playlist name" aria-label="New playlist name" maxlength="100" bind:value={name} />
+    <input type="text" placeholder="New playlist name" aria-label="New playlist name" maxlength="100" bind:value={name} />
     <button class="primary" disabled={busy || !name.trim()}>{tracks.length ? "Create and add" : "Create"}</button>
   </form>
   {#if error}<p role="alert">{error}</p>{/if}
@@ -52,8 +52,8 @@
 
 <style>
   form { display: flex; gap: 10px; margin: 20px 0; flex-wrap: wrap; }
-  input { flex: 1; min-width: 120px; color: inherit; font: inherit; background: var(--main); border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+  input { flex: 1; min-width: 120px; }
   .destination { width: 100%; justify-content: start; text-align: left; }
   small { margin-left: auto; }
-  p { color: var(--error); }
+  p { color: var(--warn); }
 </style>

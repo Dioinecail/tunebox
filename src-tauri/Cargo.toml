@@ -1,9 +1,9 @@
 [package]
-name = "tunebox"
+name = "soulgem"
 version = "0.1.0"
 edition = "2024"
 publish = false
-default-run = "tunebox"
+default-run = "soulgem"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -36,6 +36,7 @@ rtrb = "0.4"
 cpal = "0.15"
 symphonia = { version = "0.5", features = ["aac", "alac", "isomp4", "mp3", "flac", "ogg", "vorbis", "wav", "pcm"] }
 rubato = "0.16"
+realfft = "3.5"
 
 tempfile = "3"
 
