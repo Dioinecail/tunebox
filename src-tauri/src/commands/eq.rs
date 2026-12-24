@@ -8,7 +8,7 @@ pub async fn set_eq_enabled(player: State<'_, Player>, enabled: bool) -> Result<
 
 #[tauri::command]
 pub async fn set_eq_settings(player: State<'_, Player>, curve: EqCurve) -> Result<(), EqError> {
-    player.edit_eq(Edit::Curve(curve)).await
+    player.edit_eq(Edit::Curve(Box::new(curve))).await
 }
 
 #[tauri::command]

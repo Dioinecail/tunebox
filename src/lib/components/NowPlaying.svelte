@@ -98,7 +98,7 @@
 </footer>
 
 <style>
-  footer { position: relative; border-top: 1px solid #303732; background: #191e1b; }
+  footer { position: relative; border-top: 1px solid var(--line); background: var(--panel); }
   .bar {
     display: grid; grid-template-columns: minmax(140px, 1fr) auto minmax(160px, 2fr) minmax(135px, .8fr) auto;
     align-items: center; gap: 14px; padding: 17px 20px;
@@ -111,20 +111,20 @@
   .metadata { min-width: 0; }
   strong, small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   strong { font-size: 14px; font-weight: 600; }
-  small { margin-top: 3px; font-size: 12px; color: #a6b0ac; }
+  small { margin-top: 3px; font-size: 12px; color: var(--muted); }
   button { padding: 7px; border-radius: 50%; }
   .transport { gap: 2px; }
-  button.enabled { color: var(--accent); background: #304029; }
+  button.enabled { color: var(--accent); background: var(--selected); }
   button.queue { border-radius: 8px; gap: 6px; font-size: 12px; }
   .transport button { position: relative; }
-  b { position: absolute; font-size: 10px; background: #304029; }
+  b { position: absolute; font-size: 10px; background: var(--selected); }
   .transport button.primary { padding: 12px; }
-  .timeline, .volume { font-size: 12px; font-variant-numeric: tabular-nums; color: #b8c1bc; }
+  .timeline, .volume { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--secondary); }
   .volume { gap: 6px; }
   .volume span { width: 34px; text-align: right; flex: none; }
   input { min-width: 0; width: 100%; margin: 0; accent-color: var(--accent); cursor: pointer; }
   input:disabled { opacity: .45; cursor: default; }
-  .error { background: #36281c; color: #ffcb90; padding: 4px 20px; justify-content: space-between; font-size: 14px; overflow-wrap: anywhere; }
+  .error { background: color-mix(in srgb, var(--warning) 10%, var(--main)); color: var(--warning); padding: 4px 20px; justify-content: space-between; font-size: 14px; overflow-wrap: anywhere; }
   @media(max-width: 850px) {
     .bar { grid-template-columns: minmax(0,1fr) auto 130px auto; gap: 10px; padding: 12px 16px; }
     .timeline { grid-column: 1/-1; grid-row: 2; }

@@ -1,3 +1,5 @@
+mod folder;
+
 use super::{Library, metadata};
 use image::{ImageReader, Limits, codecs::jpeg::JpegEncoder, imageops::FilterType};
 use lofty::{config::ParseOptions, picture::PictureType, prelude::*, probe::Probe};
@@ -20,6 +22,7 @@ const SIZES: [u32; 2] = [64, 300];
 struct Cache {
     library: Arc<Library>,
     dir: PathBuf,
+    folders: folder::Folders,
     // Cleanup must not unlink a file between publication and its DB update.
     gate: RwLock<()>,
 }
@@ -41,6 +44,7 @@ impl Artwork {
         let cache = Arc::new(Cache {
             library,
             dir,
+            folders: Default::default(),
             gate: RwLock::new(()),
         });
         // Reserve one worker for playback. A fast scroll can't queue work ahead of it.
@@ -119,7 +123,7 @@ impl Cache {
             .read()?
             .prepare(
                 "SELECT id FROM library_tracks WHERE record_name=? AND missing=0
-             ORDER BY art_hash IS NULL,id",
+             ORDER BY coalesce(disc_no,1),art_hash IS NULL,track_no IS NULL,track_no,id",
             )?
             .query_map((name,), |r| r.get::<_, u32>(0))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -198,7 +202,7 @@ impl Cache {
         Some(hash)
     }
 
-    fn extract(&self, path: &Path, files: &[PathBuf; 2], full: bool) -> Option<String> {
+    fn embedded(&self, path: &Path, full: bool) -> Option<String> {
         if let Ok(audio) = Probe::open(path).and_then(|p| {
             p.options(
                 ParseOptions::new()
@@ -217,7 +221,11 @@ impl Cache {
                 }
             }
         }
-        for file in files {
+        None
+    }
+
+    fn external(&self, files: &folder::Candidates, full: bool) -> Option<String> {
+        for file in files.ordered() {
             if let Ok(f) = fs::File::open(file) {
                 let mut bytes = Vec::new();
                 if f.take(MAX_BYTES + 1).read_to_end(&mut bytes).is_ok()
@@ -240,7 +248,7 @@ impl Cache {
             .library
             .read()?
             .query_row(
-                "SELECT id,path,size,mtime,art_hash,art_stamp FROM playable_tracks
+                "SELECT id,path,size,mtime,art_hash,art_stamp,record_name,disc_no FROM playable_tracks
              WHERE id=coalesce((SELECT redirect FROM tracks WHERE id=?1),?1) AND missing=0",
                 [id],
                 |r| {
@@ -250,54 +258,74 @@ impl Cache {
                         (r.get::<_, u64>(2)?, r.get::<_, i64>(3)?),
                         r.get::<_, Option<String>>(4)?,
                         r.get::<_, Option<String>>(5)?,
+                        r.get::<_, String>(6)?,
+                        r.get::<_, Option<u32>>(7)?,
                     ))
                 },
             )
             .optional()?;
-        let Some((id, path, expected, hash, previous)) = row else {
+        let Some((id, path, expected, hash, previous, album, disc)) = row else {
             return Ok(None);
         };
-        let files = ["cover.jpg", "folder.jpg"].map(|name| path.with_file_name(name));
-        let fingerprint = format!("{:?}", files.each_ref().map(|p| stamp(p)));
-        let hash = if previous.as_ref() == Some(&fingerprint)
-            && hash.as_ref().is_none_or(|h| {
-                self.cached(h) && (!full || self.dir.join(format!("{h}-full.jpg")).is_file())
-            }) {
-            hash
+        let ready = hash.as_ref().is_none_or(|h| {
+            self.cached(h) && (!full || self.dir.join(format!("{h}-full.jpg")).is_file())
+        });
+        // The DB trigger clears art_stamp when the audio changes. Once we know
+        // the source, avoid either directory searches or re-reading audio tags.
+        let previous = previous.as_deref().unwrap_or_default();
+        let result = |hash: String| {
+            let file = if full {
+                self.dir.join(format!("{hash}-full.jpg"))
+            } else {
+                self.file(&hash, SIZES[usize::from(large)])
+            };
+            file.to_string_lossy().into_owned()
+        };
+        if ready && previous == "embedded" {
+            return Ok(hash.map(result));
+        }
+        let embedded = if previous.starts_with("folder:") {
+            None
         } else {
             if stamp(&path) != Some(expected) {
                 return Ok(None);
             }
-            let found = self.extract(&path, &files, full);
-            let updated = self.library.write()?.execute(
-                "UPDATE tracks SET art_hash=?,art_stamp=?
-                 WHERE id=? AND path=? AND size=? AND mtime=? AND missing=0",
-                (
-                    &found,
-                    fingerprint,
-                    id,
-                    path.to_string_lossy().as_ref(),
-                    expected.0,
-                    expected.1,
-                ),
-            )?;
-            if updated == 0 {
+            self.embedded(&path, full)
+        };
+        let (found, fingerprint) = if embedded.is_some() {
+            (embedded, "embedded".to_owned())
+        } else {
+            let files = self.folders.find(&path, &album, disc);
+            let fingerprint = files.fingerprint();
+            if ready && previous == fingerprint {
+                return Ok(hash.map(result));
+            }
+            if stamp(&path) != Some(expected) {
                 return Ok(None);
             }
-            found
+            (self.external(&files, full), fingerprint)
         };
-        Ok(hash.map(|h| {
-            let file = if full {
-                self.dir.join(format!("{h}-full.jpg"))
-            } else {
-                self.file(&h, SIZES[usize::from(large)])
-            };
-            file.to_string_lossy().into_owned()
-        }))
+        let updated = self.library.write()?.execute(
+            "UPDATE tracks SET art_hash=?,art_stamp=?
+                 WHERE id=? AND path=? AND size=? AND mtime=? AND missing=0",
+            (
+                &found,
+                fingerprint,
+                id,
+                path.to_string_lossy().as_ref(),
+                expected.0,
+                expected.1,
+            ),
+        )?;
+        if updated == 0 {
+            return Ok(None);
+        }
+        Ok(found.map(result))
     }
 
     fn clean(&self) -> super::Result<()> {
         let _guard = self.gate.write().unwrap();
+        self.folders.clear();
         if !self.dir.exists() {
             return Ok(());
         }
@@ -338,6 +366,50 @@ mod tests {
     };
 
     #[test]
+    fn disc_folders_use_local_art_then_matching_scans_then_shared_cover() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("Album");
+        let scans = root.join("Scans");
+        let first = root.join("CD1");
+        let second = root.join("Disc 02");
+        for folder in [&scans, &first, &second] {
+            fs::create_dir_all(folder).unwrap();
+        }
+        let cache = Cache {
+            library: Arc::new(open(dir.path())),
+            dir: dir.path().join("cache"),
+            folders: Default::default(),
+            gate: RwLock::new(()),
+        };
+        fs::write(first.join("a.wav"), wav()).unwrap();
+        fs::write(second.join("b.wav"), wav()).unwrap();
+        cache.library.add(&root).unwrap();
+        cache.library.scan(|_| {}).unwrap();
+        let rows = cache.library.tracks(&Browse::default(), 0, 2).unwrap();
+        let get = |i: usize| cache.cover(rows[i].id, true).unwrap().map(PathBuf::from);
+        assert_eq!(get(0), None);
+        let picture = |path: &Path, red| {
+            image::RgbImage::from_pixel(64, 64, image::Rgb([red, 0, 0]))
+                .save(path)
+                .unwrap();
+            cache.file(&blake3::hash(&fs::read(path).unwrap()).to_hex(), 300)
+        };
+        let shared = picture(&root.join("COVER.JPEG"), 30);
+        let first_scan = picture(&scans.join("Album - CD1 - Front.png"), 90);
+        picture(&scans.join("Disc 2 Back.png"), 150);
+        assert_eq!(get(0), Some(first_scan));
+        assert_eq!(get(1), Some(shared.clone()));
+        let local = picture(&second.join("folder.webp"), 200);
+        assert_eq!(get(1), Some(local));
+        fs::remove_file(second.join("folder.webp")).unwrap();
+        let scan = picture(&scans.join("Disc-02 Front.png"), 210);
+        assert_eq!(get(1), Some(scan));
+        fs::remove_file(scans.join("Disc-02 Front.png")).unwrap();
+        assert_eq!(get(1), Some(shared));
+        assert_eq!(fs::read(second.join("b.wav")).unwrap(), wav());
+    }
+
+    #[test]
     fn embedded_first_fallback_dedup_and_eviction() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("music");
@@ -345,6 +417,7 @@ mod tests {
         let cache = Cache {
             library: Arc::new(open(dir.path())),
             dir: dir.path().join("cache"),
+            folders: Default::default(),
             gate: RwLock::new(()),
         };
         let picture = |value| {

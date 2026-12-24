@@ -25,12 +25,12 @@
 
 <style>
   .song { position: relative; display: flex; align-items: center; min-width: 0; flex: 1; gap: 14px; padding: 8px; border-radius: 8px; font-size: 14px; }
-  .song:hover { background: #252b28; }
+  .song:hover { background: var(--hover); }
   .text { min-width: 0; flex: 1; }
   button, small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   button { padding: 0; color: inherit; text-align: left; width: 100%; }
   button::before { content: ""; position: absolute; inset: 0; }
-  span, small { color: #a3afa8; font-size: 13px; }
+  span, small { color: var(--muted); font-size: 13px; }
   @media(max-width: 660px) { .song { gap: 4px; padding: 4px; } }
   .song.tile { flex: 0 0 100%; flex-direction: column; align-items: stretch; padding: 0; gap: 8px; }
   .tile span { position: absolute; top: 6px; left: 6px; z-index: 1; border-radius: 4px; background: #000b; color: white; padding: 2px 6px; pointer-events: none; }

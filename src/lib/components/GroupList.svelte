@@ -94,14 +94,14 @@
 
 <style>
   .tools, .pages { display: flex; align-items: center; gap: 12px; margin: 14px 0; }
-  input { min-width: 0; width: 270px; padding: 10px 14px; background: #1c211e; border: 1px solid #323933; border-radius: 9px; font: inherit; font-size: 14px; }
+  input { min-width: 0; width: 270px; padding: 10px 14px; background: var(--field); border: 1px solid var(--border); border-radius: 9px; font: inherit; font-size: 14px; }
   .items { flex: 1; overflow: auto; }
   .tiles { display: grid; align-content: start; grid-template-columns: repeat(auto-fill,minmax(min(158px,100%),1fr)); }
   .tiles p { grid-column: 1/-1; }
   .tools button { flex: none; }
-  .item { width: 100%; text-align: left; gap: 16px; padding: 14px; border-bottom: 1px solid #292e2b; color: var(--accent); }
+  .item { width: 100%; text-align: left; gap: 16px; padding: 14px; border-bottom: 1px solid var(--line); color: var(--accent); }
   span, small { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
-  span { flex: 1; color: #eef4ee; font-size: 16px; }
-  small { display: block; color: #a6b0ac; font-size: 13px; }
+  span { flex: 1; color: var(--text); font-size: 16px; }
+  small { display: block; color: var(--muted); font-size: 13px; }
   .pages { justify-content: center; font-size: 13px; }
 </style>

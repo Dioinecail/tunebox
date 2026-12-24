@@ -73,9 +73,9 @@
 </span>
 
 <style>
-  span { position: relative; flex: none; aspect-ratio: 1; display: grid; place-items: center; border-radius: 15%; overflow: hidden; color: #98a49f; background: #2a332e; }
+  span { position: relative; flex: none; aspect-ratio: 1; display: grid; place-items: center; border-radius: 15%; overflow: hidden; color: var(--muted); background: var(--hover); }
   span :global(svg) { width: 48%; height: 48%; }
-  .tile { border-radius: 8px; background: linear-gradient(145deg, color-mix(in srgb,var(--accent) 17%,#202723), #222a27); }
+  .tile { border-radius: 8px; background: linear-gradient(145deg, color-mix(in srgb,var(--accent) 17%,var(--field)), var(--hover)); }
   .tile :global(svg) { width: 34%; height: 34%; color: var(--accent); opacity: .65; }
   img { position: absolute; inset: 0; width: 100%; height: 100%; }
 </style>

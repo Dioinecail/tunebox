@@ -14,6 +14,72 @@ pub(super) fn wav() -> Vec<u8> {
 }
 
 #[test]
+fn excluded_subtree_stays_out_until_added_again() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("Music");
+    let child = root.join("Live");
+    let nested = child.join("Disc 1");
+    let sibling = root.join("Live Albums");
+    fs::create_dir_all(&nested).unwrap();
+    fs::create_dir(&sibling).unwrap();
+    for path in [&child, &nested, &sibling] {
+        fs::write(path.join("song.wav"), wav()).unwrap();
+    }
+    let lib = open(dir.path());
+    lib.add(&root).unwrap();
+    lib.scan(|_| {}).unwrap();
+    let id = lib.folders().unwrap()[0].id;
+    let view = Browse {
+        folder: Some(id),
+        subfolder: "Live".into(),
+        ..Default::default()
+    };
+    assert_eq!(lib.selection(&view).unwrap().len(), 2);
+    lib.stop_scanning(id, "Live").unwrap();
+    drop(lib);
+    fs::write(nested.join("new.wav"), wav()).unwrap();
+    let lib = open(dir.path());
+    assert!(lib.scan(|_| {}).unwrap().is_empty());
+    assert_eq!(lib.progress().unwrap().scanned, 1);
+    assert_eq!(lib.children(id, "").unwrap(), ["Live Albums"]);
+    assert!(lib.selection(&view).unwrap().is_empty());
+    assert_eq!(lib.add(&child).unwrap().added, 1);
+    lib.scan(|_| {}).unwrap();
+    assert_eq!(lib.selection(&view).unwrap().len(), 3);
+    assert_eq!(lib.folders().unwrap().len(), 1);
+}
+
+#[test]
+fn missing_cleanup_is_reversible_and_skips_offline_or_restored_songs() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("Music");
+    fs::create_dir(&root).unwrap();
+    let file = root.join("old.wav");
+    fs::write(&file, wav()).unwrap();
+    let lib = open(dir.path());
+    lib.add(&root).unwrap();
+    lib.scan(|_| {}).unwrap();
+    let view = Browse::default();
+    let id = lib.tracks(&view, 0, 1).unwrap()[0].id;
+    fs::rename(&file, root.join("new.wav")).unwrap();
+    assert!(lib.scan(|_| {}).unwrap().is_empty());
+    fs::remove_file(root.join("new.wav")).unwrap();
+    assert_eq!(lib.scan(|_| {}).unwrap(), [id]);
+    fs::remove_dir(&root).unwrap();
+    assert!(lib.scan(|_| {}).unwrap().is_empty());
+    fs::create_dir(&root).unwrap();
+    let missing = lib.scan(|_| {}).unwrap();
+    assert_eq!(missing, [id]);
+    lib.remove_missing(&missing).unwrap();
+    assert_eq!(lib.count(&view).unwrap(), 0);
+    assert!(lib.scan(|_| {}).unwrap().is_empty());
+    fs::write(root.join("new.wav"), wav()).unwrap();
+    lib.scan(|_| {}).unwrap();
+    lib.remove_missing(&missing).unwrap();
+    assert_eq!(lib.tracks(&view, 0, 1).unwrap()[0].id, id);
+}
+
+#[test]
 fn folder_drop_filters_duplicates_descendants_and_files_in_one_batch() {
     let dir = tempdir().unwrap();
     let lib = open(dir.path());
@@ -328,9 +394,9 @@ fn recursive_overlap_incremental_and_cached_queries() {
             .tag_error
             .is_some()
     );
-    library.remove(folders[0].id).unwrap();
+    library.stop_scanning(folders[0].id, "").unwrap();
     assert_eq!(library.count(&view).unwrap(), 1);
-    library.remove(folders[1].id).unwrap();
+    library.stop_scanning(folders[1].id, "").unwrap();
     assert_eq!(library.count(&view).unwrap(), 0);
     assert!(song.exists());
     library.add(&nested).unwrap();

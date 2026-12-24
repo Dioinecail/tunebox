@@ -234,7 +234,7 @@ impl Library {
         // Derive one level from indexed paths, including offline folders.
         let mut stmt = db.prepare_cached(
             "SELECT min(path),substr(path_key,length(?1)+1) AS tail
-            FROM tracks WHERE path_key>=?1 AND path_key<?2 AND instr(tail,'/')>0
+            FROM library_tracks WHERE path_key>=?1 AND path_key<?2 AND instr(tail,'/')>0
             GROUP BY substr(tail,1,instr(tail,'/')-1) ORDER BY 2",
         )?;
         let upper = format!("{}0", prefix.trim_end_matches('/'));

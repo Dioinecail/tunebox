@@ -258,24 +258,24 @@
 
 <style>
   .labels { margin: 0 0 10px; color: var(--accent); font-size: 13px; overflow-wrap: anywhere; }
-  input[type=search] { font: inherit; font-size: 14px; padding: 9px 12px; border-radius: 9px; border: 1px solid #384039; background: #1c211e; }
+  input[type=search] { font: inherit; font-size: 14px; padding: 9px 12px; border-radius: 9px; border: 1px solid var(--border); background: var(--field); }
   .heading,.tools,.entry { display: flex; align-items: center; gap: 6px; }
   .heading,.tools { flex-wrap: wrap; margin-bottom: 12px; }
   h1,.tools small { margin-right: auto; }
   h1,span,small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .back { align-self: start; padding-left: 0; color: var(--accent); }
   .list { flex: 1; overflow-y: auto; min-height: 0; }
-  .playlist,.entry { border-bottom: 1px solid #303631; }
+  .playlist,.entry { border-bottom: 1px solid var(--line); }
   .playlist { width: 100%; font-size: 16px; color: var(--accent); padding: 18px 10px; gap: 16px; }
-  .playlist span { flex: 1; text-align: left; color: #edf3f0; }
+  .playlist span { flex: 1; text-align: left; color: var(--text); }
   .entry.over { box-shadow: inset 0 2px var(--accent); }
   .entry.chosen { background: color-mix(in srgb, var(--accent) 10%, transparent); }
   .entry button { padding: 8px; }
-  .grip { display: flex; cursor: grab; padding-block: 12px; color: #9aa59e; touch-action: none; user-select: none; }
-  small { display: block; color: #a3afa8; font-size: 13px; }
+  .grip { display: flex; cursor: grab; padding-block: 12px; color: var(--muted); touch-action: none; user-select: none; }
+  small { display: block; color: var(--muted); font-size: 13px; }
   input[type=checkbox] { accent-color: var(--accent); }
   input[type=text] { display: block; margin-block: 20px; width: 100%; font: inherit; padding: 10px; }
-  p[role=alert] { color: #ffb897; }
+  p[role=alert] { color: var(--error); }
   @media(max-width: 660px) {
     .entry { gap: 0; flex-wrap: wrap; }
     .entry button { padding: 4px; }

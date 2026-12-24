@@ -25,7 +25,7 @@
 </div>
 
 <style>
-  div { display: flex; flex: none; padding: 2px; border: 1px solid #323933; border-radius: 9px; background: #161917; }
-  button { padding: 6px 8px; border-radius: 6px; color: #99a39c; }
+  div { display: flex; flex: none; padding: 2px; border: 1px solid var(--border); border-radius: 9px; background: var(--sidebar); }
+  button { padding: 6px 8px; border-radius: 6px; color: var(--muted); }
   button[aria-pressed=true] { color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
 </style>

@@ -49,7 +49,7 @@ impl Library {
         self.cancel.load(Ordering::Relaxed)
     }
 
-    pub fn scan(&self, notify: impl Fn(&Progress)) -> Result<()> {
+    pub fn scan(&self, notify: impl Fn(&Progress)) -> Result<Vec<u32>> {
         let mut state = Progress {
             running: true,
             ..Default::default()
@@ -68,7 +68,8 @@ impl Library {
                 last = Instant::now();
             }
         };
-        let result = self.run_scan(&mut state, &mut publish);
+        let mut missing = Vec::new();
+        let result = self.run_scan(&mut state, &mut publish, &mut missing);
         if let Err(e) = &result {
             state.warn(e.to_string());
         }
@@ -76,10 +77,22 @@ impl Library {
         state.running = false;
         state.hashing = false;
         publish(&state);
-        result
+        result?;
+        Ok(if state.cancelled { Vec::new() } else { missing })
     }
 
-    fn run_scan(&self, state: &mut Progress, publish: &mut impl FnMut(&Progress)) -> Result<()> {
+    fn run_scan(
+        &self,
+        state: &mut Progress,
+        publish: &mut impl FnMut(&Progress),
+        missing: &mut Vec<u32>,
+    ) -> Result<()> {
+        let excluded = {
+            let db = self.read()?;
+            db.prepare("SELECT prefix FROM excluded_folders")?
+                .query_map([], |r| r.get::<_, String>(0))?
+                .collect::<rusqlite::Result<std::collections::HashSet<_>>>()?
+        };
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(4)
             .build()
@@ -110,7 +123,7 @@ impl Library {
             let mut remaining: HashMap<String, Known> = {
                 let db = self.read()?;
                 let mut stmt = db.prepare(
-                    "SELECT path_key,id,size,mtime,missing FROM tracks WHERE instr(path_key,?1)=1",
+                    "SELECT path_key,id,size,mtime,missing FROM library_tracks WHERE instr(path_key,?1)=1",
                 )?;
                 stmt.query_map([&prefix], |r| {
                     Ok((
@@ -126,8 +139,21 @@ impl Library {
             };
             let mut complete = true;
             let mut files = Vec::with_capacity(128);
+            let skip = excluded.clone();
             let walk = WalkDir::new(&root.path)
                 .skip_hidden(false)
+                .process_read_dir(move |_, _, _, entries| {
+                    if skip.is_empty() {
+                        return;
+                    }
+                    for entry in entries.iter_mut().flatten() {
+                        if entry.file_type().is_dir()
+                            && skip.contains(&(key(&entry.path().to_string_lossy()) + "/"))
+                        {
+                            entry.read_children_path = None;
+                        }
+                    }
+                })
                 .parallelism(Parallelism::RayonNewPool(2));
             for entry in walk {
                 if self.cancelled() {
@@ -185,6 +211,7 @@ impl Library {
                         .execute([old.id])?;
                 }
                 tx.commit()?;
+                missing.extend(remaining.values().map(|old| old.id));
                 completed.push(prefix);
             }
         }
@@ -192,6 +219,13 @@ impl Library {
         self.hash_pending(state, publish)?;
         if !self.cancelled() {
             state.relinked = self.reconcile_moves(&absent_roots)?;
+            // Offer only verified absences that survived move reconciliation.
+            if !missing.is_empty() {
+                let db = self.read()?;
+                *missing = db.prepare("SELECT id FROM library_tracks WHERE missing=1 AND id IN (SELECT value FROM json_each(?))")?
+                    .query_map([serde_json::json!(missing).to_string()], |r| r.get(0))?
+                    .collect::<rusqlite::Result<_>>()?;
+            }
         }
         Ok(())
     }

@@ -3,9 +3,10 @@
   import { commands } from "../bindings";
   import Icon from "./Icon.svelte";
 
-  let { root, label, path, current, choose, revision }: {
+  let { root, label, path, current, choose, revision, context }: {
     root: number; label: string; path: string; current: string | null;
     choose: (path: string) => void; revision: number;
+    context: (event: MouseEvent, path: string) => void;
   } = $props();
   let expanded = $state(false);
   let children = $state.raw<string[]>();
@@ -25,7 +26,7 @@
   });
 </script>
 
-<div class:active={current === path}>
+<div class:active={current === path} role="group" oncontextmenu={event => context(event, path)}>
   <button class="arrow" aria-expanded={expanded} aria-label="Subfolders of {label}"
     onclick={() => expanded = !expanded}><Icon name={expanded ? "down" : "right"} /></button>
   <button class="name" title={label} onclick={() => { choose(path); expanded = true; }}>
@@ -37,7 +38,7 @@
     {#if failed}<small>Couldn’t load folders</small>
     {:else if children}
       {#each children as child (child)}
-        <FolderBranch {root} label={child} path={path ? `${path}/${child}` : child} {current} {choose} {revision} />
+        <FolderBranch {root} label={child} path={path ? `${path}/${child}` : child} {current} {choose} {revision} {context} />
       {:else}<small>No subfolders</small>{/each}
     {/if}
   </section>
@@ -51,5 +52,5 @@
   .name { flex: 1; min-width: 0; justify-content: start; padding-inline: 4px; }
   span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   section { padding-left: 14px; }
-  small { display: block; padding: 4px 12px; color: #97a29b; }
+  small { display: block; padding: 4px 12px; color: var(--muted); }
 </style>

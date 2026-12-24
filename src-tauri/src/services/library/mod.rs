@@ -207,6 +207,22 @@ impl Library {
         let mut db = self.write()?;
         let tx = db.transaction()?;
         for (prefix, path) in candidates {
+            if tx.execute("DELETE FROM excluded_folders WHERE prefix=?", [&prefix])? > 0 {
+                tx.execute(
+                    "UPDATE tracks SET in_library=1 WHERE instr(path_key,?)=1 AND missing=0",
+                    [&prefix],
+                )?;
+                report.added += 1;
+                continue;
+            }
+            if tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM excluded_folders WHERE instr(?1,prefix)=1)",
+                [&prefix],
+                |r| r.get::<_, bool>(0),
+            )? {
+                report.invalid += 1;
+                continue;
+            }
             // The trailing separator distinguishes e.g. Music from Music Live.
             let covered: Option<bool> = tx.query_row(
                 "SELECT prefix=?1 FROM folders WHERE instr(?1,prefix)=1 ORDER BY length(prefix) DESC LIMIT 1",
@@ -228,11 +244,57 @@ impl Library {
         Ok(report)
     }
 
-    pub fn remove(&self, id: u32) -> Result<()> {
+    pub fn stop_scanning(&self, id: u32, subfolder: &str) -> Result<()> {
         let mut progress = self.idle()?;
-        self.write()?
-            .execute("DELETE FROM folders WHERE id=?1", [id])?;
+        let mut db = self.write()?;
+        let tx = db.transaction()?;
+        let mut prefix: String =
+            tx.query_row("SELECT prefix FROM folders WHERE id=?", [id], |r| r.get(0))?;
+        if subfolder.is_empty() {
+            tx.execute("DELETE FROM folders WHERE id=?", [id])?;
+        } else {
+            if subfolder
+                .split(['/', '\\'])
+                .any(|p| matches!(p, "" | "." | ".."))
+            {
+                return Err(AppError::InvalidFolder);
+            }
+            prefix.push_str(&key(subfolder));
+            prefix.push('/');
+        }
+        if tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM folders WHERE instr(?1,prefix)=1)",
+            [&prefix],
+            |r| r.get::<_, bool>(0),
+        )? {
+            tx.execute("DELETE FROM folders WHERE instr(prefix,?)=1", [&prefix])?;
+            tx.execute(
+                "DELETE FROM excluded_folders WHERE instr(prefix,?)=1",
+                [&prefix],
+            )?;
+            tx.execute(
+                "INSERT OR IGNORE INTO excluded_folders VALUES(?)",
+                [&prefix],
+            )?;
+            tx.execute(
+                "UPDATE tracks SET in_library=0 WHERE instr(path_key,?)=1",
+                [&prefix],
+            )?;
+        }
+        tx.execute("DELETE FROM excluded_folders WHERE NOT EXISTS (SELECT 1 FROM folders WHERE instr(excluded_folders.prefix,folders.prefix)=1)", [])?;
+        tx.commit()?;
         *progress = Progress::default();
+        Ok(())
+    }
+
+    pub fn remove_missing(&self, ids: &[u32]) -> Result<()> {
+        let _guard = self.idle()?;
+        // Retain identities for playlists, tags and future move recovery.
+        self.write()?.execute(
+            "UPDATE tracks SET in_library=0 WHERE missing=1 AND in_library=1
+             AND id IN (SELECT value FROM json_each(?))",
+            [serde_json::json!(ids).to_string()],
+        )?;
         Ok(())
     }
 

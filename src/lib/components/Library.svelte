@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { listen } from "@tauri-apps/api/event";
+  import { send } from "../stores/player";
   import { commands, type Category, type Group, type Folder, type Progress } from "../bindings";
   import GroupList from "./GroupList.svelte";
   import AlbumHeader from "./AlbumHeader.svelte";
@@ -55,6 +56,32 @@
   let error = $state("");
   let revision = $state(0);
   let removeDialog: HTMLDialogElement;
+  let missingDialog: HTMLDialogElement;
+  let missing = $state.raw<number[]>([]);
+  let folderMenu: HTMLDivElement;
+  let targetFolder = $state<{ folder: Folder; path: string }>();
+
+  function context(event: MouseEvent, folder: Folder, path: string) {
+    event.preventDefault();
+    targetFolder = { folder, path };
+    folderMenu.showPopover();
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    const x = event.clientX || rect.left;
+    const y = event.clientY || rect.bottom;
+    folderMenu.style.left = `${Math.max(4, Math.min(x, innerWidth - folderMenu.offsetWidth - 4))}px`;
+    folderMenu.style.top = `${Math.max(4, Math.min(y, innerHeight - folderMenu.offsetHeight - 4))}px`;
+    folderMenu.querySelector("button")?.focus();
+  }
+
+  function playFolder() {
+    folderMenu.hidePopover();
+    if (!targetFolder) return;
+    const { folder, path } = targetFolder;
+    void send(commands.playContext({ View: { start: null, view: {
+      folder: folder.id, subfolder: path, group: null, query: "",
+      sort: "Album", descending: false, tag_ids: [], match_all: false
+    } } }));
+  }
   let issuesDialog: HTMLDialogElement;
   let lastRefresh = 0;
   let lastUpdated = 0;
@@ -79,12 +106,19 @@
     update(await commands.scanProgress());
   }
 
-  async function run(action: "load" | "add" | "remove" | "scan", dropId: number | null = null) {
+  async function run(action: "load" | "add" | "remove" | "scan" | "missing", dropId: number | null = null) {
     error = "";
     folderNotice = "";
     pending = true;
     try {
-      if (action === "remove" && selected !== null) await commands.removeFolder(selected);
+      if (action === "remove" && targetFolder) {
+        const { folder, path } = targetFolder;
+        await commands.removeFolder(folder.id, path);
+        if (selected === folder.id && path && (subfolder === path || subfolder.startsWith(path + "/"))) {
+          navigate(null, folder.id);
+        }
+      }
+      if (action === "missing") await commands.removeMissing(missing);
       if (action === "add") {
         const result = await commands.addFolder(dropId);
         if (!result) return;
@@ -98,7 +132,10 @@
         if (dropId === null) navigate(null);
       }
       // Adding a root already schedules reconciliation after the watch is armed.
-      if (action === "scan") await commands.rescan();
+      if (action === "scan") {
+        missing = await commands.rescan();
+        if (missing.length) missingDialog.showModal();
+      }
       await refresh();
     } catch (e) {
       error = e === "InvalidFolder" ? "Choose an accessible music folder."
@@ -156,6 +193,7 @@
       <nav aria-label="Music folders">
         {#each folders as folder (folder.id)}
           <FolderBranch root={folder.id} label={name(folder.path)} path="" current={selected === folder.id ? subfolder : null}
+            context={(event, path) => context(event, folder, path)}
             choose={path => navigate(null,folder.id,path)} {revision} />
         {:else}
           <small>Drop folders here</small>
@@ -205,7 +243,9 @@
         <div class="heading">
           <h1 title={title}>{title}</h1>
           {#if active && !subfolder}
-            <button disabled={busy} onclick={() => removeDialog.showModal()}>Remove folder</button>
+            <button disabled={busy} onclick={() => {
+              if (active) { targetFolder = { folder: active, path: "" }; removeDialog.showModal(); }
+            }}>Remove folder</button>
           {:else if !category && !active}
             <button class="primary" disabled={busy} onclick={() => run("add")}><Icon name="add" />Add folder</button>
           {/if}
@@ -239,12 +279,26 @@
   </main>
 </div>
 
+<div class="folder-menu" popover="auto" bind:this={folderMenu} role="group" aria-label="Folder actions">
+  <button onclick={playFolder}><Icon name="play" />Play folder</button>
+  <button disabled={busy} onclick={() => { folderMenu.hidePopover(); removeDialog.showModal(); }}>
+    <Icon name="close" />Stop scanning folder…
+  </button>
+</div>
 <dialog bind:this={removeDialog} aria-label="Remove music folder">
-  <h2>Remove folder?</h2>
-  <p>{active?.path}</p>
-  <p>Files stay on disk. Songs in other selected folders will remain in the library.</p>
+  <h2>Stop scanning this folder?</h2>
+  <p>{targetFolder?.folder.path}{targetFolder?.path ? "\\" + targetFolder.path.replace(/\//g, "\\") : ""}</p>
+  {#if targetFolder?.path}<p>This includes all subfolders, even ones added separately.</p>{/if}
+  <p>Its songs will leave the library. Files stay on disk. Add the folder again to resume scanning.</p>
   <button onclick={() => removeDialog.close()}>Cancel</button>
-  <button class="primary" onclick={() => { removeDialog.close(); void run("remove"); }}>Remove</button>
+  <button class="primary" disabled={busy} onclick={() => { removeDialog.close(); void run("remove"); }}>Stop scanning</button>
+</dialog>
+<dialog bind:this={missingDialog} aria-label="Missing songs">
+  <h2>Remove {missing.length.toLocaleString()} missing {missing.length === 1 ? "song" : "songs"}?</h2>
+  <p>These files couldn’t be found during the rescan. Remove them from the library or keep them marked as missing for manual relinking.</p>
+  <p>Playlist entries and custom tags are preserved. If the files return, a scan will restore the songs.</p>
+  <button onclick={() => missingDialog.close()}>Keep missing</button>
+  <button class="primary" disabled={busy} onclick={() => { missingDialog.close(); void run("missing"); }}>Remove from library</button>
 </dialog>
 <dialog bind:this={issuesDialog} aria-label="Scan warnings">
   <button class="close" aria-label="Close warnings" onclick={() => issuesDialog.close()}><Icon name="close" /></button>
@@ -254,23 +308,25 @@
 </dialog>
 
 <style>
+  .folder-menu { position: fixed; inset: auto; margin: 0; padding: 5px; background: var(--panel); color: inherit; border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 24px #0004; }
+  .folder-menu button { width: 100%; justify-content: start; gap: 10px; }
   .workspace { display: grid; grid-template-columns: clamp(165px, 23vw, 250px) minmax(0,1fr); min-height: 0; }
   aside, main { min-height: 0; display: flex; flex-direction: column; }
-  aside { border-right: 1px solid #292e2b; background: #161917; padding: 22px 14px 14px; }
+  aside { border-right: 1px solid var(--line); background: var(--sidebar); padding: 22px 14px 14px; }
   aside > button { width: 100%; justify-content: start; padding: 10px 12px; gap: 12px; }
   aside button.active { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
   .back { align-self: start; color: var(--accent); padding-left: 0; }
   .folders { display: flex; flex-direction: column; flex: 1; min-height: 102px; position: relative; margin-top: 22px; border-radius: 8px; }
   .hovering { outline: 2px dashed var(--accent); background: color-mix(in srgb, var(--accent) 9%, transparent); }
-  .drop-hint { position: absolute; inset: auto 4px 4px; padding: 8px; background: var(--accent); color: #13231e; border-radius: 6px; text-align: center; font-size: 13px; font-weight: 600; }
-  .folder-notice { display: flex; align-items: center; padding: 8px 0 8px 10px; color: #ffcb82; font-size: 13px; }
+  .drop-hint { position: absolute; inset: auto 4px 4px; padding: 8px; background: var(--accent-fill); color: var(--on-accent); border-radius: 6px; text-align: center; font-size: 13px; font-weight: 600; }
+  .folder-notice { display: flex; align-items: center; padding: 8px 0 8px 10px; color: var(--warning); font-size: 13px; }
   .folder-notice button { padding: 6px; margin-left: auto; }
-  .label { display: flex; align-items: center; justify-content: space-between; margin: 0 0 4px 12px; text-transform: uppercase; font-size: 11px; letter-spacing: 1.5px; color: #99a39c; font-weight: 600; }
+  .label { display: flex; align-items: center; justify-content: space-between; margin: 0 0 4px 12px; text-transform: uppercase; font-size: 11px; letter-spacing: 1.5px; color: var(--muted); font-weight: 600; }
   nav { overflow: auto; flex: 1; min-height: 60px; }
   aside { overflow-y: auto; }
   nav small { margin: 8px 12px; display: block; }
   small, h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  small { color: #97a29b; flex: none; }
+  small { color: var(--muted); flex: none; }
   main { padding: 26px clamp(16px,3vw,44px) 0; }
   .heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 5px; }
   .heading button { flex: none; }
@@ -280,13 +336,13 @@
   .empty p { margin: 10px auto 24px; font-size: 15px; }
   .record {
     width: 134px; aspect-ratio: 1; border-radius: 50%; margin: 0 auto 28px;
-    background: radial-gradient(circle,#151815 4%,var(--accent) 4.5% 22%,#161917 23% 26%,transparent 27%),
+    background: radial-gradient(circle,#151815 4%,var(--accent) 4.5% 22%,var(--sidebar) 23% 26%,transparent 27%),
       conic-gradient(from 45deg, #bfdbbc29, transparent 15% 35%, #bfdbbc29 50%, transparent 65% 85%, #bfdbbc29),
       repeating-radial-gradient(circle,#202521 0 2px,#141815 3px 4px);
     box-shadow: 0 0 0 1px #404843, 0 10px 24px #0006;
   }
-  .status { display: flex; align-items: center; gap: 8px; min-height: 42px; font-size: 13px; color: #adb7af; border-top: 1px solid #29302b; }
-  .status button { color: #ffcb82; margin-left: auto; }
+  .status { display: flex; align-items: center; gap: 8px; min-height: 42px; font-size: 13px; color: var(--secondary); border-top: 1px solid var(--line); }
+  .status button { color: var(--warning); margin-left: auto; }
   .pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
   @media(max-width: 660px) {
     .heading { align-items: start; flex-direction: column; }

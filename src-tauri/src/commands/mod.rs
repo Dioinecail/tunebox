@@ -200,9 +200,22 @@ async fn remove_folder(
     app: AppHandle,
     library: State<'_, Library>,
     id: u32,
+    subfolder: String,
 ) -> Result<(), CommandError> {
-    library.remove(id)?;
+    library.stop_scanning(id, &subfolder)?;
     app.state::<LiveUpdates>().refresh();
+    let _ = app.emit("library://changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+async fn remove_missing(
+    app: AppHandle,
+    library: State<'_, Library>,
+    ids: Vec<u32>,
+) -> Result<(), CommandError> {
+    library.remove_missing(&ids)?;
+    let _ = app.emit("library://changed", ());
     Ok(())
 }
 
@@ -246,13 +259,12 @@ pub fn publish_scan(app: &AppHandle, progress: &Progress) {
 }
 
 #[tauri::command]
-async fn rescan(app: AppHandle) -> Result<(), CommandError> {
-    tauri::async_runtime::spawn_blocking(move || {
+async fn rescan(app: AppHandle) -> Result<Vec<u32>, CommandError> {
+    Ok(tauri::async_runtime::spawn_blocking(move || {
         app.state::<Library>().scan(|p| publish_scan(&app, p))
     })
     .await
-    .map_err(|_| CommandError::StorageUnavailable)??;
-    Ok(())
+    .map_err(|_| CommandError::StorageUnavailable)??)
 }
 
 #[tauri::command]
@@ -348,6 +360,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
         save_startup_volume,
         add_folder,
         remove_folder,
+        remove_missing,
         get_folders,
         rescan,
         get_cover,

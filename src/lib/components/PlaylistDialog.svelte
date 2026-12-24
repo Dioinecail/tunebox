@@ -52,8 +52,8 @@
 
 <style>
   form { display: flex; gap: 10px; margin: 20px 0; flex-wrap: wrap; }
-  input { flex: 1; min-width: 120px; color: inherit; font: inherit; background: #111413; border: 1px solid #39413b; border-radius: 8px; padding: 10px; }
+  input { flex: 1; min-width: 120px; color: inherit; font: inherit; background: var(--main); border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
   .destination { width: 100%; justify-content: start; text-align: left; }
   small { margin-left: auto; }
-  p { color: #ffb897; }
+  p { color: var(--error); }
 </style>

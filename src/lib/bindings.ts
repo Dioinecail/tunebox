@@ -21,9 +21,10 @@ export const commands = {
 	exportLog: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("export_log", undefined, options),
 	saveStartupVolume: (volume: number, options?: InvokeOptions) => __TAURI_INVOKE<number>("save_startup_volume", { volume }, options),
 	addFolder: (dropId: number | null, options?: InvokeOptions) => __TAURI_INVOKE<FolderImport | null>("add_folder", { dropId }, options),
-	removeFolder: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_folder", { id }, options),
+	removeFolder: (id: number, subfolder: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_folder", { id, subfolder }, options),
+	removeMissing: (ids: number[], options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_missing", { ids }, options),
 	getFolders: (options?: InvokeOptions) => __TAURI_INVOKE<Folder[]>("get_folders", undefined, options),
-	rescan: (options?: InvokeOptions) => __TAURI_INVOKE<null>("rescan", undefined, options),
+	rescan: (options?: InvokeOptions) => __TAURI_INVOKE<number[]>("rescan", undefined, options),
 	getCover: (id: number, large: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("get_cover", { id, large }, options),
 	getAlbumCover: (name: string, full: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("get_album_cover", { name, full }, options),
 	cancelScan: (options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_scan", undefined, options),
@@ -175,15 +176,21 @@ export type EqCurve_Deserialize = {
 	preamp: number | null,
 	bands: [(number | null), (number | null), (number | null), (number | null), (number | null), (number | null), (number | null), (number | null), (number | null), (number | null)],
 	frequencies?: [number, number, number, number, number, number, number, number, number, number],
+	q?: [(number | null), (number | null), (number | null), (number | null), (number | null), (number | null), (number | null), (number | null), (number | null), (number | null)],
+	highpass?: PassFilter,
+	lowpass?: PassFilter,
 };
 
 export type EqCurve_Serialize = {
 	preamp: number | null,
 	bands: [(number | null), (number | null), (number | null), (number | null), (number | null), (number | null), (number | null), (number | null), (number | null), (number | null)],
 	frequencies: [number, number, number, number, number, number, number, number, number, number],
+	q: [(number | null), (number | null), (number | null), (number | null), (number | null), (number | null), (number | null), (number | null), (number | null), (number | null)],
+	highpass: PassFilter,
+	lowpass: PassFilter,
 };
 
-export type EqError = "InvalidName" | "DuplicateName" | "InvalidGain" | "InvalidFrequency" | "MissingProfile" | "UnsupportedLayout" | "Storage" | "Unavailable";
+export type EqError = "InvalidName" | "DuplicateName" | "InvalidGain" | "InvalidFrequency" | "InvalidQ" | "MissingProfile" | "UnsupportedLayout" | "Storage" | "Unavailable";
 
 export type EqProfile = {
 	id: number,
@@ -252,6 +259,12 @@ export type Group_Serialize = {
 	 *  Empty for artist and genre groups.
 	 */
 	artists: string,
+};
+
+export type PassFilter = {
+	enabled: boolean,
+	frequency: number,
+	q: number | null,
 };
 
 export type PlayerState = PlayerState_Serialize | PlayerState_Deserialize;

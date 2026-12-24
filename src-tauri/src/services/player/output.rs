@@ -8,6 +8,56 @@ use std::sync::{
 
 type Tagged = (u32, Frame);
 
+pub(super) fn reserve_frames(rate: u32) -> usize {
+    rate as usize / 2
+}
+
+#[cfg(windows)]
+mod scheduling {
+    use windows::{
+        Win32::{
+            Foundation::HANDLE,
+            System::Threading::{
+                AVRT_PRIORITY_HIGH, AvRevertMmThreadCharacteristics, AvSetMmThreadCharacteristicsW,
+                AvSetMmThreadPriority,
+            },
+        },
+        core::w,
+    };
+
+    struct AudioTask(HANDLE);
+
+    impl AudioTask {
+        fn register() -> Option<Self> {
+            let mut index = 0;
+            // SAFETY: the task name is static and the task index is writable.
+            // MMCSS may be disabled; the stream can still run normally.
+            unsafe {
+                let handle = AvSetMmThreadCharacteristicsW(w!("Audio"), &mut index).ok()?;
+                let _ = AvSetMmThreadPriority(handle, AVRT_PRIORITY_HIGH);
+                Some(Self(handle))
+            }
+        }
+    }
+
+    impl Drop for AudioTask {
+        fn drop(&mut self) {
+            // SAFETY: TLS releases the registration on the same WASAPI thread.
+            unsafe {
+                let _ = AvRevertMmThreadCharacteristics(self.0);
+            }
+        }
+    }
+
+    thread_local! {
+        static TASK: Option<AudioTask> = AudioTask::register();
+    }
+
+    pub(super) fn register() -> bool {
+        TASK.with(Option::is_some)
+    }
+}
+
 struct Control {
     epoch: AtomicU32,
     paused: AtomicBool,
@@ -15,6 +65,8 @@ struct Control {
     volume: AtomicU8,
     underruns: AtomicU32,
     ending: AtomicBool,
+    #[cfg(test)]
+    mmcss: AtomicBool,
 }
 
 pub(super) struct Output {
@@ -36,7 +88,7 @@ pub(super) struct Render {
 
 impl Output {
     pub(super) fn pair(rate: u32, volume: u8) -> (Self, Render) {
-        let (tx, rx) = RingBuffer::new(rate as usize / 5);
+        let (tx, rx) = RingBuffer::new(reserve_frames(rate));
         let control = Arc::new(Control {
             epoch: AtomicU32::new(0),
             paused: AtomicBool::new(true),
@@ -44,6 +96,8 @@ impl Output {
             volume: AtomicU8::new(volume),
             underruns: AtomicU32::new(0),
             ending: AtomicBool::new(false),
+            #[cfg(test)]
+            mmcss: AtomicBool::new(false),
         });
         (
             Self {
@@ -94,13 +148,35 @@ impl Output {
 
     fn connect(volume: u8, device: cpal::Device) -> Result<Self> {
         let config = device.default_output_config()?;
-        let (mut output, render) = Self::pair(config.sample_rate().0, volume);
+        let mut stream_config = config.config();
+        // The decoder reserve cannot help if Windows schedules the callback
+        // late. Give the shared-mode endpoint its own scheduling margin.
+        #[cfg(windows)]
+        {
+            stream_config.buffer_size =
+                cpal::BufferSize::Fixed(stream_config.sample_rate.0 * 60 / 1000);
+            match Self::start(volume, &device, &stream_config, config.sample_format()) {
+                Ok(output) => return Ok(output),
+                Err(e) => tracing::warn!(%e, "Retrying with default device buffer"),
+            }
+            stream_config.buffer_size = cpal::BufferSize::Default;
+        }
+        Self::start(volume, &device, &stream_config, config.sample_format())
+    }
+
+    fn start(
+        volume: u8,
+        device: &cpal::Device,
+        config: &cpal::StreamConfig,
+        format: cpal::SampleFormat,
+    ) -> Result<Self> {
+        let (mut output, render) = Self::pair(config.sample_rate.0, volume);
         output.name = device.name()?;
-        let stream = match config.sample_format() {
-            cpal::SampleFormat::F32 => render.stream::<f32>(&device, &config.config())?,
-            cpal::SampleFormat::I16 => render.stream::<i16>(&device, &config.config())?,
-            cpal::SampleFormat::U16 => render.stream::<u16>(&device, &config.config())?,
-            cpal::SampleFormat::I32 => render.stream::<i32>(&device, &config.config())?,
+        let stream = match format {
+            cpal::SampleFormat::F32 => render.stream::<f32>(device, config)?,
+            cpal::SampleFormat::I16 => render.stream::<i16>(device, config)?,
+            cpal::SampleFormat::U16 => render.stream::<u16>(device, config)?,
+            cpal::SampleFormat::I32 => render.stream::<i32>(device, config)?,
             format => return Err(format!("Unsupported output format: {format:?}").into()),
         };
         stream.play()?;
@@ -162,9 +238,20 @@ impl Render {
     ) -> Result<cpal::Stream> {
         let channels = config.channels as usize;
         let control = self.control.clone();
+        #[cfg(windows)]
+        let mut first = true;
         Ok(device.build_output_stream(
             config,
-            move |data: &mut [T], _| self.fill(data, channels),
+            move |data: &mut [T], _| {
+                #[cfg(windows)]
+                if first {
+                    first = false;
+                    let _registered = scheduling::register();
+                    #[cfg(test)]
+                    self.control.mmcss.store(_registered, Ordering::Relaxed);
+                }
+                self.fill(data, channels);
+            },
             move |_| control.failed.store(true, Ordering::Release),
             None,
         )?)
@@ -226,6 +313,52 @@ impl Render {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn decoder_stall_does_not_interrupt_buffered_playback() {
+        for rate in [44100, 48000, 96000] {
+            let (mut out, mut device) = Output::pair(rate, 100);
+            out.write(std::iter::repeat_n([0.5; 2], out.free()));
+            out.pause(false);
+            let mut block = vec![0f32; rate as usize / 100 * 2];
+            // Forty 10 ms device periods without a single producer turn.
+            for _ in 0..40 {
+                device.fill(&mut block, 2);
+                assert!(block.iter().all(|sample| *sample > 0.));
+            }
+            assert_eq!(out.underruns(), 0);
+            out.reset();
+            device.fill(&mut block, 2);
+            assert_eq!(out.queued(), 0);
+            assert!(block.iter().all(|sample| *sample == 0.));
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "Requires a Windows audio endpoint; renders silence"]
+    fn windows_silent_buffer_test() {
+        use std::time::{Duration, Instant};
+        let mut out = Output::open(0, None).unwrap();
+        out.write(std::iter::repeat_n([0.; 2], out.free()));
+        out.pause(false);
+        let start = Instant::now();
+        for _ in 0..20 {
+            std::thread::sleep(Duration::from_millis(300));
+            out.write(std::iter::repeat_n([0.; 2], out.free()));
+            assert!(!out.failed());
+        }
+        println!(
+            "{} Hz, MMCSS: {}, consumed: {} frames in {:?}, underruns: {}",
+            out.rate,
+            out.control.mmcss.load(Ordering::Relaxed),
+            out.consumed(),
+            start.elapsed(),
+            out.underruns()
+        );
+        assert!(out.consumed() > u64::from(out.rate) * 5);
+        assert_eq!(out.underruns(), 0);
+    }
 
     #[test]
     fn fake_device_counts_consumption_and_drops_stale_audio_even_when_paused() {

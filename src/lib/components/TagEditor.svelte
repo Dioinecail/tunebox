@@ -110,18 +110,18 @@
 
 <style>
   dialog { width: min(555px,90vw); }
-  p,small { color: #a5afa9; font-size: 13px; }
+  p,small { color: var(--muted); font-size: 13px; }
   form,footer,.assigned div,.suggestions { display: flex; gap: 8px; align-items: center; }
   .assigned,.suggestions { max-height: 21vh; overflow: auto; }
-  .assigned div { border-bottom: 1px solid #354039; }
+  .assigned div { border-bottom: 1px solid var(--line); }
   .assigned p { margin: 8px 0; }
   span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  .removing span { text-decoration: line-through; color: #a5afa9; }
+  .removing span { text-decoration: line-through; color: var(--muted); }
   i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
   form { margin: 16px 0 8px; }
-  input { flex: 1; min-width: 0; background: #101412; border: 1px solid #384039; border-radius: 8px; color: inherit; padding: 11px; font: inherit; }
+  input { flex: 1; min-width: 0; background: var(--main); border: 1px solid var(--border); border-radius: 8px; color: inherit; padding: 11px; font: inherit; }
   .suggestions { flex-wrap: wrap; }
-  .suggestions button { background: #242b27; overflow-wrap: anywhere; }
+  .suggestions button { background: var(--hover); overflow-wrap: anywhere; }
   footer { justify-content: end; margin-top: 20px; }
-  p[role=alert] { color: #ffb590; }
+  p[role=alert] { color: var(--error); }
 </style>

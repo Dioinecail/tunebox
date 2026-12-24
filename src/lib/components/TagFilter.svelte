@@ -50,7 +50,7 @@
   div,footer,label { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
   label { cursor: pointer; padding: 9px 4px; }
   section { overflow: auto; max-height: 32vh; }
-  section label:hover { background: #242b27; }
+  section label:hover { background: var(--hover); }
   i { width: 10px; height: 10px; border-radius: 50%; }
   input { accent-color: var(--accent); }
   input[type=search] { width: 100%; padding: 10px; font: inherit; margin-block: 8px; }

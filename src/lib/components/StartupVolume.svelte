@@ -61,24 +61,24 @@
   }
   h1, output { margin: 0; font-size: clamp(26px, 4vw, 36px); font-weight: 600; letter-spacing: -1.3px; }
   output { color: var(--accent); font-variant-numeric: tabular-nums; }
-  p, footer, .scale { color: #a6b0ac; }
+  p, footer, .scale { color: var(--muted); }
   p { margin: 6px 0 25px; }
   .wave { height: 114px; display: flex; align-items: center; gap: 3px; }
-  .wave span { flex: 1; border-radius: 4px; background: #3b4440; }
-  .wave .active { background: var(--accent); }
+  .wave span { flex: 1; border-radius: 4px; background: var(--border); }
+  .wave .active { background: var(--accent-fill); }
   input { width: 100%; margin: 10px 0; accent-color: var(--accent); cursor: pointer; }
   .scale { font-size: 13px; }
-  footer { border-top: 1px solid #313733; margin-top: 28px; padding-top: 20px; font-size: 14px; }
+  footer { border-top: 1px solid var(--line); margin-top: 28px; padding-top: 20px; font-size: 14px; }
   button {
     border: none;
     border-radius: 22px;
     padding: 12px 22px;
     font: inherit;
     font-weight: 600;
-    color: #13231e;
-    background: var(--accent);
+    color: var(--on-accent);
+    background: var(--accent-fill);
     cursor: pointer;
   }
-  button:disabled { background: #303932; color: #bdc8bf; cursor: default; }
-  button:enabled:hover { background: #d6ffa3; }
+  button:disabled { background: var(--hover); color: var(--secondary); cursor: default; }
+  button:enabled:hover { background: var(--accent-hover); }
 </style>

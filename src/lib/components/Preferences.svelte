@@ -3,7 +3,13 @@
   import { commands } from "../bindings";
   import { player } from "../stores/player";
 
-  let { theme = $bindable(), themes, add }: { theme: string; themes: string[]; add: () => void } = $props();
+  import { colors, darkPresets, lightPresets, type Theme } from "../theme";
+
+  let { theme = $bindable(), add }: { theme: Theme; add: () => void } = $props();
+  let palette = $derived(colors(theme));
+  function customize(key: "main" | "accent", value: string) {
+    theme = { name: "Custom", custom: { ...palette, [key]: value } };
+  }
   let devices = $state<string[]>([]);
   let tray = $state(false);
   let notice = $state("");
@@ -39,9 +45,24 @@
     {#each devices as name}<option value={name}>{name}</option>{/each}
   </select>
   <p>{$player?.active_device ? `Playing through ${$player.active_device} · ${$player.output_rate} Hz` : "Uses the Windows default if your output is unavailable."}</p>
-  <label for="theme">Accent theme</label>
-  <select id="theme" bind:value={theme}>{#each themes as name}<option>{name}</option>{/each}</select>
   <label><input type="checkbox" checked={tray} onchange={e => changeTray(e.currentTarget.checked)} /> Close to the notification area</label>
+</section>
+<section>
+  <label for="theme"><strong>Theme</strong></label>
+  <select id="theme" bind:value={theme.name}>
+    <optgroup label="Dark">
+      {#each Object.keys(darkPresets) as name}<option>{name}</option>{/each}
+    </optgroup>
+    <optgroup label="Light">
+      {#each Object.keys(lightPresets) as name}<option>{name}</option>{/each}
+    </optgroup>
+    <option>Custom</option>
+  </select>
+  <div class="colors">
+    <label>Main color <input type="color" value={palette.main} oninput={e => customize("main", e.currentTarget.value)} /></label>
+    <label>Accent color <input type="color" value={palette.accent} oninput={e => customize("accent", e.currentTarget.value)} /></label>
+  </div>
+  <small>Changing either color saves a Custom theme. Text adjusts for contrast.</small>
 </section>
 <section>
   <strong>Music folders</strong>
@@ -56,9 +77,12 @@
   <div role="status">{notice}</div>
 </section>
 <style>
-  section { border-top: 1px solid #383f3a; margin-top: 18px; padding-top: 14px; font-size: 14px; }
-  select { display:block; box-sizing:border-box; width:100%; margin:6px 0 12px; background:#242a27; padding:9px; border:1px solid #414944; border-radius:7px; font: inherit; }
+  .colors { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 8px; }
+  .colors label { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; white-space: nowrap; }
+  input[type=color] { cursor: pointer; width: 56px; height: 32px; padding: 2px; border: 1px solid var(--border); border-radius: 6px; background: var(--field); }
+  section { border-top: 1px solid var(--border); margin-top: 18px; padding-top: 14px; font-size: 14px; }
+  select { display:block; box-sizing:border-box; width:100%; margin:6px 0 12px; background:var(--field); padding:9px; border:1px solid var(--border); border-radius:7px; font: inherit; }
   p { margin: 5px 0 12px; }
   button { color:var(--accent); }
-  small { color:#a6b0ac; }
+  small { color:var(--muted); }
 </style>

@@ -100,7 +100,7 @@
 
 <style>
   .album-header { display: flex; align-items: center; gap: clamp(14px, 2vw, 28px); margin: 6px 0; }
-  .preview { position: relative; flex: none; width: clamp(100px, 23vh, 240px); aspect-ratio: 1; padding: 0; overflow: hidden; border-radius: 10px; background: #252c28; box-shadow: 0 5px 16px #0004; }
+  .preview { position: relative; flex: none; width: clamp(100px, 23vh, 240px); aspect-ratio: 1; padding: 0; overflow: hidden; border-radius: 10px; background: var(--hover); box-shadow: 0 5px 16px #0004; }
   .preview:enabled { cursor: zoom-in; }
   .preview img { width: 100%; height: 100%; }
   .preview > :global(svg) { width: 46%; height: 46%; }
@@ -108,7 +108,7 @@
   .preview:hover span, .preview:focus-visible span { opacity: 1; }
   .text { min-width: 0; }
   h1, .text div { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .text div { color: #b3beb8; margin-top: 6px; }
+  .text div { color: var(--secondary); margin-top: 6px; }
   dialog { position: fixed; inset: 0; margin: 0; padding: 0; border: 0; border-radius: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; overflow: hidden; background: #090a0a; }
   .canvas { position: absolute; inset: 0; cursor: grab; touch-action: none; user-select: none; overflow: clip; }
   .dragging { cursor: grabbing; }
