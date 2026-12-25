@@ -3,11 +3,12 @@
   import { commands } from "./lib/bindings";
   import { dialog } from "./lib/desk";
   import { become, frame, nextShape, room } from "./lib/frame";
-  import { position, positions } from "./lib/layout";
+  import { artwork, artworks, position, positions } from "./lib/layout";
   import { lookup } from "./lib/lyrics";
   import { still } from "./lib/motion";
   import { player, send } from "./lib/stores/player";
   import { ambient, ink, nextSource, nextVisual, source, sources } from "./lib/visuals";
+  import Closing from "./lib/components/Closing.svelte";
   import CompactPlayer from "./lib/components/CompactPlayer.svelte";
   import ContextMenu from "./lib/components/ContextMenu.svelte";
   import Deck from "./lib/components/Deck.svelte";
@@ -86,9 +87,14 @@
   {#if editing}
     <ThemePicker />
     <section>
-      <h2>Player position</h2>
+      <h2>Player</h2>
+      <h3>Position</h3>
       <SlidingTabs tabs={positions} bind:value={$position} label="Player position" />
+      <h3>Album cover</h3>
+      <SlidingTabs tabs={artworks} bind:value={$artwork} label="Album cover in the player" />
+      <p>The full window has a switch of its own: press D there.</p>
     </section>
+    <Closing />
     <section>
       <h2>Visualizer</h2>
       <VisualPicker />

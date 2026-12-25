@@ -108,6 +108,9 @@ impl Place {
         if self.visible && self.minimized {
             window.minimize()?;
         }
+        if !self.visible {
+            desktop::draw(&window, false);
+        }
         Ok(window)
     }
 }

@@ -129,12 +129,9 @@ pub fn run() {
             if let tauri::WindowEvent::DragDrop(drag) = event {
                 window.state::<desktop::FolderDrop>().event(window, drag);
             }
-            if matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 window.state::<Player>().flush();
-                if window.app_handle().tray_by_id("player").is_some()
-                    && let tauri::WindowEvent::CloseRequested { api, .. } = event
-                    && window.hide().is_ok()
-                {
+                if desktop::hide(window.app_handle()) {
                     api.prevent_close();
                 }
             }

@@ -4,7 +4,7 @@
   import { commands } from "../bindings";
   import { coverUrl } from "../covers";
   import { frame } from "../frame";
-  import { position } from "../layout";
+  import { artwork, position } from "../layout";
   import { openMenu } from "../menu";
   import { still } from "../motion";
   import { player, seek, send, transportError } from "../stores/player";
@@ -14,6 +14,7 @@
   import FrameMenu from "./FrameMenu.svelte";
   import GroupLink from "./GroupLink.svelte";
   import Icon from "./Icon.svelte";
+  import NowCover from "./NowCover.svelte";
   import Timeline from "./Timeline.svelte";
   import Transport from "./Transport.svelte";
   import Visualizer from "./Visualizer.svelte";
@@ -55,10 +56,12 @@
 <section class="deck" class:playing class:low={$position === "bottom"} aria-label="Now playing">
   {#if $ambient && !$still && !stageOpen && $frame.shape === "Full"}<div class="smoke"><Visualizer mode="strip" {playing} /></div>{/if}
   <div class="bar">
-    <button class="platter" title="Open the visualizer" aria-label="Open the visualizer" onclick={() => stageOpen = true} oncontextmenu={menu}>
-      {#key record?.art}
-        <span in:drop out:lift><Disc id={record?.id} {playing} picture /></span>
-      {/key}
+    <button class="platter" class:square={$artwork === "square"} title="Open the visualizer" aria-label="Open the visualizer" onclick={() => stageOpen = true} oncontextmenu={menu}>
+      {#if $artwork === "square"}<NowCover flat />{:else}
+        {#key record?.art}
+          <span in:drop out:lift><Disc id={record?.id} {playing} picture /></span>
+        {/key}
+      {/if}
     </button>
     <div class="top">
       {#key track?.id}
@@ -96,6 +99,7 @@
   .bar { position: relative; display: grid; grid-template: "disc top" auto "disc bottom" auto / 112px minmax(0, 1fr); align-items: center; column-gap: 20px; row-gap: 6px; padding: 10px 20px 10px 18px; }
   .platter { grid-area: disc; position: relative; width: 112px; height: 112px; padding: 0; border-radius: 50%; filter: drop-shadow(0 8px 18px #000a); }
   .platter:hover:enabled { background: none; transform: scale(1.04); }
+  .square { border-radius: 14px; }
   .platter span { position: absolute; inset: 0; border-radius: 50%; }
   .top { grid-area: top; display: flex; align-items: center; gap: 14px; min-width: 0; }
   .song { flex: 1; min-width: 0; }

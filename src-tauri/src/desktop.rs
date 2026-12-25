@@ -13,7 +13,7 @@ use std::{
     time::Duration,
 };
 use tauri::{
-    AppHandle, Emitter, Manager,
+    AppHandle, Emitter, Manager, WebviewWindow,
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
@@ -78,8 +78,39 @@ fn show(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
         let _ = w.unminimize();
+        draw(&w, true);
         let _ = w.set_focus();
     }
+}
+
+/// Close to the tray. False if the window should really close.
+pub fn hide(app: &AppHandle) -> bool {
+    let Some(w) = app.get_webview_window("main") else {
+        return false;
+    };
+    let hidden = app.tray_by_id("player").is_some() && w.hide().is_ok();
+    if hidden {
+        draw(&w, false);
+    }
+    hidden
+}
+
+/// A hidden window would go on drawing the visualizer for nobody. The music
+/// doesn't need the interface.
+pub fn draw(window: &WebviewWindow, on: bool) {
+    #[cfg(windows)]
+    {
+        let result = window.with_webview(move |view| {
+            if let Err(e) = unsafe { view.controller().SetIsVisible(on) } {
+                tracing::warn!(%e, on, "Can't pause the interface");
+            }
+        });
+        if let Err(e) = result {
+            tracing::warn!(%e, on, "Can't reach the interface");
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (window, on);
 }
 
 pub fn open(app: &AppHandle, args: Vec<String>, cwd: String) {

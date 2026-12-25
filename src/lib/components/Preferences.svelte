@@ -5,7 +5,6 @@
 
   let { add }: { add: () => void } = $props();
   let devices = $state<string[]>([]);
-  let tray = $state(false);
   let notice = $state("");
   let folders = $state<string[]>([]);
   let preferred = $derived($player?.preferred_device ?? "");
@@ -15,15 +14,8 @@
   }
   onMount(() => {
     void refresh();
-    void Promise.all([commands.trayEnabled(), commands.getFolders()]).then(([enabled, roots]) => {
-      tray = enabled;
-      folders = roots.map(f => f.path);
-    }).catch(() => notice = "Couldn’t load settings.");
+    void commands.getFolders().then(roots => folders = roots.map(f => f.path)).catch(() => notice = "Couldn’t load settings.");
   });
-  async function changeTray(enabled: boolean) {
-    try { await commands.setTray(enabled); tray = enabled; }
-    catch { notice = "Couldn’t update tray settings."; }
-  }
   async function exportLog() {
     try { notice = await commands.exportLog() ? "Log exported." : ""; }
     catch { notice = "Couldn’t export the log. Choose a writable .log file."; }
@@ -39,7 +31,6 @@
     {#each devices as name}<option value={name}>{name}</option>{/each}
   </select>
   <p>{$player?.active_device ? `Playing through ${$player.active_device} · ${$player.output_rate} Hz` : "Uses the Windows default if your output is unavailable."}</p>
-  <label><input type="checkbox" checked={tray} onchange={e => changeTray(e.currentTarget.checked)} /> Close to the notification area</label>
 </section>
 <section>
   <strong>Music folders</strong>

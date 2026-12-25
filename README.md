@@ -294,7 +294,8 @@ generic program name and nothing about you or your library.
 The record in the header carries the current cover. It winds up when the music
 starts and coasts to a stop when it pauses. Click it, or the wave button, for the
 full-window visualizer. It follows the sound before the volume control, so it also
-moves while muted.
+moves while muted. **Settings → Player → Album cover** turns the record into a
+**Square cover** that stays still.
 
 - Choose between **Ink**, **Bokeh**, **Frost**, **Riff**, **Orbit**, **Spiral**, **Bars**,
   **Scope**, **Starfield**, **Tunnel** and **Plasma** in **Settings** or at the top
@@ -317,9 +318,9 @@ moves while muted.
   the cover of the current song, or **Random**, which draws three new ones with
   every song.
 - Each one has a preview in your current colors that moves while you point at it.
-- **D** switches between the record and the square cover. **L** opens the lyrics
-  beside it and **T** the tracklist: the songs of the playlist you are listening to, or
-  of the album, or what comes next.
+- **D** switches between the record and the square cover, for the full window only.
+  **L** opens the lyrics beside it and **T** the tracklist: the songs of the playlist
+  you are listening to, or of the album, or what comes next.
 - Right-click the record to go to the album or artist, start a mix and more.
 - **F** or **Visualizer only** hides everything else until you move the mouse.
 - Turn off the header’s version in **Settings** to save power. Soulgem also
@@ -377,7 +378,7 @@ or an unreadable next file can still cause an audible break.
 ## Windows controls
 
 - **Ctrl+,** or **Settings** at the bottom of the side panel opens Settings.
-  **Player position** there moves the player to the bottom of the window.
+  **Player** there moves the player to the bottom of the window.
   **Space** toggles playback, **Ctrl+Left/Right** navigates the queue, **V** and
   **C** change the visualizer and its colors, **F** hides everything but the
   visualizer, **L** opens the lyrics and **M** the small players. In the
@@ -387,8 +388,8 @@ or an unreadable next file can still cause an audible break.
 - Hover over Soulgem on the Windows taskbar to use **Previous**, **Play/Pause**,
   **Next** and **Stop** in the thumbnail preview, even while minimized. The
   controls are disabled when the queue is empty; **Stop** is disabled while
-  playback is already stopped. Closing to the notification area hides
-  the taskbar button until the window is restored.
+  playback is already stopped. The taskbar button is gone while Soulgem is
+  hidden in the tray.
 - **Settings → Audio output** follows the Windows default or remembers a
   device by name. If unavailable, Soulgem tries the default. Check the active
   output shown under the menu. **Refresh** updates the list after plugging in
@@ -399,8 +400,10 @@ or an unreadable next file can still cause an audible break.
   shades that would be hard to read. Themes are saved on this device.
 - Settings also includes startup volume, music folders and diagnostic log export.
   Logs can contain file paths and panic details.
-- **Close to the notification area** is off initially. When enabled, close
-  hides the window. Click the icon to restore it or right-click → **Quit**.
+- **Settings → When you close Soulgem** is set to **Quit** at first. With **Hide in the
+  tray**, closing hides the window and the music plays on. Click the Soulgem icon next
+  to the clock to bring it back, or right-click it → **Quit**. Windows may keep the icon
+  behind the small arrow there. Nothing is drawn while the window is hidden.
 - **Open with → Soulgem** replaces the queue with the supplied audio files
   in the running instance. Their parent folders stay outside the library
   unless added separately.
