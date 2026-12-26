@@ -155,14 +155,22 @@ streaks, top artists, songs and albums, a calendar of your year, the time of day
 weekdays, genres, decades and how much of your library you have heard. Choose
 between 7 days, 30 days, 12 months and all time.
 
-- **Customize** sets your name, a line about you, your picture and what is behind
-  it. Drag the cards to arrange them, make them wider or narrower, hide the ones
-  you don’t want and add them again later.
-- **Crop…** moves and zooms your picture, with a circle that shows exactly what
-  will be seen. Photos of any shape stay undistorted.
-- Your name can be drawn in one of 14 animated materials, such as chrome, neon,
-  frost or slime. Choose the width, weight, movement and colors of the letters.
-  Your picture can wear one of 15 frames.
+- Click your name to type a new one, and the line below it to change that. **Enter**
+  keeps what you typed and **Esc** brings the earlier words back.
+- Point at your picture, your name or the banner and click the pencil to change how
+  it looks. Your changes are saved as you make them.
+- **Your picture:** drag it into place and zoom, with a circle that shows exactly what
+  will be seen. Photos of any shape stay undistorted. Below are the pictures you used
+  before and 15 frames with colors of their own.
+- **Your name:** choose from 12 fonts, 20 effects such as neon, toon, chrome or frost,
+  and ready-made colors or three of your own. The preview shows it on dark and light
+  themes.
+- **The banner:** use a picture and drag it into place, go back to an earlier one, or
+  pick a background, such as your album covers, records with your favorite albums, a
+  night sky or a sunset. There are also 15 abstract ones, from silk and glass to city
+  lights, that drift slowly.
+- **Arrange page**, next to the time buttons, lets you drag the cards, make them wider
+  or narrower, hide the ones you don’t want and add them again later.
 - Everything is counted on this computer from Soulgem’s own play history and stays
   in your library. A song counts once you have heard enough of it.
 - Point at a column, an hour or a day to see its numbers, or use the arrow keys.
@@ -342,8 +350,8 @@ to 1.1.2 can’t do this yet, so get the next one from the
 The record in the header carries the current cover. It winds up when the music
 starts and coasts to a stop when it pauses. Click it, or the wave button, for the
 full-window visualizer. It follows the sound before the volume control, so it also
-moves while muted. **Settings → Appearance → Album cover in the player** turns the
-record into a **Square cover** that stays still.
+moves while muted. **Settings → Appearance → Player Display** turns the record
+into a **Square cover** that stays still.
 
 - Choose between **Ink**, **Bokeh**, **Frost**, **Riff**, **Orbit**, **Spiral**, **Bars**,
   **Scope**, **Starfield**, **Tunnel** and **Plasma** in **Settings → Appearance**
@@ -586,6 +594,16 @@ device, then plays a higher 660 Hz tone. Listen for both pitches.
 
 The Phase 2 player also passed the Windows 10 device test for all six fixtures.
 Physical listening and Windows 11 coverage are separate checks.
+
+## Fonts
+
+Soulgem uses Archivo. Names can also be written in Fredoka, Cherry Bomb One, Bangers,
+MuseoModerno, Pixelify Sans, Playfair Display, Grenze Gotisch and Orbitron. All of
+these are under the [SIL Open Font License 1.1](https://openfontlicense.org).
+Permanent Marker is under the
+[Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). Each font’s own
+notice comes with its package in `node_modules/@fontsource` and
+`node_modules/@fontsource-variable`.
 
 See the [implementation roadmap](implementation-roadmap.md) and
 [architecture plan](music-player-plan.md).

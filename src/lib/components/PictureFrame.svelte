@@ -136,7 +136,7 @@
 
 <style>
   .frame { position: absolute; inset: 0; display: block; }
-  .face { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%; overflow: hidden; background: linear-gradient(145deg, var(--raised), var(--bg)); }
+  .face { position: absolute; inset: 0; container-type: size; display: grid; place-items: center; border-radius: 50%; overflow: hidden; background: linear-gradient(145deg, var(--raised), var(--bg)); }
   .frame::before { content: ""; position: absolute; inset: 2%; border-radius: 50%; box-shadow: 0 18px 44px var(--shadow); }
   .plain .face { box-shadow: 0 0 0 4px color-mix(in srgb, var(--text) 92%, transparent); }
   svg { position: absolute; inset: var(--over); width: auto; height: auto; overflow: visible; pointer-events: none; }

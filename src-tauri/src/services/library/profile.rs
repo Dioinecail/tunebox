@@ -13,6 +13,8 @@ use specta::Type;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 const TOP: usize = 10;
+/// How many pictures of each kind are kept to go back to.
+const RECENT: u32 = 7;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Type)]
 pub enum Span {
@@ -42,6 +44,13 @@ pub struct Profile {
     /// Where the pictures are, if the listener chose any.
     pub picture: Option<String>,
     pub banner: Option<String>,
+}
+
+/// A picture that was on the page before, or still is.
+#[derive(Serialize, Type)]
+pub struct RecentPicture {
+    pub id: u32,
+    pub file: String,
 }
 
 /// A name with how often it was played.
@@ -247,8 +256,64 @@ impl Library {
 
     pub fn set_profile_picture(&self, banner: bool, jpeg: Option<&[u8]>) -> Result<()> {
         let column = if banner { "banner" } else { "picture" };
+        let mut db = self.write()?;
+        let tx = db.transaction()?;
+        tx.execute(&format!("UPDATE profile SET {column}=? WHERE id=1"), [jpeg])?;
+        if let Some(jpeg) = jpeg {
+            let used: i64 = tx.query_row(
+                "SELECT coalesce(max(used),0)+1 FROM profile_pictures",
+                [],
+                |r| r.get(0),
+            )?;
+            // The same picture again only moves to the front.
+            let known = tx.execute(
+                "UPDATE profile_pictures SET used=? WHERE banner=? AND jpeg=?",
+                (used, banner, jpeg),
+            )?;
+            if known == 0 {
+                tx.execute(
+                    "INSERT INTO profile_pictures(banner,jpeg,used) VALUES(?,?,?)",
+                    (banner, jpeg, used),
+                )?;
+            }
+            tx.execute(
+                "DELETE FROM profile_pictures WHERE banner=?1 AND id NOT IN
+                    (SELECT id FROM profile_pictures WHERE banner=?1 ORDER BY used DESC LIMIT ?2)",
+                (banner, RECENT),
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn recent_pictures(&self, banner: bool, art: &Artwork) -> Result<Vec<RecentPicture>> {
+        let kept: Vec<(u32, Vec<u8>)> = rows(
+            &*self.read()?,
+            "SELECT id,jpeg FROM profile_pictures WHERE banner=? ORDER BY used DESC",
+            [banner],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        Ok(kept
+            .into_iter()
+            .filter_map(|(id, jpeg)| {
+                let file = art.portrait(&art.keep_portrait(&jpeg)?)?;
+                Some(RecentPicture { id, file })
+            })
+            .collect())
+    }
+
+    pub fn use_recent_picture(&self, id: u32) -> Result<()> {
+        let (banner, jpeg): (bool, Vec<u8>) = self.read()?.query_row(
+            "SELECT banner,jpeg FROM profile_pictures WHERE id=?",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        self.set_profile_picture(banner, Some(&jpeg))
+    }
+
+    pub fn forget_recent_picture(&self, id: u32) -> Result<()> {
         self.write()?
-            .execute(&format!("UPDATE profile SET {column}=? WHERE id=1"), [jpeg])?;
+            .execute("DELETE FROM profile_pictures WHERE id=?", [id])?;
         Ok(())
     }
 
@@ -603,10 +668,54 @@ pub(super) mod tests {
         assert!(kept.banner.is_none());
         library.set_profile_picture(false, None).unwrap();
         assert!(library.profile(&art).unwrap().picture.is_none());
+        // It is gone from the page, but can be taken back.
+        let recent = library.recent_pictures(false, &art).unwrap();
+        assert_eq!(recent.len(), 1);
+        library.use_recent_picture(recent[0].id).unwrap();
+        assert_eq!(
+            library.profile(&art).unwrap().picture.as_ref(),
+            Some(&recent[0].file)
+        );
         assert!(
             library
                 .save_profile("", "", Some(&"x".repeat(9000)))
                 .is_err()
         );
+    }
+
+    #[test]
+    fn earlier_pictures_are_kept_once_and_not_forever() {
+        let dir = tempfile::tempdir().unwrap();
+        let (library, art) = library(dir.path());
+        let picture = |shade: u8| {
+            let mut png = Vec::new();
+            image::RgbImage::from_pixel(8, 8, image::Rgb([shade; 3]))
+                .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+                .unwrap();
+            art.jpeg(&png).unwrap()
+        };
+        let ids = |banner| -> Vec<u32> {
+            let recent = library.recent_pictures(banner, &art).unwrap();
+            recent.into_iter().map(|picture| picture.id).collect()
+        };
+        library
+            .set_profile_picture(true, Some(&picture(0)))
+            .unwrap();
+        for shade in 1..=9 {
+            library
+                .set_profile_picture(false, Some(&picture(shade * 20)))
+                .unwrap();
+        }
+        let before = ids(false);
+        assert_eq!((before.len(), ids(true).len()), (RECENT as usize, 1));
+        // Choosing an old one moves it to the front without a second copy.
+        let last = *before.last().unwrap();
+        library.use_recent_picture(last).unwrap();
+        let after = ids(false);
+        assert_eq!((after[0], after.len()), (last, before.len()));
+        library.forget_recent_picture(before[0]).unwrap();
+        assert!(!ids(false).contains(&before[0]));
+        assert!(library.profile(&art).unwrap().picture.is_some());
+        assert!(library.use_recent_picture(before[0]).is_err());
     }
 }

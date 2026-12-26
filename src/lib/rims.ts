@@ -17,7 +17,7 @@ export function at(radius: number, degrees: number): [number, number] {
 const text = (points: [number, number][]) => points.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`);
 const shape = (points: [number, number][]) => `M${text(points).join("L")}Z`;
 /** The same number again and again, but one that looks random. */
-const chance = (i: number) => { const n = Math.sin(i * 78.233 + 3.7) * 43758.5453; return n - Math.floor(n); };
+export const chance = (i: number) => { const n = Math.sin(i * 78.233 + 3.7) * 43758.5453; return n - Math.floor(n); };
 export const around = <T>(count: number, make: (degrees: number, i: number) => T) => Array.from({ length: count }, (_, i) => make(i / count * 360, i));
 
 /** Facets of a ring of stone, with how much light each one gets. */

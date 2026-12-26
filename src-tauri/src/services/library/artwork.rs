@@ -138,6 +138,11 @@ impl Artwork {
     /// Keep a picture of an artist and return its hash. Cleaning up leaves
     /// these alone, since no song refers to them.
     pub fn keep_portrait(&self, bytes: &[u8]) -> Option<String> {
+        // Most of the time it is there already, and reading it takes a while.
+        let hash = blake3::hash(bytes).to_hex().to_string();
+        if self.portrait(&hash).is_some() {
+            return Some(hash);
+        }
         let (jpeg, ..) = jpeg(bytes)?;
         let hash = blake3::hash(&jpeg).to_hex().to_string();
         publish(&self.dir, &self.portrait_file(&hash), &jpeg)?;

@@ -85,9 +85,8 @@
               <SlidingTabs tabs={positions} bind:value={$position} label="Player position" />
             </div>
             <div>
-              <h3>Album cover in the player</h3>
-              <SlidingTabs tabs={artworks} bind:value={$artwork} label="Album cover in the player" />
-              <p>The full window has a switch of its own: press D there.</p>
+              <h3>Player Display</h3>
+              <SlidingTabs tabs={artworks} bind:value={$artwork} label="Player Display" />
             </div>
           </section>
           <section><ThemePicker /></section>

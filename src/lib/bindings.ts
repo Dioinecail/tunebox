@@ -21,6 +21,11 @@ export const commands = {
 	 */
 	pickProfilePicture: (banner: boolean, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("pick_profile_picture", { banner }, options),
 	forgetProfilePicture: (banner: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("forget_profile_picture", { banner }, options),
+	/** Pictures used before, the latest first. */
+	getRecentPictures: (banner: boolean, options?: InvokeOptions) => __TAURI_INVOKE<RecentPicture[]>("get_recent_pictures", { banner }, options),
+	/** Puts one of them back in its place. */
+	useRecentPicture: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("use_recent_picture", { id }, options),
+	forgetRecentPicture: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("forget_recent_picture", { id }, options),
 	getStats: (span: Span, options?: InvokeOptions) => __TAURI_INVOKE<Stats_Serialize>("get_stats", { span }, options),
 	/**
 	 * Every badge with how far the listener has come. Ones earned since the last
@@ -1030,6 +1035,12 @@ export type Recap_Serialize = {
 	/**  When the music came out, on average. */
 	year: number | null,
 	months: MonthTop_Serialize[],
+};
+
+/**  A picture that was on the page before, or still is. */
+export type RecentPicture = {
+	id: number,
+	file: string,
 };
 
 export type Release = Release_Serialize | Release_Deserialize;

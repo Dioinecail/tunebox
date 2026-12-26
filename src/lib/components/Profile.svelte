@@ -11,19 +11,20 @@
   import { badges, countBadges, peek, pinned, showing, story } from "../badges";
   import { commands, type Group } from "../bindings";
   import { coverUrl, swatches } from "../covers";
-  import { effects, shapes, type Effect, type Shape } from "../letters";
+  import { setting } from "../letters";
   import { halo, still } from "../motion";
-  import { banners, change, choosePicture, dayName, parts, period, periods, profile, removePicture, times, tints, usualTiles, type Banner, type Part, type Tile } from "../profile";
-  import { rims, type Rim } from "../rims";
+  import { change, dayName, dyed, inksOf, parts, period, periods, profile, times, usualTiles, type Part, type Tile } from "../profile";
+  import { isScene } from "../scenery";
   import { player } from "../stores/player";
   import Badge from "./Badge.svelte";
-  import Cover from "./Cover.svelte";
-  import Gem from "./Gem.svelte";
+  import BannerEditor from "./BannerEditor.svelte";
+  import BannerScene from "./BannerScene.svelte";
+  import Face from "./Face.svelte";
   import Icon from "./Icon.svelte";
   import NameArt from "./NameArt.svelte";
-  import PictureCrop from "./PictureCrop.svelte";
+  import NameEditor from "./NameEditor.svelte";
+  import PictureEditor from "./PictureEditor.svelte";
   import PictureFrame from "./PictureFrame.svelte";
-  import Portrait from "./Portrait.svelte";
   import ProfileTile from "./ProfileTile.svelte";
   import SlidingTabs from "./SlidingTabs.svelte";
 
@@ -53,7 +54,6 @@
     `Listening since ${dayName(since, { month: "long", year: "numeric" })}`, `${times(ever)} in all`,
     stats.streak > 1 && `${stats.streak} days in a row`
   ].filter(fact => typeof fact === "string"));
-  let initials = $derived($profile.name.split(/\s+/).filter(Boolean).slice(0, 2).map(word => [...word][0]).join("").toUpperCase());
 
   // The covers up there stay the same while the time changes below.
   let covers = $state.raw<number[]>([]);
@@ -62,41 +62,46 @@
     const ids = [...stats.top_albums.map(row => row.album.cover_id), ...stats.top_songs.map(song => song.track.id)];
     covers = [...new Set(ids)].slice(0, 16);
   });
-  let wall = $derived(covers.length > 3 ? Array.from({ length: 27 }, (_, i) => covers[(i + Math.floor(i / 9) * 4) % covers.length]) : []);
   let favorite = $state("");
-  $effect(() => { if ($profile.banner === "favorite" || !wall.length) void coverUrl(covers[0]).then(url => favorite = url); });
-  let scene = $derived<Banner>($profile.banner === "picture" && !$profile.image ? "covers" : $profile.banner);
-
-  onMount(() => { if (!$badges) void countBadges(); });
-  let title = $derived($profile.name.trim() || "Your music");
-  // One word is enough to show what a style looks like.
-  let sample = $derived([...title.split(/\s+/)[0]].slice(0, 12).join(""));
-  const letterShapes = (Object.keys(shapes) as Shape[]).map(shape => [shape, shapes[shape][0]] as const);
-
-  // Colors for the name and the frame. The theme's need nothing.
-  let dyed = $state.raw<string[]>();
+  let palette = $state.raw<string[]>();
   $effect(() => {
-    const { tint, colors } = $profile;
-    if (tint !== "cover") { dyed = tint === "own" ? colors : undefined; return; }
-    let live = true;
-    void swatches(covers[0]).then(found => { if (live) dyed = found; });
-    return () => { live = false; };
+    if (!covers.length) return;
+    void coverUrl(covers[0]).then(url => favorite = url);
+    void swatches(covers[0]).then(found => palette = found);
   });
-  let tinted = $derived(dyed ? `--primary:${dyed[0]};--secondary:${dyed[1]};--accent:${dyed[2]}` : undefined);
+  onMount(() => { if (!$badges) void countBadges(); });
+
+  // Each part of the top has a window of its own to change how it looks.
+  let menu = $state<"picture" | "name" | "banner" | "">("");
+  let naming = $state(false);
+  let title = $derived($profile.name.trim() || (naming ? "Your name" : "Your music"));
+  // The name is typed where it is shown. The field on top of it has the same
+  // letters, but only its cursor can be seen.
+  let earlier = "";
+  function type(event: Event & { currentTarget: HTMLTextAreaElement }) {
+    const field = event.currentTarget;
+    const text = field.value.replace(/\s+/g, " ").trimStart();
+    if (text !== field.value && !(event instanceof InputEvent && event.isComposing)) {
+      const at = Math.max(0, field.selectionStart - field.value.length + text.length);
+      field.value = text;
+      field.setSelectionRange(at, at);
+    }
+    change({ name: text });
+  }
+  let writing = $state(false);
+  /** Enter keeps the words, Escape brings the earlier ones back. */
+  function finish(event: KeyboardEvent & { currentTarget: HTMLTextAreaElement }, undo: () => void) {
+    if (event.isComposing || event.key !== "Enter" && event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === "Escape") undo();
+    event.currentTarget.blur();
+  }
 
   let editing = $state(false);
-  let cropping = $state(false);
-  let trying = $state("");
-  /** A new picture is put in place right away. */
-  async function takePicture() { if ($profile.picture) cropping = true; else if (await choosePicture(false)) cropping = true; }
-  async function changePicture() { if (await choosePicture(false)) cropping = true; }
   let width = $state(0);
   let columns = $derived(width >= 940 ? 4 : width >= 540 ? 2 : 1);
   let hidden = $derived((Object.keys(parts) as Part[]).filter(id => !$profile.tiles.some(tile => tile.id === id)));
-  function dress(banner: Banner) {
-    if (banner === "picture" && !$profile.image) void choosePicture(true);
-    else change({ banner });
-  }
   function move(id: Part, to: number) {
     const tiles = [...$profile.tiles];
     const from = tiles.findIndex(tile => tile.id === id);
@@ -153,90 +158,52 @@
     held = undefined;
   }
   $effect(() => () => cancelAnimationFrame(frame));
+  /** Goes straight to typing in a field that was just asked for. */
+  const begin = (node: HTMLElement) => { if (writing) node.focus(); };
 </script>
 
-{#snippet who(size: number)}
-  {#if $profile.picture}<Portrait src={$profile.picture} crop={$profile.crop} />{:else if initials}<b>{initials}</b>{:else}<Gem {size} />{/if}
-{/snippet}
-
 <div class="profile" bind:this={page}>
-  <header class:editing>
-    <div class="banner" aria-hidden="true">
-      {#key scene}
-        <div class="scene" in:fade={{ duration: $still ? 0 : 600 }} out:fade={{ duration: $still ? 0 : 300 }}>
-          {#if scene === "picture"}<img src={$profile.image} alt="" />
-          {:else if scene === "covers" && wall.length}<div class="wall">{#each wall as id, i (i)}<span><Cover {id} fill large /></span>{/each}</div>
-          {:else if scene !== "colors" && favorite}<img class="soft" src={favorite} alt="" />
-          {:else}<div class="glow"></div>{/if}
-        </div>
-      {/key}
-    </div>
-    <div class="face" class:framed={$profile.rim !== "plain"} style={tinted}>
-      <PictureFrame rim={$profile.rim}>{@render who(74)}</PictureFrame>
-      {#if editing}
-        <button class="camera" transition:fade={{ duration: $still ? 0 : 160 }} title={$profile.picture ? "Crop or change the picture" : "Choose a picture"} aria-label={$profile.picture ? "Crop or change your profile picture" : "Choose a profile picture"} onclick={takePicture}><Icon name={$profile.picture ? "crop" : "image"} /></button>
-      {/if}
+  <header>
+    <div class="banner" class:clear={$profile.banner === "records" || isScene($profile.banner)} aria-hidden="true"><div class="sinks"><BannerScene scene={$profile.banner} {covers} {favorite} image={$profile.image} spot={$profile.spot} shaded /></div></div>
+    <button class="pencil behind" title="Change the banner" aria-label="Change the banner" onclick={() => menu = "banner"}><Icon name="edit" /></button>
+    <div class="face" class:framed={$profile.rim !== "plain"} style={dyed(inksOf($profile.rimTint, $profile.rimColors, palette))}>
+      <PictureFrame rim={$profile.rim}><Face size={74} /></PictureFrame>
+      <button class="over" title="Change your picture" aria-label="Change your profile picture and its frame" onclick={() => menu = "picture"}><Icon name="edit" /></button>
     </div>
     <div class="words">
-      <h1><NameArt text={title} effect={$profile.effect} shape={$profile.shape} weight={$profile.weight} cover={covers[0]} inks={dyed} recolor pace={$profile.pace} /></h1>
-      {#if $profile.about}<p class="about">{$profile.about}</p>{/if}
-      <p class="facts">{#each facts as fact, i}{#if i}<span class="dot">·</span>{/if}<span>{fact}</span>{/each}</p>
+      <div class="title" class:unnamed={naming && !$profile.name.trim()}>
+        <h1><NameArt text={title} effect={$profile.effect} shape={$profile.shape} weight={$profile.weight} cover={covers[0]} inks={inksOf($profile.tint, $profile.colors, palette)} recolor pace={$profile.pace} /></h1>
+        <span class="typing" style={setting($profile.shape, $profile.weight)}><textarea rows="1" maxlength="60" spellcheck="false" autocomplete="off" title={naming ? undefined : "Click to change your name"} aria-label="Your name" placeholder={title} value={$profile.name} oninput={type}
+          onfocus={() => { earlier = $profile.name; naming = true; }} onblur={() => { naming = false; if ($profile.name !== $profile.name.trim()) change({ name: $profile.name.trim() }); }} onkeydown={e => finish(e, () => change({ name: earlier }))}></textarea></span>
+        <button class="pencil" title="Change the style of your name" aria-label="Change the style of your name" onclick={() => menu = "name"}><Icon name="edit" /></button>
+      </div>
+      {#if $profile.about || writing}
+        <textarea class="about" rows="1" maxlength="160" title={writing ? undefined : "Click to change this line"} aria-label="A line about you" placeholder="A line about you or your music" value={$profile.about} use:begin
+          oninput={e => change({ about: e.currentTarget.value.replace(/\n/g, " ") })} onfocus={() => { earlier = $profile.about; writing = true; }} onblur={() => { writing = false; if ($profile.about !== $profile.about.trim()) change({ about: $profile.about.trim() }); }} onkeydown={e => finish(e, () => change({ about: earlier }))}></textarea>
+      {/if}
+      <p class="facts">{#each facts as fact, i}{#if i}<span class="dot">·</span>{/if}<span>{fact}</span>{/each}{#if !$profile.about && !writing}<span class="later"><button class="add" onclick={() => writing = true}><Icon name="add" />Add a line about you</button></span>{/if}</p>
       {#if $pinned.length}
         <ul class="gems" aria-label="Badges">
           {#each $pinned as badge (badge.id)}<li><button use:peek={badge} aria-label="{story(badge)} Show all achievements" onclick={() => showing.set({ id: badge.id })}><Badge {badge} size={42} /></button></li>{/each}
         </ul>
       {/if}
     </div>
-    <button class="customize" aria-pressed={editing} onclick={() => editing = !editing}><Icon name={editing ? "check" : "edit"} />{editing ? "Done" : "Customize"}</button>
   </header>
 
+  <div class="bar">
+    <SlidingTabs tabs={periods} bind:value={$period} label="How far back" />
+    <button class="arrange" aria-pressed={editing} aria-label={editing ? "Done arranging" : "Arrange page"} title={editing ? undefined : "Arrange page"} onclick={() => editing = !editing}><Icon name={editing ? "check" : "grid"} /><span>{editing ? "Done" : "Arrange page"}</span></button>
+  </div>
   {#if editing}
     <div class="tools" transition:fly={{ y: -10, duration: $still ? 0 : 220 }}>
-      <div class="fields">
-        <label class="field">Your name<input type="text" placeholder="Your name" maxlength="60" spellcheck="false" value={$profile.name} oninput={e => change({ name: e.currentTarget.value })} /></label>
-        <label class="field">A line about you<input type="text" placeholder="A line about you or your music" maxlength="160" value={$profile.about} oninput={e => change({ about: e.currentTarget.value })} /></label>
-      </div>
-      <div><h3>Letters</h3><SlidingTabs tabs={letterShapes} bind:value={() => $profile.shape, shape => change({ shape })} label="Letter shape" />
-        <label class="slide">Weight<input class="slider" type="range" min="300" max="900" step="20" value={$profile.weight} style:--fill="{($profile.weight - 300) / 6}%" oninput={e => change({ weight: Number(e.currentTarget.value) })} /></label>
-        <label class="slide">Movement<input class="slider" type="range" min="0" max="2.5" step=".1" disabled={$still || $profile.effect === "plain"} value={$profile.pace} style:--fill="{$profile.pace / 2.5 * 100}%" oninput={e => change({ pace: Number(e.currentTarget.value) })} /></label>
-      </div>
-      <div><h3>Colors</h3><SlidingTabs tabs={tints} bind:value={() => $profile.tint, tint => change({ tint })} label="Colors of the name and the frame" />
-        {#if $profile.tint === "own"}
-          <span class="dyes">{#each $profile.colors as color, i}<input type="color" aria-label="Color {i + 1}" value={color} oninput={e => change({ colors: $profile.colors.map((other, at) => at === i ? e.currentTarget.value : other) })} />{/each}</span>
-        {/if}
-        <small>For your name and the frame around your picture.</small>
-      </div>
-      <div class="styles" role="group" aria-label="Name effect">
-        {#each Object.entries(effects) as [id, { name }] (id)}
-          <button class="style" class:chosen={$profile.effect === id} aria-label={name} aria-pressed={$profile.effect === id} onpointerenter={() => trying = id} onpointerleave={() => trying = ""} onfocus={() => trying = id} onblur={() => trying = ""} onclick={() => change({ effect: id as Effect })}>
-            <span class="sample" style:font-size="{Math.min(30, 190 / Math.max(5, sample.length) / { wide: .92, normal: .76, tall: .52 }[$profile.shape])}px" aria-hidden="true"><NameArt text={sample} effect={id as Effect} shape={$profile.shape} weight={$profile.weight} cover={covers[0]} inks={dyed} recolor pace={$profile.pace || 1} moving={$profile.effect === id || trying === id} /></span><small>{name}</small>
-          </button>
-        {/each}
-      </div>
-      <div><h3>Profile picture</h3>
-        {#if $profile.picture}<button onclick={() => cropping = true}><Icon name="crop" />Crop…</button><button onclick={changePicture}>Change…</button><button onclick={() => removePicture(false)}>Remove</button>
-        {:else}<button onclick={changePicture}><Icon name="image" />Choose…</button>{/if}
-      </div>
-      <div class="styles rims" role="group" aria-label="Picture frame" style={tinted}>
-        {#each Object.entries(rims) as [id, name] (id)}
-          <button class="style" class:chosen={$profile.rim === id} aria-label="{name} frame" aria-pressed={$profile.rim === id} onpointerenter={() => trying = id} onpointerleave={() => trying = ""} onfocus={() => trying = id} onblur={() => trying = ""} onclick={() => change({ rim: id as Rim })}>
-            <span class="mini" aria-hidden="true"><PictureFrame rim={id as Rim} moving={trying === id}>{@render who(30)}</PictureFrame></span><small>{name}</small>
-          </button>
-        {/each}
-      </div>
-      <div><h3>Behind your name</h3><SlidingTabs tabs={banners} bind:value={() => scene, dress} label="Behind your name" />
-        {#if scene === "picture"}<button onclick={() => choosePicture(true)}>Change…</button><button onclick={() => removePicture(true)}>Remove</button>{/if}
-      </div>
-      <div><h3>Badges</h3><button onclick={() => showing.set({})}><Icon name="trophy" />Choose which to show…</button></div>
-      <div><h3>Your page</h3>
+      <div><h3>Cards</h3>
         {#each hidden as id (id)}<button class="chip" in:scale={{ start: .8, duration: $still ? 0 : 200 }} onclick={() => show(id)}><Icon name="add" />{parts[id].name}</button>{/each}
         <button onclick={usualTiles}><Icon name="refresh" />Original layout</button>
         <small>Drag a card below to move it. Your changes are saved as you make them.</small>
       </div>
+      <div><h3>Badges</h3><button onclick={() => showing.set({})}><Icon name="trophy" />Choose which to show…</button></div>
     </div>
   {/if}
-
-  <div class="bar"><SlidingTabs tabs={periods} bind:value={$period} label="How far back" /></div>
   {#if failed && !stats}
     <p class="note" role="alert">Couldn’t load your stats. <button onclick={() => retry++}>Retry</button></p>
   {:else if stats}
@@ -263,29 +230,23 @@
             {/if}
           </div>
         </div>
-      {:else}<p class="note">Your page is empty. Choose Customize to add something.</p>{/each}
+      {:else}<p class="note">Your page is empty. Choose Arrange page to add something.</p>{/each}
     </div>
   {/if}
 </div>
-{#if cropping && $profile.picture}<PictureCrop closed={() => cropping = false} />{/if}
+{#if menu === "picture"}<PictureEditor cover={palette} closed={() => menu = ""} />
+{:else if menu === "name"}<NameEditor {title} {covers} {favorite} cover={palette} closed={() => menu = ""} />
+{:else if menu === "banner"}<BannerEditor {title} {covers} {favorite} cover={palette} closed={() => menu = ""} />{/if}
 
 <style>
   .profile { position: relative; isolation: isolate; height: 100%; overflow: hidden auto; container-type: inline-size; scrollbar-gutter: stable; box-sizing: border-box; padding-bottom: 40px; }
   header { position: relative; display: flex; align-items: end; gap: 26px; min-height: clamp(250px, 30cqi, 350px); box-sizing: border-box; padding: 60px var(--gutter) 22px; }
   .banner { position: absolute; inset: 0 0 -46px; z-index: -1; overflow: hidden; mask: linear-gradient(#000 46%, transparent); }
-  .scene { position: absolute; inset: 0; }
-  .scene > img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 40%; }
-  .scene > .soft { scale: 1.25; filter: blur(34px) saturate(1.3) brightness(.8); }
-  .banner::after { content: ""; position: absolute; inset: 0; background: linear-gradient(78deg, color-mix(in srgb, var(--bg) 88%, transparent) 6%, color-mix(in srgb, var(--bg) 34%, transparent) 70%), linear-gradient(transparent 20%, color-mix(in srgb, var(--bg) 82%, transparent) 88%); }
-  .glow { height: 100%; background: radial-gradient(60% 120% at 82% 0, color-mix(in oklab, var(--primary) 78%, var(--bg)), transparent), radial-gradient(50% 110% at 46% 10%, color-mix(in oklab, var(--secondary) 62%, var(--bg)), transparent), radial-gradient(44% 100% at 100% 90%, color-mix(in oklab, var(--accent) 46%, var(--bg)), transparent); }
-  /* A slanted wall of covers that slowly passes by. */
-  .wall { position: absolute; top: 50%; left: 50%; width: max(150cqi, 1300px); display: grid; grid-template-columns: repeat(9, 1fr); gap: 14px; translate: -50% -50%; rotate: -9deg; animation: pass 90s ease-in-out infinite alternate; }
-  .wall span { position: relative; aspect-ratio: 1; border-radius: 12px; overflow: hidden; }
-  .wall span :global(span) { width: 100%; height: 100%; border-radius: 0; }
-  @keyframes pass { from { transform: translateX(5%); } to { transform: translateX(-5%); } }
+  .clear { mask: linear-gradient(#000 68%, transparent); }
+  .sinks { position: absolute; inset: 0; }
   @supports (animation-timeline: scroll()) {
     @media(prefers-reduced-motion: no-preference) {
-      .scene { animation: sink linear both; animation-timeline: scroll(nearest); animation-range: 0 460px; }
+      .sinks { animation: sink linear both; animation-timeline: scroll(nearest); animation-range: 0 460px; }
       @keyframes sink { to { transform: translateY(90px); } }
     }
   }
@@ -293,50 +254,55 @@
   /* The circle has a size of its own. Pictures fill it and never stretch it. */
   .face { position: relative; flex: none; width: clamp(104px, 15cqi, 156px); height: clamp(104px, 15cqi, 156px); }
   .framed { margin: 0 14px 18px 18px; }
-  b { font-size: clamp(38px, 5.6cqi, 58px); font-weight: 860; font-stretch: 116%; letter-spacing: -.05em; }
-  .camera { position: absolute; inset: 0; border-radius: 50%; color: #fff; background: #0000008c; opacity: 0; }
-  .face:hover .camera, .camera:focus-visible { opacity: 1; }
-  .camera:hover:enabled { color: #fff; background: #000000ab; }
-  .camera :global(svg) { width: 34px; height: 34px; }
+  /* Pencils stay out of sight until the pointer or the keyboard gets there. */
+  .over, .pencil { opacity: 0; transition: opacity .18s, background-color .18s, transform .35s var(--spring); }
+  .over { position: absolute; inset: 0; border-radius: 50%; }
+  .over, .over:hover:enabled { color: #fff; background: #0000008c; }
+  .over :global(svg) { width: 32px; height: 32px; }
+  .pencil { display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0; border-radius: 50%; backdrop-filter: blur(14px); }
+  .pencil, .pencil:hover:enabled { color: var(--text); background: color-mix(in srgb, var(--bg) 72%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 26%, transparent); }
+  .pencil:hover:enabled { background: var(--text); color: var(--bg); }
+  .behind { position: absolute; top: 20px; right: var(--gutter); width: 46px; height: 46px; }
+  .face:hover .over, .title:hover .pencil, header:hover:not(:has(:is(.face, .words):hover)) .behind, :is(.over, .pencil):focus-visible { opacity: 1; }
+  @media(hover: none) { .pencil { opacity: 1; } }
 
   .words { flex: 1; min-width: 0; padding-bottom: 4px; }
-  h1 { font-size: clamp(32px, 6cqi, 68px); font-weight: 860; letter-spacing: -.045em; line-height: 1; }
-  .about { margin: 6px 0 0; font-size: 16px; line-height: 1.4; color: var(--text); overflow-wrap: anywhere; }
+  .title { --end: 54px; position: relative; display: flex; align-items: center; gap: 14px; font-size: clamp(32px, 6cqi, 68px); font-weight: 860; letter-spacing: -.045em; line-height: 1; }
+  h1 { flex: 0 1 auto; min-width: 0; max-width: calc(100% - var(--end)); font: inherit; letter-spacing: inherit; }
+  .unnamed h1 { opacity: .45; }
+  .typing { position: absolute; inset: 0 var(--end) 0 0; display: flex; align-items: center; pointer-events: none; }
+  /* Exactly over the letters that are drawn. */
+  .typing textarea { flex: 0 1 auto; field-sizing: content; width: auto; min-width: 1em; max-width: 100%; max-height: 100%; box-sizing: content-box; padding: 0 0 .1em; border: 0; border-radius: 6px; resize: none; overflow: hidden; pointer-events: auto; cursor: text;
+    background: none; color: transparent; caret-color: var(--text); font: inherit; font-stretch: inherit; letter-spacing: inherit; overflow-wrap: anywhere; transition: background-color .18s, box-shadow .18s; }
+  .typing textarea::placeholder { color: transparent; }
+  .typing textarea::selection { color: transparent; background: color-mix(in srgb, var(--primary) 46%, transparent); }
+  .typing textarea:is(:hover, :focus) { background: color-mix(in srgb, var(--text) 8%, transparent); box-shadow: 0 0 0 8px color-mix(in srgb, var(--text) 8%, transparent); }
+  .typing textarea:focus { outline: none; box-shadow: 0 0 0 8px color-mix(in srgb, var(--text) 8%, transparent), 0 0 0 9.5px color-mix(in srgb, var(--text) 62%, transparent); }
+  .about { display: block; field-sizing: content; width: auto; min-width: 12em; max-width: 100%; margin: 6px 0 0; padding: 0; border: 0; border-radius: 4px; resize: none; overflow: hidden; background: none; font-size: 16px; font-weight: 500; line-height: 1.4; color: var(--text); overflow-wrap: anywhere; cursor: text; }
+  .about:is(:hover, :focus) { background: color-mix(in srgb, var(--text) 8%, transparent); box-shadow: 0 0 0 5px color-mix(in srgb, var(--text) 8%, transparent); }
+  .about:focus { outline: none; box-shadow: 0 0 0 5px color-mix(in srgb, var(--text) 8%, transparent), 0 0 0 6.5px color-mix(in srgb, var(--text) 62%, transparent); }
+  /* Takes no room, so nothing makes way for a button that is out of sight. */
+  .later { display: flex; width: 0; white-space: nowrap; }
+  .add { position: relative; z-index: 1; flex: none; gap: 5px; margin: -4px 0; padding: 4px 12px 4px 8px; border-radius: 99px; color: var(--text); opacity: 0; }
+  .add :global(svg) { width: 16px; height: 16px; }
+  .words:hover .add, .add:focus-visible { opacity: 1; }
+  .add:hover:enabled { background: color-mix(in srgb, var(--text) 18%, transparent); }
   .facts { display: flex; flex-wrap: wrap; gap: 0 8px; margin: 7px 0 0; min-height: 22px; font-size: 15px; font-weight: 540; color: color-mix(in srgb, var(--text) 82%, transparent); }
   .gems { display: flex; flex-wrap: wrap; gap: 2px; margin: 10px 0 0 -5px; padding: 0; list-style: none; }
   .gems button { padding: 4px 5px; border-radius: 12px; }
   .gems button:hover:enabled { background: none; transform: translateY(-3px) scale(1.08); }
-  .customize { flex: none; margin-bottom: 6px; min-height: 44px; padding: 0 20px 0 16px; border-radius: 99px; font-weight: 700; color: var(--text); background: color-mix(in srgb, var(--text) 15%, transparent); backdrop-filter: blur(14px); }
-  .customize:hover:enabled { background: color-mix(in srgb, var(--text) 25%, transparent); }
-  .customize[aria-pressed=true], .customize[aria-pressed=true]:hover:enabled { background: var(--accent); color: var(--on-accent); }
-
-  .tools { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin: 4px var(--gutter) 6px; padding: 20px 20px 18px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
-  .tools > div:not(.fields, .styles) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-height: 40px; }
-  .fields { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 14px; }
-  .field { font-size: 14px; font-weight: 600; color: var(--text); }
-  h3 { width: 132px; font-size: 14px; font-stretch: 100%; font-weight: 640; letter-spacing: 0; }
-  .tools button:not(.chip, .style) { padding: 8px 14px; border-radius: 99px; }
-  .styles { display: grid; grid-template-columns: repeat(auto-fill, minmax(134px, 1fr)); gap: 8px; margin-bottom: 8px; }
-  .rims { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
-  .style { display: grid; grid-template-rows: 1fr auto; justify-items: center; gap: 8px; min-width: 0; height: 88px; padding: 10px 8px 9px; border-radius: 14px; overflow: hidden; background: var(--field); }
-  .style small { font-size: 13px; font-weight: 580; }
-  .style.chosen { box-shadow: inset 0 0 0 2px var(--text); }
-  .style.chosen small { color: var(--text); }
-  .sample { display: grid; align-items: center; min-width: 0; max-width: 100%; color: var(--text); font-weight: 860; letter-spacing: -.045em; line-height: 1; white-space: nowrap; }
-  .rims .style { height: 128px; }
-  .mini { position: relative; align-self: center; width: 58px; height: 58px; margin: 12px; color: var(--text); }
-  .mini b { font-size: 22px; }
-  .slide { display: flex; align-items: center; gap: 12px; margin-left: 10px; font-size: 14px; color: var(--muted); }
-  .slide input { width: 120px; }
-  .dyes { display: flex; gap: 6px; }
-  .dyes input { width: 44px; height: 36px; padding: 0; border: 0; border-radius: 10px; background: none; cursor: pointer; }
-  .dyes input::-webkit-color-swatch-wrapper { padding: 0; }
-  .dyes input::-webkit-color-swatch { border: 2px solid var(--line); border-radius: 10px; }
+  .tools { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin: 0 var(--gutter) 18px; padding: 20px 20px 18px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
+  .tools > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-height: 40px; }
+  h3 { width: 76px; font-size: 14px; font-stretch: 100%; font-weight: 640; letter-spacing: 0; }
+  .tools button:not(.chip) { padding: 8px 14px; border-radius: 99px; }
   .chip { gap: 6px; padding: 7px 15px 7px 10px; border-radius: 99px; border: 1px solid color-mix(in srgb, var(--text) 20%, transparent); color: var(--text); }
-  .tools :is(.chip, div > button:not(.style)) :global(svg) { width: 16px; height: 16px; }
+  .tools button :global(svg) { width: 16px; height: 16px; }
   .tools > div > small { color: var(--muted); font-size: 13px; }
 
-  .bar { padding: 12px var(--gutter) 18px; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 12px var(--gutter) 18px; }
+  .arrange { flex: none; min-height: 44px; padding: 0 20px 0 16px; border-radius: 99px; font-weight: 640; color: var(--text); background: var(--field); }
+  .arrange:hover:enabled { background: var(--raised); }
+  .arrange[aria-pressed=true], .arrange[aria-pressed=true]:hover:enabled { background: var(--accent); color: var(--on-accent); }
   .note { margin: 0 var(--gutter) 18px; color: var(--muted); }
   .grid { position: relative; display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); grid-auto-rows: 34px; grid-auto-flow: dense; gap: 16px; margin: 0 var(--gutter); }
   .grid .note { grid-column: 1 / -1; margin: 0; }
@@ -356,10 +322,10 @@
   @container (max-width: 560px) {
     header { flex-wrap: wrap; gap: 16px 18px; padding-top: 34px; }
     .framed { margin-top: 14px; }
-    .fields { grid-template-columns: minmax(0, 1fr); }
     h3 { width: 100%; }
     .words { flex-basis: 100%; order: 3; }
-    .customize { margin-left: auto; }
+    .later { width: auto; }
+    .arrange { padding: 0 13px; }
+    .arrange span { display: none; }
   }
-  @media(prefers-reduced-motion: reduce) { .wall { animation: none; } }
 </style>

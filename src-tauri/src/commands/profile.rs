@@ -2,7 +2,7 @@ use super::{AppHandle, CommandError, Library, Manager, songs::ask_picture, songs
 use crate::services::library::{
     artwork::Artwork,
     badges::Badges,
-    profile::{Profile, Span, Stats},
+    profile::{Profile, RecentPicture, Span, Stats},
     recap::Recap,
 };
 
@@ -48,6 +48,31 @@ pub async fn pick_profile_picture(app: AppHandle, banner: bool) -> Result<bool, 
 #[tauri::command]
 pub async fn forget_profile_picture(app: AppHandle, banner: bool) -> Result<(), CommandError> {
     work(move || Ok(app.state::<Library>().set_profile_picture(banner, None)?)).await
+}
+
+/// Pictures used before, the latest first.
+#[tauri::command]
+pub async fn get_recent_pictures(
+    app: AppHandle,
+    banner: bool,
+) -> Result<Vec<RecentPicture>, CommandError> {
+    work(move || {
+        Ok(app
+            .state::<Library>()
+            .recent_pictures(banner, &app.state::<Artwork>())?)
+    })
+    .await
+}
+
+/// Puts one of them back in its place.
+#[tauri::command]
+pub async fn use_recent_picture(app: AppHandle, id: u32) -> Result<(), CommandError> {
+    work(move || Ok(app.state::<Library>().use_recent_picture(id)?)).await
+}
+
+#[tauri::command]
+pub async fn forget_recent_picture(app: AppHandle, id: u32) -> Result<(), CommandError> {
+    work(move || Ok(app.state::<Library>().forget_recent_picture(id)?)).await
 }
 
 #[tauri::command]

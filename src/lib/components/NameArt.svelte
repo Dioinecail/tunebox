@@ -17,7 +17,7 @@
 
 <script lang="ts">
   import { stamp, rgb } from "../glsl";
-  import { carve, effects, ROOM, shapes, type Carved, type Effect, type Shape } from "../letters";
+  import { carve, effects, ROOM, setting, shapes, type Carved, type Effect, type Shape } from "../letters";
   import { still } from "../motion";
   import { look } from "../theme";
 
@@ -62,8 +62,8 @@
     const font = `${style.fontWeight} ${em}px ${style.fontFamily}`;
     const pen = document.createElement("canvas").getContext("2d")!;
     pen.font = font;
-    pen.fontStretch = shapes[shape][1];
-    const rise = pen.measureText("H").fontBoundingBoxAscent;
+    pen.fontStretch = shapes[shape].step as CanvasFontStretch;
+    const { fontBoundingBoxAscent: rise, actualBoundingBoxAscent: tall } = pen.measureText("H");
     const range = document.createRange();
     const lines: { text: string; x: number; y: number }[] = [];
     let at = 0;
@@ -80,7 +80,7 @@
     const shown = lines.filter(line => line.text.trim() && line.y - em * ROOM < node.offsetHeight + em * .1);
     if (!shown.length) return;
     return {
-      lines: shown.map(line => ({ ...line, text: line.text.trimEnd() })), em, font, stretch: shapes[shape][1], spacing: style.letterSpacing === "normal" ? "0px" : style.letterSpacing,
+      lines: shown.map(line => ({ ...line, text: line.text.trimEnd() })), em, font, tall: tall / em || .69, stretch: shapes[shape].step, spacing: style.letterSpacing === "normal" ? "0px" : style.letterSpacing,
       line: shown[1] ? shown[1].y - shown[0].y : em * 1.2, width: node.offsetWidth + em * ROOM * 2, height: node.offsetHeight + em * ROOM * 2,
       scale: Math.min(2, devicePixelRatio * Math.max(1, zoom))
     };
@@ -95,6 +95,14 @@
     const view = new IntersectionObserver(entries => visible = entries.at(-1)!.isIntersecting);
     view.observe(node);
     return () => { size.disconnect(); view.disconnect(); };
+  });
+  // A font is only read once something is written in it, and canvases don't wait.
+  $effect(() => {
+    const { family } = shapes[shape];
+    if (!family) return;
+    let live = true;
+    void document.fonts.load(`40px "${family}"`, text).then(() => { if (live) ready++; }, () => { /* The usual letters do. */ });
+    return () => { live = false; };
   });
   $effect(() => {
     void [ready, text, shape, weight, density];
@@ -115,8 +123,9 @@
     return () => { live = false; };
   });
 
-  function themed() {
-    const style = getComputedStyle(document.documentElement);
+  function themed(node: Element) {
+    // A preview can wear another theme than the app.
+    const style = getComputedStyle(node.closest("[data-theme]") ?? document.documentElement);
     const color = (name: string) => style.getPropertyValue(name).trim();
     return { inks: color("--inks").split(/\s+/), text: color("--text"), dark: color("color-scheme") !== "light" };
   }
@@ -124,7 +133,7 @@
     void $look;
     const [set, node] = [carved, canvas];
     if (!set || !node || !visible) return;
-    const theme = themed();
+    const theme = themed(node);
     // Without a cover there are still the colors of the theme.
     const { source } = effects[finish === "cover" && !skin ? "aurora" : finish];
     node.width = set.width;
@@ -159,7 +168,7 @@
 </script>
 
 <svelte:window bind:devicePixelRatio={null, value => density = value ?? 1} />
-<span class="art" style:font-stretch={shapes[shape][2]} style:letter-spacing={shapes[shape][3]} style:font-weight={weight}><span class="words" class:drawn={art && drawn} bind:this={words}>{text}</span>{#if art}<canvas bind:this={canvas} class:drawn style:inset="{-ROOM}em" aria-hidden="true"></canvas>{/if}</span>
+<span class="art" style={setting(shape, weight)} style:color={art ? undefined : inks?.[0]}><span class="words" class:drawn={art && drawn} bind:this={words}>{text}</span>{#if art}<canvas bind:this={canvas} class:drawn style:inset="{-ROOM}em" aria-hidden="true"></canvas>{/if}</span>
 
 <style>
   .art { position: relative; display: block; width: fit-content; max-width: 100%; }

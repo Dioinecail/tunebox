@@ -81,7 +81,79 @@ vec4 paint(vec2 p, vec2 q, float a, float d) {
 }`;
 
 export const effects = {
-  plain: { name: "Plain", source: "" },
+  plain: { name: "Solid", source: "" },
+  gradient: { name: "Gradient", source: shader(`
+vec4 paint(vec2 p, vec2 q, float a, float d) {
+  float t = p.x / size.x * 1.5 - .25 + .1 * sin(q.y * 1.6 + time * .5) + .09 * sin(time * .37) + gaze.x * .08;
+  return solid(ramp(t), a);
+}`) },
+  neon: { name: "Neon", source: shader(`
+vec4 paint(vec2 p, vec2 q, float a, float d) {
+  vec3 tint = mix(inks[1], inks[0], smoothstep(.2, .8, p.x / size.x + .12 * sin(q.y * 2. + time * .3)));
+  float hum = .93 + .05 * sin(time * 2.1) + .02 * sin(time * 5.3);
+  float away = abs(d - .034);
+  float core = smoothstep(.022, .008, away), glow = exp(-away * 17.) * hum;
+  float spill = exp(-max(0., .034 - d) * 5.5) * smoothstep(-.46, -.05, d) * .42 * hum;
+  vec3 c = mix(tint * 1.1, vec3(1), core * mix(.12, .8, dark));
+  float alpha = clamp(max(core, max(glow * .8, spill)) + a * .1, 0., 1.);
+  // By day the glass itself has to show.
+  vec3 glass = mix(tint * .6, pale(tint, .5), smoothstep(.013, .003, away));
+  float tube = max(smoothstep(.034, .022, away), max(glow * .4, spill * .7) + a * .2);
+  return mix(solid(glass, tube), solid(c, alpha), dark);
+}`) },
+  toon: { name: "Toon", source: shader(`
+vec4 paint(vec2 p, vec2 q, float a, float d) {
+  // Two flat tones, a hard shine, a dark outline and a shadow in the second color.
+  vec2 n = lean(p);
+  float v = level(p) + .035 * sin(q.x * 3.4 + time * 1.1);
+  vec3 c = mix(pale(inks[0], .5), inks[0], smoothstep(-.012, .012, v - .47));
+  c = mix(c, vec3(1), smoothstep(.62, .68, dot(n, vec2(.5, .84))) * step(v, .5) * .85);
+  vec3 line = mix(inks[1] * .3, inks[1] * .22, dark);
+  vec2 drop = p - vec2(.045, .06 + .012 * sin(time * 1.3)) * em;
+  vec4 outline = solid(line, smoothstep(-.058, -.044, d));
+  vec4 shadow = solid(inks[1], smoothstep(-.058, -.044, inside(drop)));
+  return over(over(solid(c, a), outline), shadow);
+}`) },
+  pop: { name: "Pop", source: shader(`
+vec4 paint(vec2 p, vec2 q, float a, float d) {
+  // The letters stand on colored blocks that sway a little.
+  float deep = .13 + .022 * sin(time * 1.5 - q.x * .9);
+  vec2 way = normalize(vec2(.5 + gaze.x * .5 + .16 * sin(time * .6), 1.)) * deep * em;
+  float side = 0., far = 0.;
+  for (int i = 1; i <= 18; i++) {
+    float k = float(i) / 18., s = letter(p - way * k);
+    if (s > side) { side = s; far = k; }
+  }
+  vec3 block = mix(inks[0], inks[1], smoothstep(.45, .55, far));
+  vec3 seam = block * mix(.62, .5, dark);
+  return over(solid(text, a), solid(mix(block, seam, smoothstep(.02, .0, abs(d + .012)) * .8), side));
+}`) },
+  gummy: { name: "Gummy", source: shader(`
+vec4 paint(vec2 p, vec2 q, float a, float d) {
+  vec2 n = lean(p);
+  float t = p.x / size.x * 2.6 + .35 * sin(q.y * 1.7 + time * .45) + time * .06 + gaze.x * .15;
+  vec3 c = pale(ramp(1. - abs(fract(t * .5) * 2. - 1.)), .24);
+  // Light passes through the soft edges and bounces off the wet top.
+  c = mix(c * .8, c, smoothstep(.0, .085, d));
+  c += pale(c, .4) * .3 * smoothstep(-.1, -.75, n.y) * smoothstep(.1, .02, d);
+  float wet = smoothstep(.55, .85, dot(n, vec2(.42, .9))) * smoothstep(.012, .03, d);
+  c = mix(c, vec3(1), wet * .82);
+  return over(solid(c, a), solid(c, exp(min(d, 0.) * 15.) * .3 * smoothstep(-.35, -.05, d)));
+}`) },
+  prism: { name: "Prism", source: shader(`
+vec4 paint(vec2 p, vec2 q, float a, float d) {
+  vec2 n = lean(p);
+  // Each facet bends the rainbow by another amount.
+  vec2 w = turn(.62) * q * 1.9;
+  float facet = hash(floor(w + .5 * floor(w.yx)));
+  float t = q.x * .17 + q.y * .22 + (facet - .5) * .3 + n.x * .12 + time * .07 + gaze.x * .3;
+  vec3 light = .56 + .46 * cos(6.28318 * (t + vec3(0., .33, .67)));
+  vec3 c = made(light, ramp(1. - abs(fract(t) * 2. - 1.)));
+  c = mix(c * .74, pale(c, .35), dark);
+  c += .4 * pow(max(0., sin(t * 9. + facet * 6. + time * .6)), 12.);
+  c = mix(pale(c, .75), c, smoothstep(.0, .022, d));
+  return solid(c, a);
+}`) },
   aurora: { name: "Aurora", source: shader(`
 vec4 paint(vec2 p, vec2 q, float a, float d) {
   vec2 w = q * vec2(.55, 1.1) + gaze * .16;
@@ -147,20 +219,6 @@ vec4 paint(vec2 p, vec2 q, float a, float d) {
   c = mix(c, mix(inks[0], vec3(1), .62), rim * dark * .9);
   vec3 halo = ramp(p.x / size.x);
   return over(solid(c, a), solid(halo, exp(min(d, 0.) * 11.) * .5 * smoothstep(-.4, -.1, d)));
-}`) },
-  neon: { name: "Neon", source: shader(`
-vec4 paint(vec2 p, vec2 q, float a, float d) {
-  vec3 tint = mix(inks[1], inks[0], smoothstep(.2, .8, p.x / size.x + .12 * sin(q.y * 2. + time * .3)));
-  float hum = .93 + .05 * sin(time * 2.1) + .02 * sin(time * 5.3);
-  float away = abs(d - .034);
-  float core = smoothstep(.022, .008, away), glow = exp(-away * 17.) * hum;
-  float spill = exp(-max(0., .034 - d) * 5.5) * smoothstep(-.46, -.05, d) * .42 * hum;
-  vec3 c = mix(tint * 1.1, vec3(1), core * mix(.12, .8, dark));
-  float alpha = clamp(max(core, max(glow * .8, spill)) + a * .1, 0., 1.);
-  // By day the glass itself has to show.
-  vec3 glass = mix(tint * .6, pale(tint, .5), smoothstep(.013, .003, away));
-  float tube = max(smoothstep(.034, .022, away), max(glow * .4, spill * .7) + a * .2);
-  return mix(solid(glass, tube), solid(c, alpha), dark);
 }`) },
   tide: { name: "Tide", source: shader(`
 vec4 paint(vec2 p, vec2 q, float a, float d) {
@@ -280,7 +338,7 @@ vec4 paint(vec2 p, vec2 q, float a, float d) {
   c = mix(c, inks[0], .22 * step(.01, abs(slip)));
   return solid(c, alpha);
 }`) },
-  cover: { name: "Album cover", source: shader(`
+  cover: { name: "Cover art", source: shader(`
 vec3 art(vec2 at) { return texture(cover, abs(fract(at * .5) * 2. - 1.)).rgb; }
 vec4 paint(vec2 p, vec2 q, float a, float d) {
   vec2 n = lean(p);
@@ -298,9 +356,43 @@ vec4 paint(vec2 p, vec2 q, float a, float d) {
 export type Effect = keyof typeof effects;
 export const isEffect = (value: unknown): value is Effect => typeof value === "string" && Object.hasOwn(effects, value);
 
-/** How wide the letters are drawn. Canvases only know these steps, which the
- *  font has at 125, 100 and 62.5 percent. */
-export const shapes = { wide: ["Wide", "expanded", "125%", "-.045em"], normal: ["Regular", "normal", "100%", "-.03em"], tall: ["Tall", "extra-condensed", "62.5%", "0em"] } as const;
+type Face = {
+  name: string;
+  /** Soulgem's own font without one. */
+  family?: string;
+  /** How wide the letters are. Canvases only know the steps, which that font
+   *  has at 125, 100 and 62.5 percent. */
+  step: string; width: string; spacing: string;
+  /** From the lightest to the heaviest. */
+  weights: readonly [number, number];
+  /** Some fonts look smaller or larger than others at the same size, and some
+   *  reach further up and down. */
+  size?: number; line?: number;
+};
+const own = (name: string, step: string, width: string, spacing: string): Face => ({ name, step, width, spacing, weights: [300, 900] });
+const face = (name: string, family: string, weights: Face["weights"], rest: { spacing?: string; size?: number; line?: number } = {}): Face =>
+  ({ name, family, step: "normal", width: "100%", spacing: "0em", line: 1.2, weights, ...rest });
+/** What a name can be written in. */
+export const shapes = {
+  wide: own("Wide", "expanded", "125%", "-.045em"), normal: own("Regular", "normal", "100%", "-.03em"), tall: own("Tall", "extra-condensed", "62.5%", "0em"),
+  round: face("Round", "Fredoka Variable", [300, 700], { spacing: "-.01em", size: 1.04 }),
+  bubble: face("Bubble", "Cherry Bomb One", [400, 400], { line: 1.25 }),
+  comic: face("Comic", "Bangers", [400, 400], { spacing: ".02em", size: 1.12, line: 1.15 }),
+  loop: face("Loop", "MuseoModerno Variable", [100, 900], { spacing: "-.03em", line: 1.3 }),
+  pixel: face("Pixel", "Pixelify Sans Variable", [400, 700], { size: 1.06 }),
+  serif: face("Serif", "Playfair Display Variable", [400, 900], { spacing: "-.015em", line: 1.25 }),
+  gothic: face("Gothic", "Grenze Gotisch Variable", [100, 900], { size: 1.24, line: 1.15 }),
+  tech: face("Tech", "Orbitron Variable", [400, 900], { spacing: "-.01em", size: .88, line: 1.15 }),
+  marker: face("Marker", "Permanent Marker", [400, 400], { spacing: "-.01em", line: 1.3 })
+} satisfies Record<string, Face> as Record<"wide" | "normal" | "tall" | "round" | "bubble" | "comic" | "loop" | "pixel" | "serif" | "gothic" | "tech" | "marker", Face>;
+/** How the letters of a font are set, as styles of the element around them. */
+export function setting(shape: Shape, weight?: number) {
+  const { family, width, spacing, weights, size, line } = shapes[shape];
+  return [
+    family && `font-family:"${family}",var(--font)`, `font-stretch:${width}`, `letter-spacing:${spacing}`, size && `font-size:${size}em`, line && `line-height:${line}`,
+    weight !== undefined && `font-weight:${Math.max(weights[0], Math.min(weights[1], weight))}`
+  ].filter(Boolean).join(";");
+}
 export type Shape = keyof typeof shapes;
 export const isShape = (value: unknown): value is Shape => typeof value === "string" && Object.hasOwn(shapes, value);
 
@@ -308,7 +400,7 @@ export const isShape = (value: unknown): value is Shape => typeof value === "str
 export const ROOM = .5;
 
 type Line = { text: string; x: number; y: number };
-export type Script = { lines: Line[]; em: number; line: number; width: number; height: number; scale: number; font: string; stretch: string; spacing: string };
+export type Script = { lines: Line[]; em: number; line: number; width: number; height: number; scale: number; font: string; stretch: string; spacing: string; /** How high its capitals are, in em. */ tall: number };
 
 const FAR = 1e20;
 /** The squared distance to the nearest marked point along one row or column. */
@@ -394,7 +486,7 @@ export function carve(script: Script) {
     width: canvas.width, height: canvas.height,
     values: {
       mask, field, size: [canvas.width, canvas.height], em: script.em * script.scale,
-      first: script.lines[0].y * script.scale, line: script.line * script.scale, count: script.lines.length, tall: script.em * .69 * script.scale
+      first: script.lines[0].y * script.scale, line: script.line * script.scale, count: script.lines.length, tall: script.em * script.tall * script.scale
     },
     alive: () => !gl.isContextLost(),
     destroy() { gl.deleteTexture(mask); gl.deleteTexture(field); }

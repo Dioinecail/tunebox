@@ -15,6 +15,15 @@
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource-variable/fredoka": "^6.0.0",
+    "@fontsource-variable/grenze-gotisch": "^6.0.0",
+    "@fontsource-variable/museomoderno": "^6.0.0",
+    "@fontsource-variable/orbitron": "^6.0.0",
+    "@fontsource-variable/pixelify-sans": "^6.0.0",
+    "@fontsource-variable/playfair-display": "^6.0.0",
+    "@fontsource/bangers": "^6.0.0",
+    "@fontsource/cherry-bomb-one": "^6.0.0",
+    "@fontsource/permanent-marker": "^6.0.0",
     "@tauri-apps/api": "^2.0.0"
   },
   "devDependencies": {
