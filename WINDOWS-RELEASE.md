@@ -1,6 +1,6 @@
-# Soulgem 1.1.2 — Windows release notes
+# Soulgem 1.2.0 — Windows release notes
 
-Run `src-tauri\target\release\bundle\nsis\Soulgem_1.1.2_x64-setup.exe`
+Run `src-tauri\target\release\bundle\nsis\Soulgem_1.2.0_x64-setup.exe`
 as the current user. The installer downloads the WebView2 bootstrapper if
 the runtime is missing. Allow network access for that step. The local build
 is unsigned and Windows may display a warning. The installer registers
