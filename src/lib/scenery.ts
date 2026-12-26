@@ -1,5 +1,7 @@
 // Abstract pictures to put behind a name. They are painted here instead of
 // being kept as files, so they stay sharp at any size and can move a little.
+// Each one follows a wallpaper by someone else: "after" names the artist, and
+// the README links to the pictures and lists the ones still without a name.
 import { TOOLS } from "./glsl";
 
 // Every picture is 2 wide and about 1.1 high, with 0,0 at the upper left.
@@ -65,11 +67,11 @@ void main() {
   result = vec4(clamp(c + (speck(gl_FragCoord.xy) - .5) / 90., 0., 1.), 1);
 }`;
 
-type Painting = { name: string; /** What stays in view in something wide, down the picture. */ middle: number; /** How much of its height at least, 0 to never squeeze it. */ least: number;
+type Painting = { name: string; /** Who made the picture it follows, if known. */ after?: string; /** What stays in view in something wide, down the picture. */ middle: number; /** How much of its height at least, 0 to never squeeze it. */ least: number;
   /** Mirrored, so that the best of it is not behind the name. */ turned?: boolean; /** Shown until it is painted. */ plain: string; paint: string };
 const paintings = {
   // A sheet of colored glass that swings from cold to warm above a wet floor.
-  silk: { name: "Silk", middle: 600, least: 860, plain: "#0b1220", paint: `
+  silk: { name: "Silk", after: "xebelion on ArtStation", middle: 600, least: 860, plain: "#0b1220", paint: `
 vec3 paint(vec2 p) {
   float wet = on(p.y - .945);
   if (p.y > .945) p.y = 1.89 - p.y;
@@ -166,7 +168,7 @@ vec3 paint(vec2 p) {
 }` },
 
   // Rows of square glass tubes that go off into the mist.
-  glass: { name: "Glass", middle: 440, least: 0, plain: "#5c5c5c", paint: `
+  glass: { name: "Glass", after: "Thorium on Unsplash", middle: 440, least: 0, plain: "#5c5c5c", paint: `
 vec3 paint(vec2 p) {
   float murk = fbm(p * vec2(3., 5.) + 2.);
   float sky = mix(.36, .62, smoothstep(0., 1.1, p.x + .3 * p.y)) * (.92 + .16 * murk);
@@ -234,7 +236,7 @@ vec3 paint(vec2 p) {
 }` },
 
   // Broad bands that loop over each other, lit from within.
-  ribbons: { name: "Ribbons", middle: 640, least: 1000, plain: "#0a2424", paint: `
+  ribbons: { name: "Ribbons", after: "Martin Martz on Unsplash", middle: 640, least: 1000, plain: "#0a2424", paint: `
 vec3 paint(vec2 p) {
   p = flow(p, 1.);
   vec3 c = ${tone("#010509")} + ${tone("#0f3234")} * (glow(p, vec2(1.15, .38), vec2(.36, .4)) + glow(p, vec2(1.62, .18), vec2(.3, .5)) * .8);
@@ -276,7 +278,7 @@ vec3 paint(vec2 p) {
 }` },
 
   // Dark cubes with cold light behind them.
-  prisms: { name: "Prisms", middle: 520, least: 800, plain: "#07202a", paint: `
+  prisms: { name: "Prisms", after: "Pawel Czerwinski on Unsplash", middle: 520, least: 800, plain: "#07202a", paint: `
 vec3 paint(vec2 p) {
   float sway = .5 + .5 * sin(time * .3);
   vec3 teal = ${tone("#1c7f96")}, pale = ${tone("#7cc0ce")};
@@ -317,7 +319,7 @@ vec3 paint(vec2 p) {
 }` },
 
   // Low light over sand.
-  dunes: { name: "Dunes", turned: true, middle: 560, least: 860, plain: "#1c1916", paint: `
+  dunes: { name: "Dunes", after: "Martin Martz on Unsplash", turned: true, middle: 560, least: 860, plain: "#1c1916", paint: `
 vec3 paint(vec2 p) {
   p = flow(p, 3.);
   vec3 c = ${tone("#0a0a07")};
@@ -459,7 +461,7 @@ vec3 paint(vec2 p) {
 }` },
 
   // Folds of black paper around a copper lining.
-  copper: { name: "Copper", turned: true, middle: 510, least: 980, plain: "#141110", paint: `
+  copper: { name: "Copper", after: "Philip Oroni on Unsplash", turned: true, middle: 510, least: 980, plain: "#141110", paint: `
 vec3 paint(vec2 p) {
   p = flow(p, 6.);
   vec3 c = ${tone("#131313")};
@@ -562,7 +564,7 @@ vec3 paint(vec2 p) {
 }` },
 
   // Panes of frosted light that meet at a corner.
-  facets: { name: "Facets", turned: true, middle: 660, least: 860, plain: "#7c7a8c", paint: `
+  facets: { name: "Facets", after: "Hk3ToN", turned: true, middle: 660, least: 860, plain: "#7c7a8c", paint: `
 vec3 paint(vec2 p) {
   p += .008 * vec2(sin(time * .2), cos(time * .17));
   float breath = .5 + .5 * sin(time * .4);
@@ -604,6 +606,8 @@ export type Scene = keyof typeof paintings;
 const scenes: Record<Scene, Painting> = paintings;
 export const scenery = (Object.keys(scenes) as Scene[]).map(id => [id, scenes[id].name] as const);
 export const isScene = (id: string): id is Scene => Object.hasOwn(scenes, id);
+/** Who made the picture it follows. Some artists are still unknown. */
+export const afterOf = (id: Scene) => scenes[id].after;
 export const plainOf = (id: Scene) => scenes[id].plain;
 export const sourceOf = (id: Scene) => HEAD + scenes[id].paint + MAIN;
 /** The part of a picture that fills a space. Something very wide squeezes it a

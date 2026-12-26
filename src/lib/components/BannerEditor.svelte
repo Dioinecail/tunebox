@@ -1,7 +1,7 @@
 <script lang="ts">
   import { pan } from "../pan";
   import { banners, change, dyed, inksOf, MIDDLE, placeBanner, profile, type Banner } from "../profile";
-  import { isScene, scenery, type Scene } from "../scenery";
+  import { afterOf, isScene, scenery, type Scene } from "../scenery";
   import BannerScene from "./BannerScene.svelte";
   import Face from "./Face.svelte";
   import Icon from "./Icon.svelte";
@@ -85,7 +85,7 @@
     {#if mine}
       <Icon name="image" /><input class="slider" type="range" min="0" max="1" step=".001" aria-label="Zoom" disabled={!ready} value={Math.log($profile.spot.zoom) / Math.log(MOST)} style:--fill="{Math.log($profile.spot.zoom) / Math.log(MOST) * 100}%" oninput={e => hands.zoom(MOST ** Number(e.currentTarget.value) / $profile.spot.zoom, 0, 0)} /><Icon name="search" />
       <button disabled={!ready || $profile.spot.zoom === 1 && $profile.spot.x === MIDDLE.x && $profile.spot.y === MIDDLE.y} onclick={() => placeBanner(MIDDLE)}>Center</button>
-    {:else if isScene($profile.banner)}Has colors of its own, and drifts slowly.
+    {:else if isScene($profile.banner)}{afterOf($profile.banner) ? `Drifts slowly. Based on a picture by ${afterOf($profile.banner)}.` : "Drifts slowly. Based on a wallpaper whose artist we couldn’t find."}
     {:else}{about[$profile.banner as keyof typeof about] ?? about.covers}{/if}
   </div>
 

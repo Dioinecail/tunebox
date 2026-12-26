@@ -162,6 +162,7 @@ h2 span { display: block; }
 
 footer { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 40px; padding: 40px var(--side); color: var(--muted); font-size: 15px; }
 footer .brand { color: var(--text); }
+footer p { flex: 1 1 24em; max-width: 66ch; }
 footer nav { margin-left: auto; }
 
 /* The page's player. */
