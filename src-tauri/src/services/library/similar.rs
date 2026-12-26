@@ -244,12 +244,21 @@ impl Shelf {
         let mut chosen = Vec::new();
         let mut artists: HashMap<&str, usize> = HashMap::from([(&*self.songs[lead].artist, 1)]);
         let mut albums: HashMap<&str, usize> = HashMap::new();
-        for limit in [3, 5, 9, LENGTH] {
+        // Before songs that hardly fit, take more from the artists who do.
+        for (limit, fit) in [
+            (3, 0.6),
+            (5, 0.6),
+            (3, 0.5),
+            (5, 0.5),
+            (9, 0.5),
+            (LENGTH, 0.5),
+        ] {
             ranked.retain(|&i| {
                 let song = &self.songs[i];
                 let by = artists.entry(&song.artist).or_default();
                 let on = albums.entry(&song.album).or_default();
                 let full = chosen.len() + 1 >= LENGTH
+                    || scores[i] < best * fit
                     || *by >= limit
                     || (*on >= limit && !song.album.is_empty());
                 if !full {
@@ -766,10 +775,14 @@ mod tests {
         assert_eq!(together, 5);
         assert!(lib.mix(&[999], Duration::ZERO).unwrap().is_empty());
         assert!(lib.mix(&[], Duration::ZERO).unwrap().is_empty());
-        // A whole genre as the start of a mix.
+        // A whole genre as the start of a mix. It has enough songs of its own,
+        // even though that takes more than three by some artists.
         let ids: Vec<u32> = (0..300).filter(|n| n % 3 == 2).collect();
-        let mix = lib.mix(&ids, Duration::ZERO).unwrap();
-        assert!(mix.iter().filter(|id| *id % 3 == 2).count() >= 35);
+        for _ in 0..20 {
+            let mix = lib.mix(&ids, Duration::ZERO).unwrap();
+            assert_eq!(mix.len(), LENGTH);
+            assert!(mix.iter().all(|id| id % 3 == 2), "{mix:?}");
+        }
     }
 
     #[test]
