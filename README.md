@@ -1,8 +1,33 @@
-# Soulgem
+<h1 align="center"><a href="https://github.com/Dioinecail/tunebox/releases/latest"><img src="site/readme/hero.svg" alt="Soulgem. Your own music files, with a light show" width="100%"></a></h1>
 
-Windows 10/11 desktop music player built with Tauri 2, Rust and Svelte 5.
-Phase 8 adds Windows integration, gapless predecode and per-user packaging.
-See [Windows release notes](WINDOWS-RELEASE.md) for installation, testing and backup recovery.
+<p align="center"><a href="https://github.com/Dioinecail/tunebox/releases/latest"><img src="site/readme/download.png" alt="Download for Windows" width="286"></a></p>
+
+<p align="center">Free for Windows 10 and 11, 64-bit. There is an installer, and a portable ZIP that runs from any folder.<br>The files aren’t signed, so Windows may show a warning when you open them.</p>
+
+Soulgem plays the MP3, FLAC, WAV, M4A, AAC, ALAC and OGG files on your PC and turns
+whatever is on into one of 26 live visualizers.
+
+![The Soulgem library: a wall of album covers, with playlists and folders on the left and the playing record on top](site/assets/library.webp)
+
+- **Your music, your folders.** Drop them onto the window. Soulgem reads the tags, finds
+  the covers and notices when something changes.
+- **A record that spins.** The cover fills the disc, and the visualizer takes its colors
+  from the theme, from the cover or at random.
+- **Sixteen themes**, or one of your own from four colors.
+- **A profile page** with your stats, badges you earn by listening, recaps, moving banners
+  and your name in 12 fonts and 20 effects.
+- **The rest:** gapless playback, a ten-band equalizer, lyrics that follow the song, mixes
+  built from how your songs sound, a miniplayer, and playlists from MusicBee or M3U.
+- **Private.** What you listen to is counted on your computer and never leaves it.
+
+![A Soulgem profile with top artists, top songs and earned badges](site/assets/stats.webp)
+
+All music, covers and names in the pictures are made up.
+
+## About this repository
+
+Soulgem is built with Tauri 2, Rust and Svelte 5. See the
+[Windows release notes](WINDOWS-RELEASE.md) for installation, testing and backup recovery.
 
 Soulgem was called Tunebox. The repository, the app identifier and the data
 folder keep the old name so existing libraries open unchanged.
@@ -523,6 +548,11 @@ npm run tauri -- build  # Release EXE and current-user NSIS installer
 Run the resulting `src-tauri\target\debug\soulgem.exe` without a dev server.
 Windows CI checks the generated bindings, tests, formatting, Clippy, Svelte types
 and a release build. Keep both lockfiles and the generated bindings in Git.
+
+The website is in `site/`. It draws with the app’s own visualizers, themes and name
+effects, so changes to those show up there as well. `npm run site` opens it on
+port 4173 and `npm run site:build` writes it to `site/dist`. A push to `main` publishes it
+once **Settings → Pages → Source** is set to **GitHub Actions**.
 
 ## Browse benchmark
 

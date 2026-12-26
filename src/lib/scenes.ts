@@ -7,7 +7,7 @@ import { blush, riff } from "./riff";
 import { BANDS } from "./spectrum";
 import type { Inks, Visual } from "./visuals";
 
-type View = {
+export type View = {
   context: CanvasRenderingContext2D; width: number; height: number;
   /** Canvas pixels per CSS pixel. */
   scale: number;

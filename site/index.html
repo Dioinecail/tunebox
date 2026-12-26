@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en" data-theme="Default">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Soulgem, a music player with a light show</title>
+    <meta name="description" content="Soulgem plays the MP3, FLAC and other files on your PC and turns them into 26 live visualizers. Free download for Windows 10 and 11." />
+    <meta name="theme-color" content="#0b0b0c" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Soulgem" />
+    <meta property="og:description" content="Your own music files, with a light show. Free for Windows 10 and 11." />
+    <meta property="og:url" content="https://dioinecail.github.io/tunebox/" />
+    <meta property="og:image" content="https://dioinecail.github.io/tunebox/card.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="./icon.png" type="image/png" />
+    <link rel="stylesheet" href="./page.css" />
+    <script type="module" src="./main.ts"></script>
+    <!-- Without scripts the parts that need them are left out. -->
+    <noscript><style>[data-play], .visualizers, .poster, .wall, [data-live] { display: none !important; } .library { height: auto; min-height: 0; padding-top: 120px; }</style></noscript>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <clipPath id="above"><polygon points="-1,12.31 2,13.1 9.05,14.95 10.1,10.8 11.15,15.25 14.35,16.3 16,21.7 17.65,16.3 20.85,15.25 21.9,10.8 22.95,14.95 30,13.1 33,12.31 33,0 -1,0" /></clipPath>
+        <mask id="cut" maskUnits="userSpaceOnUse" x="0" y="1" width="32" height="32">
+          <rect y="1" width="32" height="32" fill="white" />
+          <polyline points="-1,12.31 2,13.1 9.05,14.95 10.1,10.8 11.15,15.25 14.35,16.3 16,21.7 17.65,16.3 20.85,15.25 21.9,10.8 22.95,14.95 30,13.1 33,12.31" fill="none" stroke="black" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+        </mask>
+        <g id="facets">
+          <path d="M2 13.1 6.24 8.25V18.25Z" fill="var(--accent)" />
+          <path d="M7.94 5.21 9 4h3.18v20.36L7.94 19.21Z" fill="color-mix(in oklch, var(--accent), var(--primary))" />
+          <path d="M13.88 5.1h4.24v22.43L16 30.1 13.88 27.53Z" fill="var(--primary)" />
+          <path d="M19.82 4H23l1.06 1.21v14L19.82 24.36Z" fill="color-mix(in oklch, var(--primary), var(--secondary))" />
+          <path d="M30 13.1 25.76 8.25V18.25Z" fill="var(--secondary)" />
+        </g>
+      </defs>
+      <symbol id="gem" viewBox="0 1 32 32"><g mask="url(#cut)"><use href="#facets" opacity=".78" /><use href="#facets" clip-path="url(#above)" /></g></symbol>
+      <symbol id="play" viewBox="0 0 24 24"><path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l11-6.8a.8.8 0 0 0 0-1.4l-11-6.8A.8.8 0 0 0 8 5.2Z" fill="currentColor" /></symbol>
+      <symbol id="pause" viewBox="0 0 24 24"><path d="M7 5h3.4v14H7zM13.6 5H17v14h-3.4z" fill="currentColor" /></symbol>
+      <symbol id="down" viewBox="0 0 24 24"><path d="M12 4v11m-5-4.5 5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></symbol>
+    </svg>
+
+    <a class="skip" href="#download">Skip to the download</a>
+    <header class="top">
+      <a class="brand" href="#top"><svg width="30" height="30" aria-hidden="true"><use href="#gem" /></svg>Soulgem</a>
+      <nav aria-label="On this page">
+        <a href="#home">Home screen</a>
+        <a href="#visualizers">Visualizers</a>
+        <a href="#themes">Themes</a>
+        <a href="#profile">Profile</a>
+        <a href="https://github.com/Dioinecail/tunebox">GitHub</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero" id="top" data-track="Soulgem" data-cover="spectrum">
+        <canvas class="smoke" aria-hidden="true"></canvas>
+        <div class="record" aria-hidden="true">
+          <div class="platter">
+            <img src="./assets/record.webp" width="1200" height="1200" alt="" fetchpriority="high" />
+            <svg class="rim" viewBox="0 0 400 400"><defs><path id="round" d="M200 200m-181 0a181 181 0 1 1 362 0a181 181 0 1 1 -362 0" /></defs><text><textPath href="#round" textLength="1120">Soulgem · Side A · Plays the files you own · 33⅓ rpm · Drag to spin ·</textPath></text></svg>
+          </div>
+          <div class="grooves"></div><div class="sheen"></div><div class="hole"></div>
+        </div>
+        <div class="pitch">
+          <p class="lead">Your own music files, with a light show</p>
+          <p>Soulgem plays the MP3, FLAC and other files already on your PC, and turns whatever is on into one of 26 live visualizers.</p>
+          <div class="actions">
+            <a class="button primary big" data-download="setup" href="https://github.com/Dioinecail/tunebox/releases/latest"><svg width="20" height="20" aria-hidden="true"><use href="#down" /></svg>Download for Windows</a>
+            <button class="button big" data-play type="button"><svg width="20" height="20" aria-hidden="true"><use href="#play" /></svg><span>Turn the sound on</span></button>
+          </div>
+          <p class="fine"><span data-version>Free</span> · Windows 10 and 11, 64-bit</p>
+        </div>
+        <h1 class="wordmark">Soulgem</h1>
+      </section>
+
+      <section class="library" id="home" data-track="Home screen" data-cover="1999">
+        <div class="wall" aria-hidden="true"><div class="plane"></div></div>
+        <div class="words">
+          <h2 data-grow><span>Fresh picks every day,</span> <span>from your own music</span></h2>
+          <p>The Home screen suggests an album for the day and builds new mixes from your library: remixes, songs you’ve had on a lot, ones you haven’t played in a while, and single artists, genres and decades.</p>
+        </div>
+      </section>
+
+      <section class="app" data-track="The app" data-cover="copper">
+        <figure class="window"><img src="./assets/home.webp" width="2160" height="1800" alt="The Home screen: the pick of the day, a speed dial with nine songs, and mixes made from the library" loading="lazy" /></figure>
+        <ul class="facts">
+          <li><strong>Drop in a folder</strong>Soulgem reads the tags and finds the covers. It plays MP3, FLAC, WAV, M4A, AAC, ALAC and OGG without gaps.</li>
+          <li><strong>Ready when you are</strong>Your library opens at once. Soulgem looks for new songs in the background.</li>
+          <li><strong>Yours alone</strong>What you listen to is counted on your computer and never leaves it.</li>
+        </ul>
+      </section>
+
+      <section class="visualizers" id="visualizers" data-track="Visualizers" data-cover="riff">
+        <div class="stage">
+          <div class="screen" aria-hidden="true"></div>
+          <div class="caption">
+            <h2>26 visualizers, running live</h2>
+            <p class="name" aria-live="polite"></p>
+            <p class="about">Not a video. This is the app’s own code, drawing in your browser.</p>
+            <button class="button" data-play type="button"><svg width="18" height="18" aria-hidden="true"><use href="#play" /></svg><span>Turn the sound on</span></button>
+          </div>
+          <div class="names" role="group" aria-label="Choose a visualizer"></div>
+        </div>
+      </section>
+
+      <section class="themes" id="themes" data-track="Themes" data-cover="gardens">
+        <div class="words">
+          <h2 data-grow><span>Customize your look</span></h2>
+          <p>Choose from sixteen themes, or make your own from four colors.<span data-live> Pick one below and this page changes too.</span></p>
+          <div class="swatches" role="group" aria-label="Theme"></div>
+        </div>
+        <figure class="window"><img src="./assets/themes/Default.webp" width="1440" height="900" alt="Soulgem’s Home page in the chosen theme" loading="lazy" /></figure>
+      </section>
+
+      <section class="profile" id="profile" data-track="Your profile" data-cover="ribbons">
+        <div class="words">
+          <h2 data-grow><span>Shape your own</span> <span>experience</span></h2>
+          <p>Put a frame around your picture. Pick a moving banner or use your own image. Write your name in any of 12 fonts and 20 effects, pin the badges you’ve earned, and arrange your stats the way you like them.</p>
+          <p data-live>Try it here with your own name.</p>
+        </div>
+        <div class="poster"></div>
+        <figure class="window"><img src="./assets/stats.webp" width="2160" height="1350" alt="Top artists, top songs and earned badges on a Soulgem profile" loading="lazy" /></figure>
+      </section>
+
+      <section class="more" id="more" data-track="Everything else" data-cover="orbit">
+        <h2>And under the lid</h2>
+        <dl>
+          <div><dt>Equalizer</dt><dd>Ten bands you can drag along the curve, with a preamp and profiles.</dd></div>
+          <div><dt>Lyrics</dt><dd>They follow the song. Click a line to jump there.</dd></div>
+          <div><dt>Mixes</dt><dd>Built from how your songs sound: tempo, harmony, rhythm.</dd></div>
+          <div><dt>Miniplayer</dt><dd>Only the cover and the controls, in front of your other windows.</dd></div>
+          <div><dt>Playlists</dt><dd>Bring yours over from MusicBee or M3U files.</dd></div>
+          <div><dt>Search</dt><dd>Look on Soulseek and YouTube without leaving the app. Only download what you’re allowed to.</dd></div>
+          <div><dt>Updates</dt><dd>Soulgem tells you when there’s a new version and installs it for you.</dd></div>
+        </dl>
+      </section>
+
+      <section class="last" id="download" data-track="Download" data-cover="spiral">
+        <div class="offer">
+          <h2><span>Put something on</span></h2>
+          <div class="wire">
+            <canvas class="strands" aria-hidden="true"></canvas>
+            <a class="button primary huge" data-download="setup" href="https://github.com/Dioinecail/tunebox/releases/latest"><svg width="26" height="26" aria-hidden="true"><use href="#down" /></svg>Download for Windows</a>
+          </div>
+          <p class="fine"><span data-version>Free</span> · Windows 10 and 11, 64-bit</p>
+          <p>Rather not install it? <a data-download="portable" href="https://github.com/Dioinecail/tunebox/releases/latest">Get the portable ZIP</a> and run it from any folder.</p>
+          <p class="fine">The files aren’t signed, so Windows may show a warning when you open them.</p>
+        </div>
+        <div class="news">
+          <h3>Recently added</h3>
+          <ul><li>Profile customization</li><li>Soulseek integration</li><li>Theme editor</li><li>Name styles</li></ul>
+          <a data-notes href="https://github.com/Dioinecail/tunebox/releases/latest">Read the release notes</a>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span class="brand"><svg width="24" height="24" aria-hidden="true"><use href="#gem" /></svg>Soulgem</span>
+      <p>All music, covers and names in the pictures are made up.</p>
+      <nav aria-label="Elsewhere">
+        <a href="https://github.com/Dioinecail/tunebox">Source on GitHub</a>
+        <a href="https://github.com/Dioinecail/tunebox/releases">All versions</a>
+        <a href="https://github.com/Dioinecail/tunebox/issues">Report a problem</a>
+      </nav>
+    </footer>
+
+    <div class="deck" role="region" aria-label="Player" hidden>
+      <div class="record small" aria-hidden="true"><div class="platter"></div><div class="grooves"></div><div class="sheen"></div><div class="hole"></div></div>
+      <button class="play" data-play type="button" aria-label="Play the song"><svg width="24" height="24" aria-hidden="true"><use href="#play" /></svg></button>
+      <div class="now"><strong></strong><small></small></div>
+      <input class="needle" type="range" min="0" max="1000" value="0" step="1" aria-label="Place on the page" />
+      <a class="button primary" data-download="setup" href="https://github.com/Dioinecail/tunebox/releases/latest"><svg width="18" height="18" aria-hidden="true"><use href="#down" /></svg><span>Download</span></a>
+    </div>
+  </body>
+</html>

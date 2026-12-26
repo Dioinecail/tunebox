@@ -1,5 +1,5 @@
 // Strands of light that every riff runs down through.
-import type { Scene } from "./scenes";
+import type { Scene, View } from "./scenes";
 import { BANDS } from "./spectrum";
 
 /** The colors it has on its own. */
@@ -53,6 +53,8 @@ function pump(from = FROM, to = TO) {
 }
 
 const COUNT = 6;
+/** How thick a strand is in the large picture, in pixels. */
+export const THICK = 5.8;
 
 /** A line that wanders from side to side through points at uneven distances. Close
  *  points make small wiggles, distant ones wide open curves. `gap` is the usual
@@ -142,8 +144,14 @@ function bloom() {
   };
 }
 
-export const riff: Scene = () => {
-  const glow = bloom();
+/** How many pieces a strand has. */
+export const PIECES = 640;
+/** How far down the window a point of a strand is. They go on a little outside, so
+ *  the glow doesn't fade at the edges. */
+export const down = (i: number, points = PIECES) => i / points * 1.08 - .04;
+
+/** Moves the strands. It knows nothing about how they are drawn. */
+export function motion() {
   const listen = ear(), follow = pump(), hiss = pump(TO - 2, BANDS);
   let torn = 0, due = 0, sizzle = 0, clock = 0, slide = Math.random() * 40;
   // Everything below moves on without a break. The sound only decides how far the
@@ -165,10 +173,10 @@ export const riff: Scene = () => {
     // In seconds. The pulse stays together, but not in a straight line.
     late: .06 * delays[i], travel: .94 + .14 * delays[i], stiff: 74 - 18 * delays[i],
     notes: pump(FROM + Math.round(i * 2.4), FROM + Math.round(i * 2.4) + 3), reach: i === lead ? 1.7 : .6 + .45 * reaches[i],
-    swell: 0, push: 0, stir: 0, hits: trace(), chaos: trace(), noise: trace()
+    swell: 0, push: 0, stir: 0, hits: trace(), chaos: trace(), noise: trace(), across: new Float32Array(721)
   }));
 
-  return ({ context: c, width, height, scale, dt, live, levels, raw, wave: sound, tones, strip }) => {
+  return ({ width, height, dt, live, levels, raw, wave: sound, strip }: Pick<View, "width" | "height" | "dt" | "live" | "levels" | "raw" | "wave" | "strip">) => {
     torn = near(torn, listen(levels, dt), 14, dt);
     const all = follow(raw, sound, dt) * (.6 + .4 * torn), high = hiss(raw, sound, dt);
     due += dt;
@@ -181,15 +189,14 @@ export const riff: Scene = () => {
 
     // Top and bottom slide from side to side, and never to the same one at once.
     slide += dt * live * (1.7 + .9 * pace);
-    const [long, wide] = strip ? [width, height] : [height, width];
+    const wide = strip ? height : width;
     const half = strip ? height * .47 : Math.min(width * .4, height * .5);
-    const points = strip ? 720 : 640, span = strip ? 2.3 : 1;
-    const lines: [Path2D, string][] = [];
+    const points = strip ? 720 : PIECES, span = strip ? 2.3 : 1;
     // Seconds a pulse needs from one end to the other.
     const way = strip ? .85 : .5;
     let lit = 0;
     strands.forEach((strand, s) => {
-      const { loops, waves, grit, shock, reach, stiff, hits, chaos, noise } = strand;
+      const { loops, waves, grit, shock, reach, stiff, hits, chaos, noise, across } = strand;
       strand.roll += dt * live * (.56 + .94 * pace) * strand.speed;
       const want = all * (.58 + .42 * strand.notes(raw, sound, dt));
       for (let i = 0; i < ticks; i++) {
@@ -204,12 +211,9 @@ export const riff: Scene = () => {
         chaos.add(strand.stir);
         noise.add(sizzle);
       }
-      const path = new Path2D();
-      lines.push([path, tones[s % tones.length]]);
       lit += strand.swell / COUNT;
       for (let i = 0; i <= points; i++) {
-        // They go on a little outside, so the glow doesn't fade at the edges.
-        const at = i / points * 1.08 - .04, y = at * span - strand.roll;
+        const at = down(i, points), y = at * span - strand.roll;
         // Further down is longer ago.
         const late = Math.max(0, at) * way * strand.travel + strand.late, ago = (late - due) / TICK;
         const hit = hits.at(ago), wider = hit * reach, wild = chaos.at(ago);
@@ -219,15 +223,33 @@ export const riff: Scene = () => {
           + waves(y, shake, .15 + 1.1 * wild) * (.05 + .05 * wild + .16 * wider) + grit(y, shake * 1.6, .5) * (.014 + .046 * wild + .06 * hit * noise.at(ago))
           + .25 * Math.sin(slide - at * (strip ? 5 : 2.5) - strand.late * 2);
         // The widest swings bend back softly before the edge.
-        const x = wide / 2 * (1 + Math.tanh(off * half / wide * 2));
-        if (strip) { if (i) path.lineTo(at * long, x); else path.moveTo(at * long, x); }
-        else if (i) path.lineTo(x, at * long); else path.moveTo(x, at * long);
+        across[i] = wide / 2 * (1 + Math.tanh(off * half / wide * 2));
       }
+    });
+    return { strands, points, lit };
+  };
+}
+
+export const riff: Scene = () => {
+  const glow = bloom(), move = motion();
+
+  return view => {
+    const { context: c, width, height, scale, tones, strip } = view;
+    const { strands, points, lit } = move(view);
+    const long = strip ? width : height;
+    const lines = strands.map(({ across }, s): [Path2D, string] => {
+      const path = new Path2D();
+      for (let i = 0; i <= points; i++) {
+        const at = down(i, points) * long;
+        if (strip) { if (i) path.lineTo(at, across[i]); else path.moveTo(at, across[i]); }
+        else if (i) path.lineTo(across[i], at); else path.moveTo(across[i], at);
+      }
+      return [path, tones[s % tones.length]];
     });
     c.clearRect(0, 0, width, height);
     c.globalCompositeOperation = "lighter";
     c.lineJoin = c.lineCap = "round";
-    const line = (strip ? 2.4 : 5.8) * scale;
+    const line = (strip ? 2.4 : THICK) * scale;
     // It flares up with the hits.
     glow(c, width, height, strip ? 4 : 8, line, .6 + .55 * lit, lines);
     // One path for each color, so strands that touch melt together.

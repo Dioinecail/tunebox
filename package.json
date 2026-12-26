@@ -10,6 +10,8 @@
     "check": "scripts\\node.cmd node_modules/svelte-check/bin/svelte-check --tsconfig ./tsconfig.json",
     "bindings": "cargo run --locked --manifest-path src-tauri/Cargo.toml --example bindings",
     "probe": "cargo run --locked --manifest-path src-tauri/Cargo.toml --example audio_probe --",
+    "site": "scripts\\node.cmd node_modules/vite/bin/vite.js --config site/vite.config.ts",
+    "site:build": "scripts\\node.cmd node_modules/vite/bin/vite.js build --config site/vite.config.ts",
     "tauri": "tauri",
     "start": "tauri dev"
   },
