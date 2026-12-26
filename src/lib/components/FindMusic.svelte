@@ -10,10 +10,10 @@
   $effect(() => { if ($wish) $source = "soulseek"; });
 </script>
 
-<div class="heading"><h1>Find music</h1><SlidingTabs tabs={sources} bind:value={$source} label="Where to look" /></div>
+<div class="heading"><h1>Search</h1><SlidingTabs tabs={sources} bind:value={$source} label="Where to look" /></div>
 {#if $source === "soulseek"}<Soulseek />{:else}<YouTube />{/if}
 
 <style>
-  .heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 18px; }
+  .heading { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 22px; }
   h1 { padding-bottom: 3px; }
 </style>

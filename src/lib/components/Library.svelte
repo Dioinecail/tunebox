@@ -257,14 +257,13 @@
 
 <svelte:window onmouseup={side} />
 <aside>
-  <div class="brand"><Gem /><span>Soulgem</span></div>
+  <div class="brand"><Gem /><span>Soulgem<small>{$updates?.version ?? "\u00a0"}</small></span></div>
   <nav class="main" aria-label="Main">
     <NavButton icon="home" label="Home" active={screen.at === "home"} onclick={() => go({ at: "home" })} />
     <NavButton icon="library" label="Library" active={screen.at === "library" || screen.at === "group"} onclick={() => { reveal = undefined; go({ at: "library", tab: screen.at === "library" ? "albums" : tab }); }} />
     <NavButton icon="playlists" label="Playlists" active={screen.at === "playlists" && !$playlists.some(p => p.id === $openPlaylist)} onclick={() => showPlaylist(0)} />
     <NavButton icon="tags" label="Tags" active={screen.at === "tags"} onclick={() => go({ at: "tags" })} />
-    <NavButton icon="import" label="Find music" active={screen.at === "find"} onclick={() => go({ at: "find" })}>{#if loading}<b title="Downloading">{loading}</b>{/if}</NavButton>
-    <NavButton icon="person" label="Profile" picture={$profile.picture} crop={$profile.crop} active={screen.at === "profile"} onclick={() => go({ at: "profile" })} />
+    <NavButton icon="search" label="Search" active={screen.at === "find"} onclick={() => go({ at: "find" })}>{#if loading}<b title="Downloading">{loading}</b>{/if}</NavButton>
   </nav>
   <div class="section playlists">
     <div class="label">
@@ -311,7 +310,10 @@
     <button class="foot" disabled={busy || !folders.length} title={progress?.scanned ? `${progress.scanned.toLocaleString()} files checked, ${progress.updated.toLocaleString()} updated` : undefined}
       onclick={() => run("scan")}><Icon name="refresh" />{progress?.cancelled ? "Scan stopped. Rescan" : "Rescan"}</button>
   {/if}
-  <button class="foot" title="Settings (Ctrl + ,)" onclick={settings}><Icon name="settings" />Settings</button>
+  <div class="me">
+    <NavButton icon="person" label="Profile" picture={$profile.picture} crop={$profile.crop} active={screen.at === "profile"} onclick={() => go({ at: "profile" })} />
+    <button class="gear" title="Settings (Ctrl + ,)" aria-label="Settings" onclick={settings}><Icon name="gear" /></button>
+  </div>
 </aside>
 
 <main>
@@ -410,8 +412,9 @@
   /* Keep the dark end in the corner where it meets the player. */
   :global([data-player=bottom]) aside { background: linear-gradient(to top, var(--panel)); }
   .brand { display: flex; align-items: center; gap: 11px; padding: 0 8px 22px; font-size: 23px; font-weight: 840; font-stretch: 118%; letter-spacing: -.045em; }
-  .brand span { overflow: hidden; }
-  @media(max-width: 760px) { .brand { gap: 8px; padding-inline: 2px 0; font-size: 16px; } }
+  .brand span { overflow: hidden; line-height: 1.1; }
+  .brand small { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 520; font-stretch: 100%; letter-spacing: 0; color: var(--faint); }
+  @media(max-width: 760px) { .brand { gap: 8px; padding-inline: 2px 0; font-size: 15px; font-stretch: 112%; } }
   .main { display: grid; gap: 7px; flex: none; }
   .main b { margin: -3px 0 -3px auto; min-width: 12px; padding: 2px 7px; border-radius: 99px; text-align: center; font-size: 12px; font-weight: 700; color: var(--on-accent); background: var(--accent); }
   @media(max-height: 800px) { .main { gap: 3px; } }
@@ -430,6 +433,12 @@
   .folder-menu:popover-open { display: grid; }
   .folder-menu button { width: 100%; justify-content: start; gap: 11px; }
   .foot { justify-content: start; gap: 13px; padding: 10px 14px; font-weight: 540; flex: none; }
+  .me { display: flex; align-items: center; gap: 4px; flex: none; margin: 8px 0 5px; padding-top: 11px; border-top: 1px solid color-mix(in srgb, var(--text) 17%, transparent); }
+  .gear { flex: none; padding: 10px; border-radius: 50%; }
+  .gear :global(svg) { width: 20px; height: 20px; transition: transform .6s var(--out); }
+  .gear:hover :global(svg) { transform: rotate(90deg); }
+  @media(max-height: 800px) { .me { margin: 4px 0 2px; padding-top: 8px; } }
+  @media(max-width: 760px) { .me { gap: 0; } .gear { padding: 7px; } }
   .warn { color: var(--warn); }
   .new { color: var(--live); font-variant-numeric: tabular-nums; }
   .scan { display: flex; align-items: center; flex: none; }

@@ -30,7 +30,7 @@
 </script>
 
 <fieldset>
-  <legend><h2>Theme</h2></legend>
+  <legend><h3>Theme</h3></legend>
   {#each cards as { id, name, style } (id)}
     <label>
       <input type="radio" name="theme" value={id} checked={$theme === id} onchange={e => wear(id, e.currentTarget.parentElement!)} />
@@ -47,7 +47,7 @@
 {#if editing}
   <div class="editor" transition:slide={{ duration: $still ? 0 : 260 }}>
     <input type="text" aria-label="Theme name" maxlength="24" value={editing.name} oninput={e => change({ name: e.currentTarget.value })} />
-    <button onclick={remove}>Delete theme</button>
+    <button title="Delete theme" aria-label="Delete theme" onclick={remove}><Icon name="trash" /></button>
     <div class="colors">
       {#each parts as [part, name, use]}
         <label><input type="color" value={editing[part]} oninput={e => change({ [part]: e.currentTarget.value })} /><span>{name}<small>{use ?? "Behind everything"}</small></span></label>
@@ -91,8 +91,8 @@
 
   .editor { display: grid; grid-template-columns: 1fr auto; gap: 14px 10px; margin-top: 18px; padding: 16px; border-radius: 16px; background: var(--raised); }
   .editor input[type=text] { min-width: 0; width: 100%; font-weight: 640; }
-  .editor > button { background: color-mix(in srgb, var(--text) 8%, transparent); }
-  .editor > button:hover:enabled { background: color-mix(in srgb, var(--text) 15%, transparent); }
+  .editor > button { padding: 9px; color: var(--text); }
+  .editor > button:hover:enabled { color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, transparent); }
   .colors { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 12px; }
   .colors label { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 620; line-height: 1.25; cursor: pointer; }
   small { display: block; color: var(--muted); font-size: 12px; font-weight: 480; }

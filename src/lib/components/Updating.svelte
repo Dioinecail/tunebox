@@ -29,7 +29,7 @@
 </script>
 
 <section>
-  <h2>Updates</h2>
+  <h3>Updates</h3>
   <SlidingTabs tabs={ways} bind:value={() => way, next => void choose(next)} label="Updates" />
   <p>{way === "Auto" ? "Soulgem looks for a new version when it starts and once a day, downloads it quietly, and asks before it restarts."
     : way === "Ask" ? "Soulgem looks for a new version when it starts and once a day, and asks before it downloads anything."
@@ -53,8 +53,6 @@
 </section>
 
 <style>
-  section { display: grid; gap: 14px; margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--line); font-size: 14px; }
-  p { margin: 0; }
   .row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 12px 12px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--field); }
   strong { display: block; }
   small { font-size: 13px; color: var(--muted); }

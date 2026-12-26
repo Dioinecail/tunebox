@@ -35,7 +35,7 @@ export function followUpdates() {
 
 export const openPage = () => void commands.openUpdatePage().then(open => { if (!open) warn("Couldn’t open the web page."); }, () => warn("Couldn’t open the web page."));
 
-export const ways: readonly (readonly [UpdateWay, string])[] = [["Ask", "Ask me first"], ["Auto", "Download by itself"], ["Off", "Off"]];
+export const ways: readonly (readonly [UpdateWay, string])[] = [["Ask", "Ask me first"], ["Auto", "Automatic"], ["Off", "Off"]];
 export const problems: Record<UpdateProblem, string> = {
   Offline: "GitHub couldn’t be reached. Check your connection and try again.",
   Damaged: "The file wasn’t what it should be, so Soulgem deleted it. Try again.",

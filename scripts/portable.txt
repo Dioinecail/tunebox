@@ -8,7 +8,7 @@ your library database, playlists, tags, preferences, artwork cache and logs.
 Music stays in its original location. Paths can change between computers;
 reconnect the drive or relink missing files if needed.
 
-Soulgem offers new versions by itself (Settings, Updates).
+Soulgem offers new versions by itself (Settings, General).
 To update by hand, quit Soulgem (including the tray icon), back up Data, and
 replace soulgem.exe with the new portable executable. Keep Data beside it.
 Quit before moving the folder or unplugging a drive.

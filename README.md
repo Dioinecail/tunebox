@@ -150,7 +150,7 @@ its **•••**. With several songs checked, the menu applies to all of them.
 
 ## Your profile
 
-**Profile** in the side panel shows what you listen to: plays, listening time,
+**Profile** at the bottom of the side panel shows what you listen to: plays, listening time,
 streaks, top artists, songs and albums, a calendar of your year, the time of day,
 weekdays, genres, decades and how much of your library you have heard. Choose
 between 7 days, 30 days, 12 months and all time.
@@ -213,9 +213,9 @@ together with genre, year, artist, similar artists and the playlists that alread
 hold the song. Songs it hasn’t heard yet are chosen by the rest. Each mix is a
 little different; **Save as playlist** keeps one. The notes stay on this computer.
 
-## Find music
+## Search
 
-**Find music** in the side panel searches Soulseek and YouTube and downloads from
+**Search** in the side panel searches Soulseek and YouTube and downloads from
 them. Downloads go on while you do something else; the number in the side panel shows
 how many are left. Songs go to `Music\Soulgem`, videos to `Videos\Soulgem`, and the
 music folder joins your library with the first song. The settings button on each page
@@ -269,20 +269,20 @@ the search:
 | **Download and install** and **Update yt-dlp** on the YouTube page | Nothing but the request for the files | GitHub |
 | Looking for a new version, at launch and once a day | Nothing but the request | GitHub |
 
-**Settings → Lyrics → Look online** turns the first one off, **Settings → Artists**
-the look at Deezer and **Settings → Updates → Off** the look for new versions. Other
-than your Soulseek name, requests carry a generic program name and nothing about you
-or your library. Soulseek itself isn’t encrypted, so give it a password of its own.
+**Settings → Library** turns off the first one under **Lyrics** and the look at Deezer
+under **Artists**. **Settings → General → Updates → Off** turns off the look for new
+versions. Other than your Soulseek name, requests carry a generic program name and
+nothing about you or your library. Soulseek itself isn’t encrypted, so give it a password of its own.
 Windows keeps that password if you tick **Stay signed in**.
 
 ## Updates
 
-Soulgem looks for a new version when it starts and once a day. **Settings → Updates**
-decides what happens then:
+Soulgem looks for a new version when it starts and once a day. **Settings → General →
+Updates** decides what happens then:
 
 - **Ask me first** shows a card with what’s new. **Update** downloads it while you go on
   listening, then Soulgem asks whether to restart now.
-- **Download by itself** does the first part quietly and only asks about the restart.
+- **Automatic** does the first part quietly and only asks about the restart.
 - **Off** looks only when you press **Look now**.
 
 After **Later**, the update is installed when you close Soulgem. Before it starts
@@ -333,7 +333,7 @@ to 1.1.2 can’t do this yet, so get the next one from the
   Windows-1252 when UTF-8 decoding fails. **Export…** writes UTF-8, using
   relative paths for songs under the destination directory.
 
-- **Settings → Playlists → Import from MusicBee…** finds MusicBee’s playlist
+- **Settings → Library → Import from MusicBee…** finds MusicBee’s playlist
   folder, or lets you choose one, and brings in the playlists you tick. Nothing in
   MusicBee changes. Automatic playlists are rules, not lists, and can’t be imported.
 
@@ -342,12 +342,12 @@ to 1.1.2 can’t do this yet, so get the next one from the
 The record in the header carries the current cover. It winds up when the music
 starts and coasts to a stop when it pauses. Click it, or the wave button, for the
 full-window visualizer. It follows the sound before the volume control, so it also
-moves while muted. **Settings → Player → Album cover** turns the record into a
-**Square cover** that stays still.
+moves while muted. **Settings → Appearance → Album cover in the player** turns the
+record into a **Square cover** that stays still.
 
 - Choose between **Ink**, **Bokeh**, **Frost**, **Riff**, **Orbit**, **Spiral**, **Bars**,
-  **Scope**, **Starfield**, **Tunnel** and **Plasma** in **Settings** or at the top
-  of the full window, or press **V**.
+  **Scope**, **Starfield**, **Tunnel** and **Plasma** in **Settings → Appearance**
+  or at the top of the full window, or press **V**.
 - Fifteen more are drawn after the visualizations of Windows Media Player:
   Alchemy, Battery, Ambience, Particle, Plenoptic, Spikes, Thanks, Blazing Colors,
   Eclectic Colors, Musical Colors, G-Force, Celestial, Winter Wave, PixelTrip and
@@ -371,7 +371,7 @@ moves while muted. **Settings → Player → Album cover** turns the record into
   you are listening to, or of the album, or what comes next.
 - Right-click the record to go to the album or artist, start a mix and more.
 - **F** or **Visualizer only** hides everything else until you move the mouse.
-- Turn off the header’s version in **Settings** to save power. Soulgem also
+- Turn off the header’s version in **Settings → Appearance** to save power. Soulgem also
   respects the Windows setting for reduced animation.
 
 The button at the right end of the player opens two small players. **M** switches
@@ -398,7 +398,7 @@ visible page. Changing the filter afterwards does not change the queue.
   repeat-one; manual Next skips to the following song. Missing files are skipped.
 - The session saves on changes, every five seconds during playback and on
   normal window close. Soulgem reopens paused with the same queue, position,
-  shuffle order, repeat mode and volume. Saving a startup volume in **Settings**
+  shuffle order, repeat mode and volume. Saving a startup volume in **Settings → Sound**
   overrides the restored volume on the next launch.
 
 The player thread decodes with Symphonia, converts to stereo and resamples
@@ -425,31 +425,31 @@ or an unreadable next file can still cause an audible break.
 
 ## Windows controls
 
-- **Ctrl+,** or **Settings** at the bottom of the side panel opens Settings.
-  **Player** there moves the player to the bottom of the window.
-  **Space** toggles playback, **Ctrl+Left/Right** navigates the queue, **V** and
-  **C** change the visualizer and its colors, **F** hides everything but the
-  visualizer, **L** opens the lyrics and **M** the small players. In the
-  visualizer, **T** opens the tracklist. Shortcuts leave text fields and dialogs
-  alone. Windows media controls show the title and artist and accept
-  transport commands.
+- **Ctrl+,** or the gear next to **Profile** opens Settings, on the tab you used last:
+  **General**, **Appearance**, **Sound**, **Library** or **Shortcuts**, which lists
+  the keys. **Appearance → Player position** moves the player to the bottom of the
+  window. **Space** toggles playback, **Ctrl+Left/Right** navigates the queue, **V**
+  and **C** change the visualizer and its colors, **F** hides everything but the
+  visualizer, **L** opens the lyrics and **M** the small players. In the visualizer,
+  **T** opens the tracklist. Shortcuts leave text fields and dialogs alone. Windows
+  media controls show the title and artist and accept transport commands.
 - Hover over Soulgem on the Windows taskbar to use **Previous**, **Play/Pause**,
   **Next** and **Stop** in the thumbnail preview, even while minimized. The
   controls are disabled when the queue is empty; **Stop** is disabled while
   playback is already stopped. The taskbar button is gone while Soulgem is
   hidden in the tray.
-- **Settings → Audio output** follows the Windows default or remembers a
+- **Settings → Sound → Audio output** follows the Windows default or remembers a
   device by name. If unavailable, Soulgem tries the default. Check the active
   output shown under the menu. **Refresh** updates the list after plugging in
   hardware. Identically named endpoints share one choice.
-- **Settings → Theme** has sixteen presets, dark and light, some modeled on other
+- **Settings → Appearance → Theme** has sixteen presets, dark and light, some modeled on other
   players. **Make your own** starts from the current colors; pick a background,
   primary, secondary and accent color and Soulgem works out the rest, shifting
   shades that would be hard to read. Themes are saved on this device.
-- Settings also includes startup volume, music folders and diagnostic log export.
-  Logs can contain file paths and panic details.
-- **Settings → When you close Soulgem** is set to **Quit** at first. With **Hide in the
-  tray**, closing hides the window and the music plays on. Click the Soulgem icon next
+- **Settings → General → Export log…** saves the diagnostic log. It can contain file
+  paths and panic details.
+- **Settings → General → When you close Soulgem** is set to **Quit** at first. With **Hide
+  in the tray**, closing hides the window and the music plays on. Click the Soulgem icon next
   to the clock to bring it back, or right-click it → **Quit**. Windows may keep the icon
   behind the small arrow there. Nothing is drawn while the window is hidden.
 - **Open with → Soulgem** replaces the queue with the supplied audio files

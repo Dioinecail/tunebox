@@ -19,7 +19,7 @@
 </script>
 
 <section>
-  <h2>When you close Soulgem</h2>
+  <h3>When you close Soulgem</h3>
   <SlidingTabs tabs={ways} bind:value={() => way, next => void choose(next)} label="When you close Soulgem" />
   <p>{way === "tray"
     ? "The window hides and the music keeps playing. Click the Soulgem icon next to the clock to bring it back, or right-click it to quit. Windows may keep the icon behind the small arrow there."
@@ -28,7 +28,5 @@
 </section>
 
 <style>
-  section { display: grid; gap: 14px; margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--line); font-size: 14px; }
-  p { margin: 0; }
   div:empty { display: none; }
 </style>
