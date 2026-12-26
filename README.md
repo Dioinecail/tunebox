@@ -194,8 +194,8 @@ between 7 days, 30 days, 12 months and all time.
 - **The banner:** use a picture and drag it into place, go back to an earlier one, or
   pick a background, such as your album covers, records with your favorite albums, a
   night sky or a sunset. There are also 15 abstract ones, from silk and glass to city
-  lights, that drift slowly. Below the preview you see whose picture each one follows,
-  if the artist is known.
+  lights, that drift slowly. If one follows an artist’s picture, you see their name
+  below the preview.
 - **Arrange page**, next to the time buttons, lets you drag the cards, make them wider
   or narrower, hide the ones you don’t want and add them again later.
 - Everything is counted on this computer from Soulgem’s own play history and stays
@@ -639,35 +639,16 @@ notice comes with its package in `node_modules/@fontsource` and
 
 ## Artwork
 
-Soulgem draws its 15 abstract banners with its own code, but each one closely follows
-a wallpaper made by someone else. These are the artists we found:
+Soulgem draws its 15 abstract banners with its own code. Ten of them are its own
+designs. The other five follow pictures from Unsplash, whose license allows this:
 
 | Banner | Based on |
 |---|---|
 | Copper | [Dark swirling shapes with bronze accents](https://unsplash.com/photos/gftMuFt8vNk) by [Philip Oroni](https://unsplash.com/@philipsfuture) |
 | Dunes | [Abstract dark grey curves with light](https://unsplash.com/photos/xA4v5VqLATs) by [Martin Martz](https://unsplash.com/@martz90) |
-| Facets | [Abstract Triangles In Harmony](https://hdqwalls.com/abstract-triangles-in-harmony-wallpaper) by [Hk3ToN](https://twitter.com/hk3ton), as credited there |
 | Glass | [Black and white pattern of cubes](https://unsplash.com/photos/kH056F-BaVk) by [Thorium](https://unsplash.com/@232_038t) |
 | Prisms | [Black and blue squares and rectangles](https://unsplash.com/photos/O_lLr6e8NtQ) by [Pawel Czerwinski](https://unsplash.com/@pawel_czerwinski) |
 | Ribbons | [Smooth dark teal abstract waves](https://unsplash.com/photos/qqyUN78RmgI) by [Martin Martz](https://unsplash.com/@martz90) |
-| Silk | [Abstract Enigma](https://hdqwalls.com/abstract-enigma-wallpaper) by [xebelion](https://www.artstation.com/xebelion), as credited there |
-
-We couldn’t find who made the others. This is where the wallpapers were shared:
-
-| Banner | Based on |
-|---|---|
-| Afterglow | [Soft Fusion Blur Abstract](https://hdqwalls.com/soft-fusion-blur-abstract-5k-wallpaper) |
-| City lights | [Apophysis Red](https://hdqwalls.com/apophysis-red-5k-wallpaper) |
-| Fold | [Dark abstract](https://4kwallpapers.com/black-dark/dark-abstract-18134.html) |
-| Nebula | [Shadows Of Colorful Abstract](https://hdqwalls.com/shadows-of-colorful-abstract-5k-wallpaper) |
-| Onyx | [Dark Abstract](https://hdqwalls.com/dark-abstract-5k-wallpaper) |
-| Shards | [Nvidia RTX Dark Abstract](https://hdqwalls.com/nvidia-rtx-dark-abstract-4k-wallpaper) |
-| Spectrum | [Colorful Wrinkles](https://hdqwalls.com/colorful-wrinkles-wallpaper) |
-| Steps | [Graphite Abstract](https://hdqwalls.com/graphite-abstract-5k-wallpaper) |
-
-Did you make one of these, or do you know who did? Please
-[open an issue](https://github.com/Dioinecail/tunebox/issues) so it can be credited
-or removed.
 
 See the [implementation roadmap](implementation-roadmap.md) and
 [architecture plan](music-player-plan.md).

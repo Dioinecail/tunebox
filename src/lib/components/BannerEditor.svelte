@@ -85,7 +85,7 @@
     {#if mine}
       <Icon name="image" /><input class="slider" type="range" min="0" max="1" step=".001" aria-label="Zoom" disabled={!ready} value={Math.log($profile.spot.zoom) / Math.log(MOST)} style:--fill="{Math.log($profile.spot.zoom) / Math.log(MOST) * 100}%" oninput={e => hands.zoom(MOST ** Number(e.currentTarget.value) / $profile.spot.zoom, 0, 0)} /><Icon name="search" />
       <button disabled={!ready || $profile.spot.zoom === 1 && $profile.spot.x === MIDDLE.x && $profile.spot.y === MIDDLE.y} onclick={() => placeBanner(MIDDLE)}>Center</button>
-    {:else if isScene($profile.banner)}{afterOf($profile.banner) ? `Drifts slowly. Based on a picture by ${afterOf($profile.banner)}.` : "Drifts slowly. Based on a wallpaper whose artist we couldn’t find."}
+    {:else if isScene($profile.banner)}Drifts slowly.{afterOf($profile.banner) ? ` Based on a picture by ${afterOf($profile.banner)}.` : ""}
     {:else}{about[$profile.banner as keyof typeof about] ?? about.covers}{/if}
   </div>
 

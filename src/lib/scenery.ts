@@ -1,7 +1,7 @@
 // Abstract pictures to put behind a name. They are painted here instead of
 // being kept as files, so they stay sharp at any size and can move a little.
-// Each one follows a wallpaper by someone else: "after" names the artist, and
-// the README links to the pictures and lists the ones still without a name.
+// Five of them follow a picture by someone else, who allows that: "after" names
+// the artist, and the README links to the pictures. The others are our own.
 import { TOOLS } from "./glsl";
 
 // Every picture is 2 wide and about 1.1 high, with 0,0 at the upper left.
@@ -67,103 +67,87 @@ void main() {
   result = vec4(clamp(c + (speck(gl_FragCoord.xy) - .5) / 90., 0., 1.), 1);
 }`;
 
-type Painting = { name: string; /** Who made the picture it follows, if known. */ after?: string; /** What stays in view in something wide, down the picture. */ middle: number; /** How much of its height at least, 0 to never squeeze it. */ least: number;
+type Painting = { name: string; /** Who made the picture it follows, if it follows one. */ after?: string; /** What stays in view in something wide, down the picture. */ middle: number; /** How much of its height at least, 0 to never squeeze it. */ least: number;
   /** Mirrored, so that the best of it is not behind the name. */ turned?: boolean; /** Shown until it is painted. */ plain: string; paint: string };
 const paintings = {
-  // A sheet of colored glass that swings from cold to warm above a wet floor.
-  silk: { name: "Silk", after: "xebelion on ArtStation", middle: 600, least: 860, plain: "#0b1220", paint: `
+  // Satin gathered at a point above, cold on one side and warm on the other.
+  silk: { name: "Silk", middle: 520, least: 620, plain: "#0b1220", paint: `
 vec3 paint(vec2 p) {
-  float wet = on(p.y - .945);
-  if (p.y > .945) p.y = 1.89 - p.y;
   p = flow(p, 0.);
-  vec3 c = vec3(.006, .006, .012);
-  float top = below(p, ${line(0, 0, 200, 110, 450, 300, 650, 470, 850, 580, 1020, 607, 1200, 575, 1400, 420, 1560, 220, 1720, -20)});
-  float low = -below(p, ${line(0, 570, 100, 680, 250, 800, 450, 885, 650, 921, 850, 904, 1100, 815, 1300, 650, 1500, 430, 1700, 240)});
-  float u = top / max(top + low, .02), cold = 1. - smoothstep(.05, 1.15, p.x);
-  vec3 sheet = ${ramp("u", [0, "#1d2636"], [.12, "#1a1719"], [.2, "#33291f"], [.33, "#2b3b52"], [.46, "#07071a"], [.58, "#0f1450"], [.72, "#2450a4"], [.86, "#4f9fe4"], [.95, "#8df4ff"], [1, "#2f86cc"])};
-  sheet *= mix(.3, 1.12, cold) * (.8 + .3 * sin(u * 9. - p.x * 5. + 1.));
-  sheet += vec3(.6, 1., 1.) * bump(u - .9, .05) * bump(p.x - .1, .3) * .7;
-  sheet += ${tone("#33465a")} * bump(u - .72, .24) * smoothstep(.5, 1., p.x) * .9;
-  sheet += ${tone("#2f8fb4")} * bump(top - .006, .016) * bump(p.x - 1., .42) + ${tone("#7a2f1c")} * bump(top - .045, .03) * bump(p.x - .72, .42) + ${tone("#7a5024")} * bump(top - .118, .012) * bump(p.x - 1., .4) * .9;
-  sheet += ${tone("#16324c")} * bump(top - .03, .06) * smoothstep(1.1, 1.5, p.x);
-  c = mix(c, sheet, on(top) * on(low));
-  // The warm half.
-  float rim = below(p, ${line(450, 885, 650, 921, 850, 904, 1100, 815, 1300, 650, 1500, 430, 1700, 240, 1850, 140, 2000, 85)});
-  float fold = below(p, ${line(900, 900, 1100, 800, 1250, 710, 1450, 615, 1700, 530, 2000, 430)});
-  float fan = below(p, ${line(900, 950, 1200, 945, 1400, 925, 1600, 868, 1750, 790, 1870, 705, 2000, 590)});
-  vec3 warm = ${tone("#0b090d")} + ${tone("#6a2a10")} * glow(p, vec2(1.98, .2), vec2(.3, .16)) + ${tone("#5c4210")} * glow(p, vec2(1.72, .4), vec2(.26, .13), .4) + ${tone("#7a2c10")} * glow(p, vec2(2.05, .3), vec2(.2, .3)) * .6;
-  warm = mix(warm, ${tone("#0c0b16")} + ${tone("#4a6480")} * exp(-max(fold, 0.) * 5.) * (1. - smoothstep(1., 2.1, p.x)) + ${tone("#3a2f44")} * exp(-max(fold, 0.) * 9.) * .8, on(fold, .012));
-  warm += ${tone("#6a7a4a")} * glow(p, vec2(1., .86), vec2(.12, .06)) * .6;
-  warm += ${tone("#e07c34")} * bump(rim - .024, .022) * bump(p.x - 1.42, .36) * .9 + ${tone("#2f68b0")} * bump(rim - .006, .012) * smoothstep(1.55, 1.8, p.x);
-  warm += ${tone("#fff0e4")} * hair(rim - .002, .0035) * bump(p.x - 1.15, .42) * .85;
-  c = mix(c, warm, on(rim) * smoothstep(.45, .8, p.x));
-  vec3 fire = ${ramp("fan", [0, "#241008"], [.03, "#5c2a14"], [.07, "#b8603c"], [.12, "#f0a070"], [.18, "#ff9a1c"], [.34, "#ff8a00"])};
-  c = mix(c, fire * smoothstep(1.02, 1.8, p.x), on(fan, .004) * smoothstep(.95, 1.1, p.x));
-  return c * mix(1., .58, wet);
+  vec2 d = p - vec2(1.42, -.2);
+  float r = length(d), a = atan(d.x, d.y);
+  // The folds spread out from the pin and grow softer on the way down.
+  float w = a * 8.5 + .7 * sin(a * 3.7 + 1.1) + (.32 * sin(r * 3.1 - a * 2.6 + time * .16) + 1.5 * (fbm(vec2(a * 1.7 + 3., r * .9 - time * .01)) - .48)) * smoothstep(.1, .9, r);
+  float high = sin(w) + .5 * sin(w * 2.3 + r * 1.3 + .8) + .22 * sin(w * 4.7 - r * 2.1);
+  float lean = cos(w) + .55 * cos(w * 2.3 + r * 1.3 + .8) + .3 * cos(w * 4.7 - r * 2.1);
+  float warm = smoothstep(-.62, .34, a + .1 * sin(r * 4.));
+  vec3 deep = mix(${tone("#060a1c")}, ${tone("#170805")}, warm);
+  vec3 cloth = ${ramp("warm", [0, "#1d5fc4"], [.3, "#2a3f9c"], [.5, "#33204e"], [.7, "#9a3a16"], [1, "#ee8420"])};
+  vec3 shine = ${ramp("warm", [0, "#a8f2ff"], [.35, "#8db4ff"], [.55, "#d79ab8"], [.8, "#ffc48a"], [1, "#fff0c8"])};
+  float open = smoothstep(-1.5, 1.1, high), face = .5 + .5 * clamp(lean / 1.35, -1., 1.);
+  vec3 c = mix(deep, cloth, open * (.12 + .88 * face * face));
+  c += shine * bump(lean - .82, .3) * open * .55;
+  c += shine * bump(lean - 1.32, .13) * smoothstep(.2, 1., high) * .6;
+  // Light from the other side reaches into the valleys.
+  c += mix(${tone("#123a78")}, ${tone("#5a1f38")}, warm) * bump(lean + 1.1, .4) * .5;
+  return c * smoothstep(-.1, .5, r) * (1. - .55 * smoothstep(.75, 1.9, r));
 }` },
 
-  // Warm and cold clouds on either side of a dusting of stars.
-  nebula: { name: "Nebula", middle: 560, least: 760, plain: "#3a1626", paint: `
+  // A shell of gas around a star that has gone out.
+  nebula: { name: "Nebula", middle: 540, least: 640, plain: "#1a0e1e", paint: `
 float dust(vec2 p, float many, float much) {
   vec2 g = p * many, i = floor(g); float n = hash(i + 3.1);
   vec2 at = .2 + .6 * hash2(i + 9.);
   return smoothstep(.16, .02, length(fract(g) - at)) * step(1. - much, n) * (.35 + .65 * hash(i + 20.)) * (.75 + .25 * sin(time * (.5 + n) + n * 90.));
 }
 vec3 paint(vec2 p) {
-  vec2 q = turn(-.95) * p;
   float t = time * .012;
-  float wisp = fbm(vec2(q.x * 1.6 + t, q.y * 5.) + 4.) - .48, cloud = fbm(p * 2.2 + vec2(t, -t)) - .48, fine = fbm(vec2(q.x * 30., q.y * 11.) + cloud * 3.) - .48;
-  vec3 c = ${tone("#0a0a10")};
-  float warm = .9 - .7 * p.y - .04 * p.y * p.y - p.x + wisp * .2 + cloud * .2;
-  float dusk = smoothstep(-.42, .12, warm);
-  c = mix(c, ${tone("#4a1c38")}, dusk * .85);
-  vec3 fire = ${ramp("p.y + cloud * .35", [0, "#c22c4c"], [.24, "#e23c52"], [.42, "#f4503e"], [.6, "#ff6a24"], [.82, "#ff9a4c"], [1.05, "#d8707a"])};
-  fire = mix(fire, ${tone("#ff4e14")}, glow(p, vec2(.37, .48), vec2(.12, .15)) * .8);
-  fire = mix(fire, ${tone("#ffb48a")}, smoothstep(.12, -.05, p.x + cloud * .3) * .8);
-  c = mix(c, fire * (1. + fine * .2), smoothstep(-.1, .24, warm));
-  float cold = below(p, ${line(300, 1400, 700, 1080, 900, 900, 1100, 700, 1350, 540, 1650, 400, 2000, 180)}) + wisp * .16 + cloud * .12;
-  c = mix(c, ${tone("#0b3f56")}, smoothstep(-.12, .2, cold));
-  c = mix(c, ${tone("#0e6f80")}, smoothstep(.06, .34, cold) * (.8 + wisp));
-  float ridge = below(p, ${line(780, 1250, 880, 1080, 1000, 920, 1200, 780, 1400, 700, 1650, 640, 2000, 560)}) + wisp * .1;
-  c = mix(c, ${tone("#1fa9c8")}, bump(ridge - .03, .1) * smoothstep(1.95, 1.35, p.x) * .95);
-  c = mix(c, ${tone("#52d0d8")}, bump(ridge - .02, .045) * glow(p, vec2(1.25, .8), vec2(.36, .2)) * .7);
-  c = mix(c, ${tone("#17a08a")}, glow(p, vec2(1.98, .92), vec2(.34, .22)) * .8);
-  c = mix(c, ${tone("#062c3c")}, glow(p, vec2(1.42, 1.12), vec2(.42, .1)) * .85);
-  c = mix(c, ${tone("#5b4b96")}, glow(p, vec2(.62, 1.12), vec2(.24, .16)) * .75);
-  float lane = below(p, ${line(150, 1050, 500, 880, 900, 660, 1200, 520, 1500, 380, 2000, 200)});
-  float near = bump(lane, .16) * smoothstep(.1, .5, p.x), wide = smoothstep(.2, -.35, lane) * smoothstep(.1, -.35, warm);
-  c += ${tone("#bcd2ff")} * (dust(p, 95., near * .3 + wide * .035) * .8 + dust(p + 3.7, 150., near * .62 + wide * .08) * .7 + dust(p + 8.1, 46., wide * .02) * .9);
-  return c * (1. + fine * .1);
+  vec2 q = turn(.42) * (p - vec2(1.34, .54)) * vec2(1., 1.28);
+  float r = length(q); vec2 way = q / max(r, .001);
+  float cloud = fbm(q * 3.2 + vec2(t, -t) + 2.) - .48, rays = fbm(way * 3. + q * 2.6 + 7.) - .48, fine = fbm(way * 5. + q * 11. - t * 3.) - .48;
+  float s = r + cloud * .2 + rays * .13 + fine * .035;
+  vec3 c = mix(${tone("#07070d")}, ${tone("#22102c")}, smoothstep(1.35, .3, r + cloud * .5));
+  c += ${tone("#5b1f4a")} * smoothstep(.95, .42, s) * (.45 + rays);
+  // Red outside, orange, then the pale edge of the hollow.
+  float veil = 1. + fine * 1.7;
+  c = mix(c, ${tone("#c22c4c")}, bump(s - .47, .12) * .8 * veil);
+  c = mix(c, ${tone("#ff6a24")}, bump(s - .385, .07) * .95 * veil);
+  c = mix(c, ${tone("#ffc49a")}, bump(s - .325, .034) * (.75 + rays * 1.6));
+  float inside = smoothstep(.34, .22, s);
+  vec3 hollow = mix(${tone("#0b3f56")}, ${tone("#1fa9c8")}, smoothstep(.05, .3, s) * (.8 + cloud * 1.6));
+  c = mix(c, hollow, inside * .92);
+  c += ${tone("#52e0d8")} * bump(s - .275, .035) * (.55 + fine * 1.4);
+  // Threads that were thrown further than the rest.
+  float thread = smoothstep(.1, .3, rays + fine * .4) * smoothstep(.95, .5, r) * smoothstep(.38, .52, r);
+  c += ${tone("#ff5a4c")} * thread * .4 + ${tone("#1c8f98")} * smoothstep(.08, .26, -rays) * bump(r - .72, .2) * .4;
+  c += ${tone("#e8fbff")} * (glow(p, vec2(1.34, .54), vec2(.008, .01)) + glow(p, vec2(1.34, .54), vec2(.034, .042)) * .3);
+  float far = smoothstep(.25, .7, r);
+  return c + ${tone("#cfdcff")} * (dust(p, 60., .05 * far) * .9 + dust(p + 3.7, 120., .12 * far + .02) * .6 + dust(p + 8.1, 34., .03 * far));
 }` },
 
-  // Soft lights in the dark, with two edges where they pass behind something.
-  afterglow: { name: "Afterglow", turned: true, middle: 640, least: 860, plain: "#151d23", paint: `
+  // The edge of a planet, just after the sun went behind it.
+  afterglow: { name: "Afterglow", middle: 500, least: 620, plain: "#151d23", paint: `
 vec3 paint(vec2 p) {
-  p = flow(p, 2.);
-  float breath = .5 + .5 * sin(time * .33);
-  vec3 c = mix(${tone("#131c22")}, ${tone("#1f222b")}, .5 + .5 * sin(p.x * 3.1 + p.y * 4. + 1.));
-  c = mix(c, ${tone("#66777a")}, glow(p, vec2(.1, .06), vec2(.42, .15), -.1) * .8);
-  c = mix(c, ${tone("#7c8c9f")}, glow(p, vec2(1.98, .43), vec2(.44, .15 + .01 * breath)) * .95);
-  c = mix(c, ${tone("#45292d")}, glow(p, vec2(2., .02), vec2(.3, .2)) * .8);
-  c = mix(c, ${tone("#80492c")}, glow(p, vec2(-.02, .74), vec2(.13, .09)) * .9);
-  c = mix(c, ${tone("#50363f")}, glow(p, vec2(.5, .42), vec2(.16, .13), .7) * .8);
-  vec2 rise = bend(p.x, ${line(0, 655, 250, 672, 450, 664, 600, 640, 750, 572, 880, 518, 1000, 501, 1200, 520, 1500, 600)});
-  float lip = (p.y - rise.x) / sqrt(1. + rise.y * rise.y);
-  // The pink light rises from behind the line.
-  float warm = p.x + .3 * (p.y - .75);
-  vec3 rose = mix(${tone("#3c646c")}, ${tone("#6c7389")}, smoothstep(.42, .8, warm));
-  rose = mix(rose, ${tone("#f97a90")}, smoothstep(.68, 1.1, warm));
-  rose = mix(rose, ${tone("#c4683f")}, smoothstep(1.1, 1.46, warm));
-  float open = mix(.003, .17, smoothstep(.92, 1.35, p.x));
-  float body = glow(p, vec2(1.06, .78), vec2(.38, .19), -.1) * 1.05 + glow(p, vec2(1.36, .84), vec2(.26, .12), -.15) * .4 + glow(p, vec2(.7, .67), vec2(.24, .13), .5) * .5;
-  body = 1. - exp(-body * body * 2.2 - body * .5);
-  float cut = below(p, ${line(900, 1010, 1100, 985, 1250, 890, 1400, 922, 1550, 948, 1800, 955)});
-  c = mix(c, rose, body * smoothstep(-open, open, lip - open * .6) * (1. - on(cut, mix(.09, .002, smoothstep(1.12, 1.36, p.x)))));
-  // The blue one ends at it.
-  float roof = below(p, ${line(0, 330, 200, 365, 340, 430, 450, 540, 560, 625, 700, 640)});
-  float blue = smoothstep(-.08, .06, roof) * (1. - smoothstep(mix(-.05, -.004, smoothstep(.2, .6, p.x)), mix(.045, .004, smoothstep(.2, .6, p.x)), lip)) * (1. - smoothstep(.36, .74, p.x));
-  c = mix(c, ${tone("#8ae4ec")}, blue * (.94 + .06 * breath));
-  c = mix(c, ${tone("#2f6a72")}, (1. - smoothstep(0., .14, lip)) * step(0., lip) * smoothstep(.05, .4, p.x) * (1. - smoothstep(.5, .75, p.x)) * .5);
+  float breath = .5 + .5 * sin(time * .3);
+  vec2 d = p - vec2(.78, 2.56);
+  float up = length(d) - 1.94, a = atan(d.x, -d.y);
+  // The sun is under this place of the edge.
+  float near = a - .36 + .05 * sin(time * .06), sun = exp(-near * near / .035), wide = exp(-near * near / .2);
+  float air = max(up, 0.), haze = fbm(vec2(a * 4. + time * .012 + 9., up * 26. + a * 3.)) - .48;
+  vec3 c = mix(${tone("#070b10")}, ${tone("#13222c")}, smoothstep(.62, .05, up));
+  c = mix(c, ${tone("#2f6a78")}, exp(-air * 5.) * (.75 + .3 * haze) * (1. - wide * .75));
+  c = mix(c, ${tone("#8ae4ec")}, exp(-air * 15.) * (.72 - .6 * wide) * (1. + haze * .5));
+  c = mix(c, ${tone("#c4683f")}, exp(-air * 5.6) * wide * .62 * (1. + haze));
+  c = mix(c, ${tone("#f97a90")}, exp(-air * 9.) * (sun * .9 + wide * .42));
+  c = mix(c, ${tone("#ffc9b0")}, exp(-air * 24.) * (sun * .9 + wide * .2) * (.92 + .08 * breath));
+  c += ${tone("#fff2ea")} * hair(up - .004, .007) * (.25 + 1.1 * sun);
+  // Thin clouds lie in the light.
+  c *= 1. - .3 * smoothstep(-.02, .24, haze) * bump(up - .11, .07);
+  vec3 ground = mix(${tone("#090d12")}, ${tone("#1c2a34")}, exp(min(up, 0.) * 7.) * (.5 + .5 * wide));
+  ground += ${tone("#7a3444")} * exp(min(up, 0.) * 22.) * sun * .8;
+  c = mix(ground, c, on(up, .0015));
+  vec2 g = p * 52., i = floor(g); float star = hash(i + 4.);
+  c += .7 * step(.955, star) * smoothstep(.09, .02, length(fract(g) - .2 - .6 * hash2(i))) * smoothstep(.16, .5, up) * (.5 + .5 * sin(time * star + star * 80.));
   return c;
 }` },
 
@@ -198,41 +182,35 @@ vec3 paint(vec2 p) {
   return vec3(c) * vec3(1., 1., 1.01);
 }` },
 
-  // Blades of polished steel.
-  shards: { name: "Shards", middle: 560, least: 760, plain: "#101416", paint: `
+  // A dark pane, struck once.
+  shards: { name: "Shards", middle: 520, least: 620, plain: "#101416", paint: `
+float crack(float i) { return i + .62 * (hash(mod(i, 19.) + .5) - .5); }
+float ring(float k, float n) { return .034 * exp2(k * .82 + 1.1 * hash(n * 7.3 + k * 3.1)); }
 vec3 paint(vec2 p) {
-  vec3 c = vec3(0);
-  ${facet([420, 130, 1050, 392, 340, 450], [380, 200, "#0a0c0f"], [900, 380, "#1c2024"])}
-  ${facet([0, 100, 200, 110, 400, 340, 0, 300], [0, 200, "#0a0a08"], [400, 300, "#0d1016"])}
-  ${facet([418, 48, 430, -20, 560, -20, 662, 126], [430, 40, "#0c0f16"], [640, 110, "#1d2026"])}
-  ${facet([200, 110, 418, 130, 340, 450, 240, 520], [220, 200, "#080a0f"], [400, 300, "#10141b"])}
-  ${facet([0, 462, 340, 455, 552, 512, 250, 536], [0, 470, "#060709"], [520, 510, "#15181c"])}
-  ${facet([0, 672, 680, 630, 420, 745, 140, 880], [0, 700, "#0a0b0f"], [600, 640, "#15171a"])}
-  ${facet([680, 630, 1500, 470, 1080, 690, 540, 787], [700, 650, "#101214"], [1300, 540, "#0a0b0c"])}
-  ${facet([410, 745, 1078, 687, 542, 788], [420, 750, "#1a1a1b"], [900, 700, "#4e4d4b"])}
-  ${facet([540, 790, 1000, 730, 770, 877, 420, 893], [500, 850, "#0a0b0b"], [900, 760, "#1d1f20"])}
-  ${facet([300, 820, 542, 788, 140, 878], [150, 870, "#0c0d0e"], [540, 790, "#2f2f30"])}
-  ${facet([0, 1010, 415, 895, 0, 1082], [0, 1040, "#17181b"], [400, 900, "#2b2b2c"])}
-  ${facet([232, 1036, 772, 877, 625, 968, 400, 1050], [240, 1030, "#151514"], [640, 920, "#6a675c"])}
-  ${facet([130, 1130, 240, 1040, 420, 1050, 265, 1130], [130, 1120, "#0d0e0f"], [400, 1050, "#2a2b2b"])}
-  ${facet([265, 1130, 625, 968, 560, 1010, 380, 1130], [280, 1120, "#1b1c1c"], [600, 980, "#454440"])}
-  ${facet([375, 1130, 1652, 328, 1280, 740, 528, 1130], [450, 1100, "#26343a"], [1560, 420, "#8d989b"])}
-  ${facet([1652, 328, 1880, 256, 1280, 740], [1330, 700, "#8b989d"], [1700, 330, "#eef2f2"])}
-  ${facet([528, 1130, 1275, 742, 1090, 900, 810, 1130], [600, 1100, "#0e1315"], [1230, 770, "#22292a"])}
-  ${facet([828, 1130, 2010, 190, 2010, 382, 1190, 1130], [1000, 1050, "#4a5355"], [1720, 480, "#f1f3f1"])}
-  ${facet([1500, 660, 1920, 262, 1270, 780], [1300, 760, "#8b9599"], [1820, 360, "#c9cdcd"])}
-  ${facet([828, 1130, 1262, 780, 1487, 698, 1110, 1130], [860, 1100, "#1f2829"], [1420, 730, "#565e5f"])}
-  ${facet([1245, 845, 1487, 698, 1312, 795], [1250, 840, "#6b7475"], [1480, 700, "#9aa2a3"])}
-  ${facet([1110, 1130, 1470, 742, 1182, 1130], [1130, 1110, "#5a6163"], [1460, 750, "#a4abad"])}
-  ${facet([1185, 1130, 2010, 380, 2010, 735, 1408, 1130], [1300, 1100, "#202927"], [1980, 480, "#414848"])}
-  ${facet([1408, 1130, 2010, 735, 2010, 890, 1702, 1130], [1450, 1110, "#454f51"], [1980, 800, "#727c7e"])}
-  ${facet([1702, 1130, 2010, 890, 2010, 1010, 1893, 1130], [1720, 1110, "#1b2220"], [2000, 920, "#343d3c"])}
-  ${facet([1893, 1130, 2010, 1010, 2010, 1130], [1900, 1120, "#a5acaf"], [2000, 1040, "#dfe2e3"])}
-  ${facet([1724, 158, 2010, -10, 1900, 90], [1740, 150, "#b9b8b4"], [1980, 10, "#5e5c58"])}
-  ${facet([1898, 88, 1882, 256, 1851, 254, 1874, 118], [1890, 100, "#75736f"], [1865, 250, "#dcdbd8"])}
-  // Light runs along the steel now and then.
+  vec2 d = p - vec2(1.33, .47);
+  float r = length(d), a = (atan(d.y, d.x) / 6.28318 + .5) * 19.;
+  float n = floor(a);
+  if (a < crack(n)) n--; else if (a > crack(n + 1.)) n++;
+  float from = crack(n), to = crack(n + 1.), id = mod(n, 19.);
+  float middle = ((from + to) * .5 / 19. - .5) * 6.28318, off = (a / 19. - .5) * 6.28318 - middle;
+  // Straight across the wedge, a little askew.
+  float s = r * cos(off) * (1. + off * 1.6 * (hash(id + 40.) - .5));
+  float k = -1.; for (int j = 0; j < 9; j++) if (s > ring(float(j), id)) k = float(j);
+  float edge = min(r * sin(min(a - from, to - a) / 19. * 6.28318), min(k < 0. ? 9. : s - ring(k, id), ring(k + 1., id) - s));
+  float who = hash(vec2(id, k) + 11.), tilt = hash(vec2(id, k) + 47.);
+  // Every piece leans its own way and mirrors another part of the room.
+  vec2 lean = vec2(cos(who * 6.28318), sin(who * 6.28318));
+  float room = dot(d, lean) * (1.4 + tilt * 2.4) + tilt * 3.1 + dot(vec2(cos(middle), sin(middle)), vec2(.62, -.55)) * .9 + time * .035;
+  float light = pow(.5 + .5 * sin(room * 2.4), 3.) * (.25 + .9 * tilt * tilt);
+  vec3 c = ${ramp("light", [0, "#0a0c0f"], [.12, "#171c20"], [.34, "#333d42"], [.6, "#7d898e"], [.95, "#e8eded"])};
+  c *= .3 + .7 * smoothstep(1.05, .2, r);
+  // The broken edges catch the light, and the gaps are black.
+  float rim = bump(edge - .006, .0045) * smoothstep(.02, .12, r);
+  c += ${tone("#c4d2d6")} * rim * (.1 + .75 * pow(.5 + .5 * sin(who * 40. + middle * 2.), 2.));
+  c *= smoothstep(.0002, .0028 + fwidth(edge) * .6, edge);
+  c = mix(c, ${tone("#dfe8ea")}, exp(-r * r / .0011) * .75);
   float pass = p.x * .62 + p.y * .78 - mod(time * .14, 3.4) + .5;
-  return c * (1. + .5 * bump(pass, .16)) * (.94 + .12 * noise(p * 3.));
+  return c * (1. + .55 * bump(pass, .16));
 }` },
 
   // Broad bands that loop over each other, lit from within.
@@ -338,126 +316,112 @@ vec3 paint(vec2 p) {
   return c * (1. + (speck(gl_FragCoord.xy + 7.) - .5) * .16);
 }` },
 
-  // Black satin.
-  onyx: { name: "Onyx", middle: 520, least: 760, plain: "#0c0c0c", paint: `
-vec3 paint(vec2 p) {
-  p = flow(p, 4.);
-  vec3 c = vec3(.012), warm = vec3(1., .97, .93);
-  float d, pass = .5 + .5 * sin(p.x * 1.7 - time * .28);
-  // Each fold lies over the one before it: what it shows, and its bright edge.
-  #define FOLD(k, near, wide, base, light, edge) d = below(p, k); c *= 1. - .6 * exp(-max(-d, 0.) * 34.); c = mix(c, warm * (base + light * exp(-max(d, 0.) / wide)) , on(d)); c += warm * edge * bump(d - .0025, .003) * near;
-  FOLD(${line(0, 30, 150, 72, 320, 81, 500, 68, 750, 28, 1100, -5, 2000, -60)}, smoothstep(1.1, .3, p.x), .5, .012, .11 * bump(p.x - .1, .6), .22)
-  c += warm * .24 * glow(p, vec2(.1, .1), vec2(.36, .045), -.28) * step(below(p, ${line(0, 103, 200, 170, 400, 208, 600, 212, 800, 185, 950, 150, 1300, 0)}), 0.);
-  FOLD(${line(0, 103, 200, 170, 400, 208, 600, 212, 800, 185, 950, 150, 1300, 0)}, smoothstep(.95, .3, p.x), .05, .006, .015, .42)
-  FOLD(${line(0, 148, 200, 203, 400, 238, 600, 243, 800, 205, 950, 150, 1300, -5)}, smoothstep(.95, .4, p.x), .2, .02, .05 * bump(p.x - .3, .6), .4)
-  c += warm * .13 * glow(p, vec2(.62, .27), vec2(.4, .035), .28);
-  FOLD(${line(0, 455, 300, 385, 600, 306, 850, 210, 1100, 95, 1330, 0, 2000, -300)}, smoothstep(1.35, .5, p.x), .03, .01, .01, .3)
-  FOLD(${line(0, 650, 200, 550, 500, 432, 800, 315, 1100, 190, 1400, 50, 2000, -260)}, smoothstep(1.5, .3, p.x) * .5, .25, .004, .03, .22)
-  float swell = below(p, ${line(0, 960, 250, 850, 500, 730, 750, 595, 1000, 435, 1250, 285, 1600, 145, 2000, -10)});
-  c += warm * (.15 * exp(-max(-swell, 0.) * 13.) * bump(p.x - .42, .5)) * step(swell, 0.);
-  FOLD(${line(0, 960, 250, 850, 500, 730, 750, 595, 1000, 435, 1250, 285, 1600, 145, 2000, -10)}, 1., .1, .085 + .05 * pass, .13 * bump(p.x - 1.25, .4), .36)
-  FOLD(${line(0, 1062, 250, 965, 500, 830, 750, 640, 1000, 440, 1220, 345, 1600, 295, 2000, 230)}, .0, .1, .002, .0, .0)
-  float hollow = below(p, ${line(300, 1130, 600, 900, 850, 680, 1080, 500, 1300, 425, 1550, 411, 1800, 425, 2000, 442)});
-  c += warm * .12 * exp(-max(-hollow, 0.) * 14.) * step(hollow, 0.) * smoothstep(.75, 1.6, p.x);
-  FOLD(${line(300, 1130, 600, 900, 850, 680, 1080, 500, 1300, 425, 1550, 411, 1800, 425, 2000, 442)}, .0, .1, .002, .0, .0)
-  float trough = below(p, ${line(250, 1130, 600, 905, 900, 690, 1150, 545, 1350, 485, 1550, 478, 1800, 505, 2000, 540)});
-  c += warm * .13 * exp(-max(-trough, 0.) * 20.) * step(trough, 0.) * smoothstep(.5, 1.2, p.x);
-  FOLD(${line(250, 1130, 600, 905, 900, 690, 1150, 545, 1350, 485, 1550, 478, 1800, 505, 2000, 540)}, .3, .05, .003, .0, .3)
-  float dip = below(p, ${line(200, 1250, 700, 930, 1000, 735, 1250, 600, 1450, 562, 1600, 566, 1800, 610, 2000, 660)});
-  c += warm * .1 * exp(-max(-dip, 0.) * 22.) * step(dip, 0.) * smoothstep(.8, 1.4, p.x);
-  FOLD(${line(400, 1160, 700, 1000, 1000, 805, 1200, 690, 1380, 625, 1560, 606, 1800, 640, 2000, 690)}, bump(p.x - 1.05, .5), .03, .004, .03, .42)
-  c += warm * .13 * glow(p, vec2(1.42, .6), vec2(.3, .035), .2) * step(below(p, ${line(400, 1160, 700, 1000, 1000, 805, 1200, 690, 1380, 625, 1560, 606, 1800, 640, 2000, 690)}), 0.);
-  float last = below(p, ${line(800, 1220, 1000, 1125, 1250, 1005, 1500, 900, 1750, 830, 2000, 804)});
-  c += warm * .2 * exp(-max(-last, 0.) * 11.) * step(last, 0.) * bump(p.x - 1.12, .42);
-  FOLD(${line(800, 1220, 1000, 1125, 1250, 1005, 1500, 900, 1750, 830, 2000, 804)}, .35, .3, .005, .012, .3)
-  return c * 1.45;
-}` },
-
-  // Sheets of colored paper, blue on one side and red on the other.
-  spectrum: { name: "Spectrum", middle: 520, least: 900, plain: "#2a1440", paint: `
+  // A cut and polished stone, with its bands around a hollow.
+  onyx: { name: "Onyx", middle: 520, least: 640, plain: "#0c0c0c", paint: `
 vec3 paint(vec2 p) {
   p = flow(p, 5.);
-  float t = p.x + (.5 - p.y) * .32 + .03 * sin(time * .2);
-  vec3 hue = ${ramp("t", [.55, "#1f64b8"], [.78, "#2a55a8"], [.95, "#4a3486"], [1.12, "#8a1a66"], [1.3, "#c01038"], [1.6, "#da1c26"], [1.85, "#e2352a"])};
-  vec3 low = ${ramp("p.x", [.62, "#1f64b8"], [.95, "#2c4c9c"], [1.15, "#432f84"], [1.35, "#6e1c72"], [1.62, "#9a1272"], [1.9, "#c01274"])};
-  vec3 c = mix(${tone("#0e0e0e")}, vec3(0), glow(p, vec2(1.75, .82), vec2(.5, .1)));
-  float d = -below(p, ${line(500, 1230, 700, 1125, 900, 1000, 1100, 862, 1300, 770, 1520, 729, 1700, 755, 1870, 773, 2000, 773)});
-  c *= .35 + .65 * smoothstep(0., .16, -d);
-  c = mix(c, low, on(d));
-  // From here on every sheet lies over the last, and its shadow falls downwards.
-  float a = -below(p, ${line(200, 1260, 480, 1125, 800, 930, 1050, 740, 1230, 627, 1400, 553, 1600, 532, 1850, 547, 2000, 530)});
-  float b = -below(p, ${line(100, 1200, 450, 1070, 800, 865, 1050, 705, 1250, 560, 1450, 478, 1700, 432, 2000, 386)});
-  vec3 back = mix(hue, ${tone("#a80c40")}, smoothstep(1.2, 1.7, p.x));
-  c = mix(c, back * (.16 + .6 * smoothstep(0., .12, -b)), on(a));
-  float e = -below(p, ${line(0, 1034, 300, 975, 600, 860, 850, 710, 1100, 540, 1350, 385, 1600, 265, 1800, 145, 1980, -20)});
-  c = mix(c, back * (.14 + .82 * smoothstep(-.01, .14, -e)), on(b));
-  c += hue * .35 * bump(b - .014, .004) * smoothstep(.9, 1.6, p.x);
-  float g = -below(p, ${line(0, 917, 300, 894, 600, 806, 850, 685, 1100, 500, 1350, 300, 1520, 180, 1600, 85, 1645, -20)});
-  c = mix(c, hue * (.2 + .76 * smoothstep(0., .1, -g)), on(e));
-  c = mix(c, hue * 1.04, on(g));
-  c += hue * .4 * bump(g - .002, .003);
-  float h = -below(p, ${line(0, 570, 200, 663, 390, 690, 650, 645, 900, 538, 1100, 392, 1300, 195, 1490, -15)});
-  c = mix(c, ${tone("#0a0a0a")}, on(h));
-  float i = -below(p, ${line(0, 432, 200, 578, 420, 621, 700, 550, 950, 375, 1120, 190, 1240, -15)});
-  c = mix(c, ${tone("#0b0b0b")}, on(i));
-  c += .07 * bump(i + .006, .008) * smoothstep(.5, 1., p.x);
-  float j = -below(p, ${line(0, 420, 150, 528, 330, 553, 550, 515, 780, 390, 950, 195, 1050, -15)});
-  c = mix(c * smoothstep(0., .12, -j), ${tone("#101010")}, on(j));
+  vec2 d = turn(-.28) * (p - vec2(1.42, .5));
+  float f = length(d * vec2(.82, 1.3)) + .34 * (fbm(p * 1.5 + 4.) - .48) + .045 * (fbm(p * 5.) - .48);
+  float b = f * 17. + .9 * sin(f * 19. + 1.) + 1., cloud = fbm(p * 7. + 2.);
+  float i = floor(b), x = b - i, wide = fwidth(b);
+  float now = hash(i + .7), next = hash(i + 1.7), last = hash(i - .3);
+  // Dark layers, each a little lighter toward its outer side.
+  float tint = mix(mix(last, now, .5), mix(now, next, .5), x) * .35 + now * .65;
+  float gray = .01 + .1 * tint * tint * (.7 + .6 * cloud) + .05 * x * now;
+  vec3 c = vec3(gray) * vec3(1., .99, .97);
+  // A few are nearly white, and have finer ones beside them.
+  float vein = step(.7, hash(i * 1.7 + 5.2));
+  float line = smoothstep(.02, .02 + max(wide * 1.3, .07), x) * smoothstep(.34 + max(wide, .05), .3, x);
+  float fine = bump(x - .56, max(.035, wide * .7)) * .5 + bump(x - .74, max(.025, wide * .7)) * .3;
+  // They let some light through, so they are never evenly white.
+  float milk = smoothstep(.25, .7, fbm(p * 3.1 + i * 2.7)) * (.35 + .65 * x);
+  c = mix(c, vec3(.86, .83, .79) * (.34 + .8 * milk), line * vein * (.55 + .45 * milk));
+  c += vec3(.42, .4, .38) * fine * vein * (.3 + milk);
+  c += vec3(.11, .105, .1) * bump(x - .02, max(.03, wide)) * (1. - vein);
+  // The hollow, with crystals in it.
+  float hole = smoothstep(.115, .075, f);
+  vec2 cell = cells(d * 62.);
+  vec3 druse = vec3(.02) + vec3(.34, .35, .38) * pow(cell.x, 5.) * (.5 + .5 * sin(time * .7 + cell.x * 60.)) + .1 * cell.x * smoothstep(0., .2, cell.y);
+  c = mix(c, druse, hole);
+  // The polish mirrors a window.
+  float gleam = d.x * .5 + d.y * .85 + .05 * sin(p.x * 3.);
+  c += vec3(.075, .08, .088) * smoothstep(-.42, -.3, gleam) * smoothstep(-.02, -.16, gleam) * smoothstep(1.3, .1, length(d));
   return c;
 }` },
 
-  // A city out of focus, with its lights drawn out.
-  lights: { name: "City lights", middle: 520, least: 960, plain: "#0a0610", paint: `
-vec3 paint(vec2 p) {
-  vec3 c = ${tone("#04050e")};
-  float t = time * .25;
-  // The street.
-  c += ${tone("#a81c08")} * bump(p.y - .765, .06) * (.35 + .65 * fbm(vec2(p.x * 3. + t * .05, 2.))) * .8;
-  for (int n = 0; n < 44; n++) {
-    float i = float(n), x = fract(i * .618 + t * .004 * (hash(i + 5.) - .5)) * 2.1 - .05, up = step(.62, hash(i + 11.));
-    float r = mix(.022, .044, hash(i + 2.)), y = .79 + (hash(i + 3.) - .5) * .06 - up * .13;
-    vec2 q = (p - vec2(x, y)) / vec2(r * (1. + .8 * hash(i + 6.)), r);
-    float disc = smoothstep(1.25, .55, length(q)) * (.3 + .7 * hash(i + 4.)) * (.8 + .2 * sin(t * (1. + hash(i + 8.) * 2.) + i));
-    c += mix(${tone("#ff4412")}, up > 0. ? ${tone("#8a1010")} : ${tone("#ff7a24")}, hash(i + 7.)) * disc * mix(.56, .42, up);
-  }
-  for (int n = 0; n < 22; n++) {
-    float i = float(n) + 90., x = fract(i * .618 + .2) * 1.95, wide = mix(.05, .2, hash(i + 2.)), y = .73 + (hash(i + 3.) - .5) * .075, tilt = (hash(i + 4.) - .55) * .22;
-    vec2 q = p - vec2(x, y); q.y -= q.x * tilt;
-    float l = smoothstep(wide, wide * .55, abs(q.x)) * bump(q.y, mix(.003, .013, pow(hash(i + 5.), 2.)));
-    c += mix(${tone("#ff1808")}, ${tone("#ff6a20")}, hash(i + 6.)) * l * (.7 + .3 * sin(t + i));
-  }
-  // Two head lights.
-  vec2 q = p - vec2(1.04, .711); q.y -= q.x * .085;
-  c += ${tone("#fff2c0")} * (bump(length(q * vec2(.6, 1.)), .014) * 1.1 + smoothstep(.31, .0, q.x) * step(0., q.x) * bump(q.y, .008 * (1.1 - q.x * 3.)));
-  q = p - vec2(1., .768); c += ${tone("#ffe48a")} * smoothstep(1.2, .5, length(q / vec2(.055, .016)));
-  // A tower of windows, shaken sideways.
-  float tall = smoothstep(.05, .2, p.y) * smoothstep(.68, .42, p.y), wide = smoothstep(1.06, 1.24, p.x + .05 * noise(vec2(p.y * 9., 1.))) * smoothstep(1.54, 1.52, p.x);
-  float rows = noise(vec2(p.x * 2.4 + p.y * 2., p.y * 46. - p.x * 5.)) * .6 + noise(vec2(p.x * 5., p.y * 110. - p.x * 9.)) * .4;
-  c += mix(${tone("#7a2408")}, ${tone("#ff6a18")}, smoothstep(.62, .22, p.y)) * tall * wide * (.42 + .8 * smoothstep(.3, .85, rows)) * (.75 + .5 * fbm(p * vec2(6., 9.)));
-  for (int n = 0; n < 5; n++) {
-    float i = float(n) + 70., y = .29 + float(n) * .034 + hash(i) * .03, x = mix(1.2, 1.42, hash(i + 1.)), k = (p.x - x) / (1.53 - x);
-    float bow = y + .006 * sin(k * 4. + i * 2. + t * .4) + (hash(i + 3.) - .6) * .05 * k;
-    c += mix(${tone("#ffb020")}, ${tone("#ffe860")}, hash(i + 4.)) * bump(p.y - bow, .0032 + .0045 * (1. - clamp(k, 0., 1.))) * smoothstep(-.03, .02, k) * smoothstep(1.02, .96, k) * .95;
-  }
-  // One light was moved about while the picture was taken.
-  float near = 9.; vec2 was = vec2(0);
-  for (int n = 0; n <= 52; n++) {
-    float k = float(n) * .26, slow = t * .05;
-    vec2 at = vec2(1.38, .205) + vec2(.062 * sin(k * 1.03 + slow) + .036 * sin(k * 1.71 + 1.), .026 * sin(k * .39 + .6 + slow) + .011 * cos(k * 2.2));
-    at.y += (at.x - 1.38) * .24;
-    if (n > 0) { vec2 d = at - was; near = min(near, length(p - was - d * clamp(dot(p - was, d) / dot(d, d), 0., 1.))); }
-    was = at;
-  }
-  c += ${tone("#ffd848")} * (bump(near, .0036) + .22 * bump(near, .012)) * .95;
-  float bar = bump(p.x - 1.531, .0105);
-  c += ${tone("#ff8a30")} * bar * smoothstep(.06, .1, p.y) * smoothstep(.62, .4, p.y) * 1.15;
-  c += ${tone("#ffe050")} * bar * (bump(p.y - .31, .02) + bump(p.y - .365, .01) + bump(p.y - .42, .008)) * .8;
-  c += ${tone("#9ab070")} * bar * smoothstep(.45, .6, p.y) * smoothstep(1.3, .7, p.y) * smoothstep(.3, .7, sin(p.y * 210.)) * .75;
-  c += ${tone("#c8c850")} * bump(p.x - 1.181, .018) * (.12 + .9 * bump(p.y - .6, .13) + .7 * bump(p.y - .33, .16)) * smoothstep(.12, .3, p.y);
-  c += ${tone("#fff06a")} * bump(length(p - vec2(1.181, .362)), .026) * 1.1;
-  c += ${tone("#3c5a3c")} * bump(p.x - 1.043, .012) * smoothstep(.76, .82, p.y) * .55 * (.7 + .3 * sin(p.y * 190.));
-  c += ${tone("#4a6a5a")} * (glow(p, vec2(1.54, .67), vec2(.09, .05)) + glow(p, vec2(1.41, .68), vec2(.03, .035))) * .55;
+  // Columns of colored light, like the picture of a chord.
+  spectrum: { name: "Spectrum", middle: 560, least: 640, plain: "#2a1440", paint: `
+vec3 hue(float x) { return ${ramp("x", [0, "#2b1f9e"], [.18, "#6a2cf0"], [.38, "#d62fb4"], [.56, "#ff3f5e"], [.74, "#ff8a2a"], [.88, "#ffd04a"], [1, "#6fe0c8"])}; }
+float level(float i, float n) {
+  float t = time * .09;
+  return .2 + .52 * noise(vec2(i * .34 + n * 9., t + n)) + .3 * noise(vec2(i * .93 + n, t * 1.7 + 5.));
+}
+vec3 row(vec3 c, vec2 p, float many, float n, float soft, float much) {
+  float x = p.x * many + n * .37, i = floor(x), u = (fract(x) - .5) / many, half_ = .5 / many - .0045;
+  float top = 1.12 - level(i, n), w = min(half_, .034);
+  // Rounded above, and without an end below.
+  vec2 q = vec2(max(abs(u) - half_ + w, 0.), min(p.y - top - w, 0.));
+  float d = w - length(q), in_ = smoothstep(-soft, soft, d);
+  if (p.y > top + w) in_ = smoothstep(-soft, soft, half_ - abs(u));
+  float down = max(p.y - top, 0.);
+  vec3 k = hue(clamp((i + .5 - n * .37) / many / 2. + .04 * sin(i * 2.3 + n), 0., 1.));
+  float lit = .16 + .9 * exp(-down * 5.2) + .16 * u / half_;
+  c = mix(c, k * lit, in_ * much);
+  // Its head glows.
+  c += mix(k, vec3(1), .45) * in_ * exp(-down * 30.) * .5 * much;
+  // So does the air around it, which its neighbors share.
+  for (float n_ = -1.; n_ < 1.5; n_++) c += hue(clamp((i + n_ + .5 - n * .37) / many / 2., 0., 1.)) * glow(vec2(u - n_ / many, p.y), vec2(0, 1.14 - level(i + n_, n)), vec2(.42 / many, .06)) * .17 * much;
   return c;
+}
+vec3 paint(vec2 p) {
+  float x = p.x * .5;
+  vec3 c = mix(${tone("#0b0716")}, hue(clamp(x, 0., 1.)) * .3, smoothstep(.1, 1.3, p.y));
+  c = row(c, p, 5.5, 2., .02, .5);
+  c = row(c, p, 9., 1., .006, .62);
+  return row(c, p, 15., 0., .0015, .86);
+}` },
+
+  // A town by a river, from the window of a plane.
+  lights: { name: "City lights", middle: 560, least: 640, plain: "#0a0610", paint: `
+float road(float x, float wide, float w) { return exp(-x * x / (wide * wide + w * w)) * wide / sqrt(wide * wide + w * w); }
+float lamps(vec2 g, float gap, float seed, vec2 w) {
+  float i = floor(g.x / gap); vec2 d = vec2(g.x - (i + .5) * gap, g.y);
+  float s = .011 + .7 * max(w.x, w.y);
+  return exp(-dot(d, d) / (s * s)) * min(1., .011 * 2.2 / s) * step(.12, hash(vec2(i, seed)));
+}
+vec3 paint(vec2 p) {
+  // The ground, seen at a slant.
+  float far = 1. / (p.y + .42);
+  vec2 q = vec2((p.x - 1.) * far, far * 1.6) * 1.75;
+  q = turn(.44) * q + 7. + vec2(.4 * sin(time * .012), 0);
+  q += .05 * sin(q.yx * 1.3 + 1.);
+  float busy = smoothstep(.2, .72, fbm(q * .9 + 3.));
+  float bank = q.x * .36 - q.y + 7.0 + .3 * sin(q.x * 1.5) + .1 * sin(q.x * 3.7 + 1.), river = smoothstep(.2, .17, abs(bank));
+  vec3 c = mix(${tone("#07050c")}, ${tone("#1c0a0c")}, busy);
+  // Blocks of windows between the streets.
+  vec2 s = q * 2.6, sharp = fwidth(q);
+  vec2 m = q * 15.6, j = floor(m); float home = hash(j + 2.);
+  vec2 spot_ = fract(m) - .5; float size = .15 + .6 * max(fwidth(m.x), fwidth(m.y));
+  vec3 kind = home > .9 ? ${tone("#ff4420")} : home > .82 ? ${tone("#d8e87a")} : ${tone("#ff9a3c")};
+  c += kind * exp(-dot(spot_, spot_) / (size * size)) * min(1., .03 / (size * size)) * step(.62, home) * (.12 + .7 * busy);
+  // Streets with lamps, and two avenues with cars on them.
+  vec2 g = (s - floor(s + .5)) / 2.6;
+  float small = road(g.x, .011, sharp.x) + road(g.y, .011, sharp.y);
+  c += ${tone("#ff7a26")} * small * (.12 + .4 * busy);
+  c += ${tone("#ffd08a")} * (lamps(vec2(q.x, g.y), .064, floor(s.y + .5), sharp) + lamps(vec2(q.y, g.x), .064, floor(s.x + .5) + 50., sharp.yx)) * (.35 + .9 * busy);
+  vec2 big = q * .867 + vec2(.3, .5), way = (fract(big) - .5) / .867;
+  c += ${tone("#ff5a1c")} * (road(way.x, .017, sharp.x) + road(way.y, .017, sharp.y)) * .85 + ${tone("#ff8a3c")} * (road(way.x, .07, sharp.x) + road(way.y, .07, sharp.y)) * .16;
+  vec2 lane = vec2(q.y * 9. - time * .3 * sign(way.x), q.x * 9. + time * .3 * sign(way.y));
+  c += ${tone("#fff0d0")} * (road(way.x - .007, .005, sharp.x) * smoothstep(.55, .8, noise(vec2(lane.x, 3.))) + road(way.y - .007, .005, sharp.y) * smoothstep(.55, .8, noise(vec2(lane.y, 8.)))) * 1.3;
+  c += ${tone("#ff2010")} * (road(way.x + .007, .005, sharp.x) * smoothstep(.55, .8, noise(vec2(lane.x, 13.))) + road(way.y + .007, .005, sharp.y) * smoothstep(.55, .8, noise(vec2(lane.y, 18.)))) * 1.6;
+  // Only the bridges cross the water, which mirrors the shore.
+  float cross_ = max(road(way.x, .02, sharp.x), road(way.y, .02, sharp.y) * .6);
+  vec3 water = ${tone("#05060d")} + ${tone("#a84a1c")} * exp(-(.2 - abs(bank)) * 13.) * (.12 + .75 * pow(noise(vec2(q.x * 26., bank * 9. + time * .1)), 2.)) * 1.5;
+  c = mix(c, water, river * (1. - .85 * min(1., cross_)));
+  c += ${tone("#ff8a40")} * road(abs(bank) - .195, .008, fwidth(bank)) * .6;
+  // Haze toward the horizon.
+  c = mix(c, ${tone("#5a2214")}, 0.62 * smoothstep(1.2, 2.45, far));
+  return c * (.8 + .35 * smoothstep(.2, 1.5, p.x));
 }` },
 
   // Folds of black paper around a copper lining.
@@ -520,85 +484,112 @@ vec3 paint(vec2 p) {
   return c;
 }` },
 
-  // One sheet, folded twice.
-  fold: { name: "Fold", middle: 460, least: 700, plain: "#1c1c1c", paint: `
+  // A sheet of dark paper that is still flat on the left and folded on the right.
+  fold: { name: "Fold", middle: 520, least: 640, plain: "#1c1c1c", paint: `
 vec3 paint(vec2 p) {
-  p.x += .02 * sin(time * .2);
-  vec3 c = vec3(.121);
-  float edge = side(p, ${spot(1310, 0)}, ${spot(2000, 512)}), turn_ = atan(p.y, p.x - 1.31);
-  // The shadow opens like a fan from the corner.
-  c *= mix(.0, 1., smoothstep(.62, 1.75 + .06 * sin(time * .25), turn_) * .9 + .1 * smoothstep(0., .5, edge)) ;
-  c = mix(c, vec3(.121), smoothstep(.45, 1.1, p.y - (p.x - 1.) * .25) * .5);
-  float lid = -side(p, ${spot(1310, 0)}, ${spot(2000, 405)});
-  c = mix(c, vec3(.022 + .035 * smoothstep(1.3, 2.05, p.x)), on(-edge));
-  c = mix(c, vec3(.112), on(lid));
-  c += .035 * bump(lid - .0015, .002) * on(lid);
-  float strip = min(side(p, ${spot(0, 578)}, ${spot(805, 1125)}), -side(p, ${spot(0, 866)}, ${spot(805, 1125)}));
-  c = mix(c, vec3(.096 - .02 * smoothstep(.8, 1.2, p.y)), on(side(p, ${spot(0, 866)}, ${spot(805, 1125)})));
-  c = mix(c, vec3(.158 - .035 * smoothstep(.1, .8, p.x)), on(strip));
-  c += .03 * bump(side(p, ${spot(0, 578)}, ${spot(805, 1125)}) - .0015, .002) * step(p.x, .8);
-  return c * 1.12;
+  vec2 q = turn(.2) * (p - vec2(1., .55));
+  float up = smoothstep(-.95, .75, q.x + .13 * sin(time * .16)), sway = .03 * sin(time * .17 + q.x * 2.);
+  float u = q.x * 5.2 + 40.5, i = floor(u), x = u - i, side_ = mod(i, 2.);
+  float zig = abs(fract(u * .5) * 2. - 1.);
+  float v = q.y * 5.6 + zig * (.95 * up) + sway * 3. + 20., j = floor(v), y = v - j, row = mod(j, 2.);
+  // Four kinds of faces, and only one of them looks at the lamp.
+  float light = side_ < .5 ? (row < .5 ? .3 : .115) : (row < .5 ? .15 : .045);
+  float flat_ = .115 + .03 * q.x;
+  // Darker where two faces meet in a valley.
+  float valley = side_ < .5 ? x : 1. - x, dip = row < .5 ? 1. - y : y;
+  light *= .68 + .42 * smoothstep(0., .75, valley) + .16 * smoothstep(0., .5, dip);
+  float gray = mix(flat_, light, up * .92);
+  float ridge = side_ < .5 ? 1. - x : x, crest = row < .5 ? y : 1. - y;
+  gray += (hair(ridge, .012) * .16 + hair(crest, .012) * .1) * up;
+  gray -= (hair(valley, .02) * .06 + hair(dip, .02) * .05) * up;
+  // The first creases are only just pressed in.
+  gray += (hair(min(x, 1. - x), .012) * .035 + hair(min(y, 1. - y), .012) * .03) * smoothstep(0., .12, up) * (1. - up);
+  gray *= .72 + .5 * exp(-dot(p - vec2(1.55, .3), p - vec2(1.55, .3)) * 1.1);
+  gray += (fbm(p * 60.) - .48) * .012;
+  return max(gray, .01) * vec3(1., .995, .98);
 }` },
 
-  // Slate steps, some with an ember along the edge.
-  steps: { name: "Steps", middle: 560, least: 0, plain: "#262c33", paint: `
+  // An open-air theater at night, from above. Only the stage is lit.
+  steps: { name: "Steps", middle: 560, least: 620, plain: "#262c33", paint: `
 vec3 paint(vec2 p) {
-  // Measured along the two directions of a step, all lines are the same one moved over.
-  vec2 q = p - vec2(.363, 1.14);
-  float a = (q.x * -.5 - .235 * q.y) / -.2412, b = (.52 * q.y + .08 * q.x) / -.2412;
-  float v = (a + b) * .5, u = a - b;
-  float zig = asin(.94 * cos(6.2832 * v)) / asin(.94) * .5;
-  float n = (u + .5 + zig) / .779, i = floor(n), f = n - i, w = fwidth(n);
-  if (w > .5) w = .02;
-  float shade = clamp((i + 7.) / 13., 0., 1.);
-  vec3 dark = ${ramp("shade", [0, "#0b0d0e"], [.2, "#171b1f"], [.4, "#262a34"], [.6, "#343c45"], [.8, "#444c58"], [1, "#56616b"])};
-  vec3 c = dark * (1. + .05 * (hash(i + 30.) - .5));
-  c = mix(${ramp("shade - .077", [0, "#0b0d0e"], [.2, "#171b1f"], [.4, "#262a34"], [.6, "#343c45"], [.8, "#444c58"], [1, "#56616b"])}, c, smoothstep(0., w * 1.4, f));
-  c *= 1. - .05 * exp(-f * 9.);
-  // The ember sits on every fifth edge and glows upwards.
-  float m = mod(i, 5.), up = m == 4. ? 1. - f : 9., near = min(up, m == 0. ? f : 9.);
-  float steep = smoothstep(.3, -.3, sin(6.2832 * v)), run = .72 + .28 * sin(v * 6.2832 * .5 - time * .6);
-  c = mix(c, ${tone("#a83a1e")}, exp(-up * 4.2) * mix(.52, .3, steep) * run * smoothstep(1., .55, up));
-  c = mix(c, ${tone("#ff4218")}, smoothstep(w * 1.5, w * .4, near) * (.12 + .88 * steep) * run);
-  return c * (.97 + .06 * noise(p * vec2(160., 160.)));
+  // Looking down into it at a slant: every row lies higher, and so further up.
+  const vec2 UP = vec2(.06, -.36);
+  vec2 d = (p - vec2(1.4, .7)) * vec2(1., 1.3);
+  float in_ = dot(d, UP), k = 1. - dot(UP, UP);
+  float r = (sqrt(in_ * in_ + k * dot(d, d)) - in_) / k, breath = .5 + .5 * sin(time * .35);
+  vec2 way = d / max(r, .001) - UP;
+  const float W = .088;
+  float a = atan(way.y, way.x), sharp = fwidth(r) / W;
+  // Stairs lead up between the seats, with two steps for each row.
+  float part = 1.0472, n = floor(a / part), off = r * abs(sin(a - (n + .5) * part));
+  float aisle = 1. - on(off - .024), high = max(0., (r - .17) / W), rows = high * (aisle > .5 ? 3. : 1.);
+  float i = floor(rows), x = rows - i, tall = clamp(.3 - .34 * way.y, .1, .6), soft = sharp * (aisle > .5 ? 3. : 1.);
+  float facing = dot(-way, vec2(-.62, .78));
+  float slope = clamp(high / 13., 0., 1.);
+  vec3 tread = ${ramp("slope", [0, "#101418"], [.3, "#20272e"], [.7, "#38434c"], [1, "#4a5660"])};
+  // The top of a row, worn a little lighter toward its front.
+  vec3 c = tread * (.78 + .34 * smoothstep(1., tall, x)) * (.93 + .14 * noise(vec2(a * 40., i)));
+  float front = 1. - smoothstep(tall - soft, tall + soft * .2, x);
+  c = mix(c, tread * (.5 + .42 * facing), front * (1. - .45 * aisle));
+  c *= 1. - .5 * smoothstep(.72, 1., x) * (.6 - .4 * facing);
+  float lip = bump(x - tall - soft * .6, max(.045, soft));
+  c += vec3(.3, .35, .4) * lip * (.32 + .3 * facing) * (.35 + .65 * slope);
+  c = mix(c, c * 1.25 + .006, aisle);
+  // Warm light from the middle climbs the rows.
+  float fire = exp(-high * .42) * (.9 + .1 * breath) * (1. + .3 * sin(high * .8 - time * .5));
+  c += ${tone("#ff5a24")} * fire * (front * .85 * (1. - .4 * aisle) + .1) + ${tone("#ff9a60")} * lip * fire * .6;
+  vec2 e = d / .17;
+  vec3 floor_ = mix(${tone("#ffc08a")}, ${tone("#b83a18")}, smoothstep(0., 1.15, length(e - vec2(-.15, .1)))) * (.92 + .08 * breath);
+  floor_ *= .9 + .1 * on(sin((e.x * .8 + e.y * .6) * 26.), .35);
+  return mix(floor_, c, on(r - .17));
 }` },
 
-  // Panes of frosted light that meet at a corner.
-  facets: { name: "Facets", after: "Hk3ToN", turned: true, middle: 660, least: 860, plain: "#7c7a8c", paint: `
+  // A cut gem, which breaks the light behind it into colors.
+  facets: { name: "Facets", middle: 540, least: 620, plain: "#7c7a8c", paint: `
+vec3 stone(float n) {
+  return n < .16 ? ${tone("#a9bccb")} : n < .3 ? ${tone("#5c7694")} : n < .42 ? ${tone("#14b4f4")} : n < .56 ? ${tone("#ff9a18")} : n < .66 ? ${tone("#ff4a24")} : n < .78 ? ${tone("#a03c98")} : n < .9 ? ${tone("#4a2a78")} : ${tone("#d8cfd8")};
+}
+/* One face: its color, a second one it runs into, and which way. */
+vec3 gleam(vec2 q, float id, float bright) {
+  float a = hash(id + 3.) * 6.28318;
+  float x = .5 + .5 * sin(dot(q, vec2(cos(a), sin(a))) * 2.6 + hash(id) * 6. + time * .12 * (hash(id + 9.) - .3));
+  vec3 k = mix(stone(hash(id + 1.)), stone(hash(id + 2.)), smoothstep(.15, .85, x));
+  // Violet in the shade, nearly white where it mirrors the lamp.
+  k = mix(k * vec3(.5, .4, .72) + vec3(.03, .02, .07), k, smoothstep(0., .6, x));
+  return mix(k, vec3(.97, .96, 1.), .55 * smoothstep(.8, 1., x)) * bright;
+}
 vec3 paint(vec2 p) {
-  p += .008 * vec2(sin(time * .2), cos(time * .17));
-  float breath = .5 + .5 * sin(time * .4);
-  vec2 o = p - vec2(.355, .795);
-  // Which side of the two lines that cross.
-  float x = (o.x * .795 + o.y * .775) / 1.11;
-  float u = (o.x - o.y * 1.03) * .7, v = (o.x + o.y * 1.03) * .7;
-  // Behind everything: grey that turns pink.
-  vec3 c = mix(${tone("#a9a8ae")}, ${tone("#75738a")}, smoothstep(1.3, 2.05, p.x));
-  c = mix(c, ${tone("#ab8ea0")}, glow(p, vec2(1.6, .75), vec2(.5, .26)) * .7);
-  c = mix(c, ${tone("#c0719f")}, glow(p, vec2(1.5, 1.1), vec2(.36, .24)) * .95);
-  c = mix(c, ${tone("#a03c98")}, glow(p, vec2(1.24, 1.14), vec2(.24, .16)) * .85);
-  c = mix(c, ${tone("#4a1a5e")}, glow(p, vec2(.9, 1.02), vec2(.36, .26)) * .98);
-  c = mix(c, ${tone("#5d5672")}, glow(p, vec2(1.18, .74), vec2(.24, .16)) * .7);
-  // The dark pane.
-  float deep = p.y + .1 * sin(p.x * 7. + p.y * 3.) - .1 * (p.x - .8);
-  float edge = side(p, ${spot(695, 1125)}, ${spot(1240, 595)});
-  vec3 pane = ${ramp("deep", [.1, "#aaacb4"], [.3, "#8a93a4"], [.56, "#565a76"], [.84, "#1c1c26"], [1.1, "#101018"])};
-  pane = mix(pane, ${tone("#2a3140")}, glow(p, vec2(.6, .56), vec2(.08, .07)) * .8);
-  pane = mix(pane, ${tone("#6e7ea0")}, glow(p, vec2(.6, .66), vec2(.06, .1)) * .6);
-  pane = mix(pane, ${tone("#4448a0")}, glow(p, vec2(.58, .94), vec2(.09, .13)) * .9);
-  float bead = smoothstep(.235, .185, length((p - vec2(.36, .775)) * vec2(1., .82)));
-  pane = mix(pane, mix(${tone("#06a0ff")}, ${tone("#00d2f8")}, smoothstep(.36, .52, p.x)) * (.92 + .1 * breath), bead);
-  pane = mix(pane, ${tone("#0a72c8")}, bead * smoothstep(.82, .95, p.y) * .8);
-  float fade_ = smoothstep(1.32, .98, p.x + .2 * (.6 - p.y));
-  c = mix(c, pane, on(-edge, mix(.003, .06, smoothstep(.98, 1.26, p.x))) * mix(fade_, 1., smoothstep(.62, .9, p.y)));
-  // Left of the crossing.
-  vec3 slate = mix(${tone("#5c7694")}, ${tone("#6a6a86")}, smoothstep(.55, .95, p.y));
-  vec3 fire = ${ramp("p.x + (p.y - .95) * .35", [.02, "#a85a34"], [.16, "#e08a2c"], [.32, "#fbb010"], [.46, "#ff8a10"], [.58, "#ff5a18"], [.68, "#ff2a1c"])};
-  vec3 pearl = ${ramp("p.x + .18 * (p.y - .3)", [0, "#6a92b4"], [.14, "#7fa0c2"], [.3, "#a2b6c0"], [.52, "#bcbcc0"], [.82, "#c9c4ca"])};
-  c = mix(c, fire, on(-u, .001) * on(v, .012));
-  c = mix(c, slate, on(-u, .012) * on(-v, .014));
-  c = mix(c, pearl, mix(on(-x, .001), on(u, .012), step(p.x, .355)));
-  return c;
+  const float P8 = .392699;
+  vec2 d = p - vec2(1.4, .62);
+  vec3 c = ${ramp("p.x * .5 + p.y * .18", [0, "#8d9cac"], [.4, "#8a8798"], [.75, "#77718a"], [1.1, "#5c5472"])};
+  // Colors that fell through it onto the table.
+  vec2 s = turn(.5) * (p - vec2(.36, .8));
+  float beams = .5 + .5 * sin(s.y * 17. + sin(s.x * 3.) * 1.5 + time * .1);
+  c = mix(c, stone(fract(floor(s.y * 5.4 + 20.) * .37)), .34 * beams * exp(-dot(s * vec2(1.25, 2.6), s * vec2(1.25, 2.6))));
+  c *= 1. - .5 * smoothstep(1.12, .8, length(d - vec2(-.06, .07)));
+  vec2 q = turn(.17 + .05 * sin(time * .11)) * d / .92;
+  float r = length(q), a = atan(q.y, q.x), n = floor(a / (2. * P8) + .5), b = a - n * 2. * P8;
+  vec2 f = r * vec2(cos(b), abs(sin(b)));
+  const vec2 V0 = vec2(.54, 0), V1 = vec2(.7206, .2985), V2 = vec2(1.02, 0), M = vec2(.92388, .38268);
+  float table = .54 * M.x - dot(f, M), star = side(f, V0, V1), kite = side(f, V2, V1), half_ = floor(a / P8), between = floor(a / (2. * P8));
+  float edge; vec3 g;
+  if (table > 0.) {
+    // Through the top you see the back of the stone.
+    float back = r * cos(b) , turned_ = mod(floor(a / P8), 2.);
+    float inner = side(f, vec2(.2, 0), vec2(.44, .182));
+    g = inner > 0. ? gleam(q, half_ + 60., .82 + .36 * turned_) : gleam(q, n + 90., 1.05);
+    g = mix(g, ${tone("#f4f1f4")}, .2 + .35 * bump(q.x * .7 + q.y * .7 + .16 + .02 * sin(time * .2), .09));
+    edge = min(table, min(abs(inner), f.y + step(inner, 0.)));
+  } else if (star > 0.) { g = gleam(q, mod(between, 8.) + 20., 1.08); edge = min(-table, star); }
+  else if (kite > 0.) { g = gleam(q, mod(n, 8.) + 40., .95); edge = min(-star, kite); }
+  else { g = gleam(q, mod(half_, 16.) + 130., .72); edge = min(-kite, r * sin(P8 - abs(b))); }
+  float lit = .82 + .34 * dot(q / max(r, .001), normalize(vec2(-.5, -.8)));
+  g = g * mix(1., lit, smoothstep(.45, .7, r)) + vec3(.9, .92, 1.) * hair(edge, .0022) * .42;
+  // The outline has corners too.
+  float rim = r * cos(a - (half_ + .5) * P8) - .985;
+  float body = 1. - on(rim);
+  g += vec3(.8) * bump(rim + .008, .007) * .5;
+  return mix(c, g, body);
 }` }
 } satisfies Record<string, Painting>;
 
