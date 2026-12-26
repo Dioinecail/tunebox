@@ -43,10 +43,10 @@ import com.cptcrabhands.soulgem.data.shownArtist
 import com.cptcrabhands.soulgem.data.span
 import com.cptcrabhands.soulgem.data.stats
 import com.cptcrabhands.soulgem.play.Playback
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private fun times(count: Int) = if (count == 1) "1 play" else "%,d plays".format(count)
 
@@ -85,7 +85,7 @@ fun ProfileScreen() {
         }
         item { Hours(stats.hours) }
         fun top(title: String, content: @Composable () -> Unit) = item(title) { Column(Modifier.padding(top = 12.dp)) { Heading(title, modifier = Modifier.padding(bottom = 6.dp)); content() } }
-        top("Top songs") { stats.songs.take(5).forEachIndexed { i, (track, count) -> Ranked(i, track.title, "${track.shownArtist()} · ${times(count)}", track) { Playback.play(stats.songs.map { it.first }.filter { !it.missing }, stats.songs.map { it.first }.filter { !it.missing }.indexOf(track).coerceAtLeast(0), shuffle = false) } } }
+        top("Top songs") { stats.songs.take(5).forEachIndexed { i, (track, count) -> Ranked(i, track.title, "${track.shownArtist()} · ${times(count)}", track) { Playback.play(stats.songs.map { it.first }.filter { !it.missing }, stats.songs.map { it.first }.filter { !it.missing }.indexOf(track).coerceAtLeast(0), shuffle = false, from = "Top songs") } } }
         if (stats.artists.isNotEmpty()) top("Top artists") { stats.artists.take(5).forEachIndexed { i, (name, count) -> Ranked(i, name, times(count), catalog.find(Kind.Artist, name)?.cover, true) { Nav.open(Page.Songs(Kind.Artist, name)) } } }
         if (stats.albums.isNotEmpty()) top("Top albums") { stats.albums.take(5).forEachIndexed { i, (album, count) -> Ranked(i, album.shownName(), "${album.shownArtists()} · ${times(count)}", album.cover) { Nav.open(album) } } }
         if (stats.genres.isNotEmpty()) top("Genres") {

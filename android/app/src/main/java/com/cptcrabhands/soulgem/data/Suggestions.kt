@@ -30,15 +30,31 @@ class Home(
     val fresh: List<Group>,
 )
 
+/** An album, or a song that is on none. */
+class Recent(val album: Group?, val song: Track) {
+    val key get() = if (album == null) "song:${song.id}" else "album:${album.name}"
+}
+
+private fun recent(catalog: Catalog, time: (Track) -> Long?): List<Recent> = catalog.albums
+    .flatMap { album -> if (album.name.isEmpty()) album.tracks.map { Recent(null, it) to time(it) } else listOf(Recent(album, album.tracks[0]) to album.tracks.mapNotNull(time).maxOrNull()) }
+    .filter { it.second != null }.sortedByDescending { it.second }.map { it.first }
+
+fun recentlyAdded(catalog: Catalog) = recent(catalog) { it.addedAt }
+fun recentlyPlayed(catalog: Catalog, plays: List<Play>): List<Recent> {
+    val latest = HashMap<Long, Long>()
+    for (play in plays) latest.merge(play.track, play.at, ::maxOf)
+    return recent(catalog) { latest[it.id] }
+}
+
 private fun <T> List<T>.pick(random: Random, count: Int) = shuffled(random).take(count)
 
 /** The same day and spin always produce the same suggestions.
  *  [day] is the listener's local day, so they change at their own midnight. */
-fun suggest(catalog: Catalog, plays: List<Play>, now: Long, day: Long, spin: Int): Home? {
-    val tracks = catalog.tracks.sortedBy { it.id }
-    if (tracks.isEmpty()) return null
+fun suggest(catalog: Catalog, plays: List<Play>, now: Long, day: Long, spin: Int, disliked: Set<Long> = emptySet()): Home? {
+    if (catalog.tracks.isEmpty()) return null
+    val tracks = catalog.tracks.filter { it.id !in disliked }.ifEmpty { catalog.tracks }.sortedBy { it.id }
     val random = Random(day shl 16 xor spin.toLong())
-    val present = tracks.associateBy { it.id }
+    val present = catalog.tracks.associateBy { it.id }
     val heard = plays.filter { it.track in present }
     val latest = HashMap<Long, Long>()
     val counts = HashMap<Long, Int>()
@@ -50,7 +66,7 @@ fun suggest(catalog: Catalog, plays: List<Play>, now: Long, day: Long, spin: Int
         counts.merge(play.track, 1, Int::plus)
         weight.merge(play.track, 1.0 / (1 + (now - play.at).coerceAtLeast(0) / (30.0 * DAY)), Double::plus)
     }
-    val favourites = weight.entries
+    val favourites = weight.entries.filter { it.key !in disliked }
         .sortedWith(compareByDescending<Map.Entry<Long, Double>> { it.value }.thenByDescending { latest[it.key]!! }.thenBy { it.key })
         .take(SPEED_DIAL).map { present[it.key]!! }
     val dial = (favourites + tracks.pick(Random(random.nextLong()), SPEED_DIAL * 2)).distinctBy { it.id }.take(SPEED_DIAL)
@@ -106,6 +122,26 @@ private fun mixes(
     add("unplayed", "Never played", "Songs still waiting for a first listen", 8) { it.id !in latest }
     // Rotate which mixes lead, but keep the personal ones in front.
     return made.take(personal) + made.drop(personal).shuffled(random)
+}
+
+/** What kind of songs to offer below a queue. */
+enum class Kin(val label: String) { Similar("Similar"), Familiar("Familiar"), Discover("Discover"), Deep("Deep cuts") }
+
+/** Songs that go with [seeds] but are not among them, best first. */
+fun offers(kin: Kin, seeds: List<Track>, tracks: List<Track>, plays: List<Play>, playlists: List<Playlist>, random: Random = Random.Default): List<Track> {
+    val ids = seeds.map { it.id }.toSet()
+    val artists = seeds.map { fold(it.artist) }.filter { it.isNotEmpty() }.toSet()
+    val counts = plays.groupingBy { it.track }.eachCount()
+    val fitting = tracks.filter {
+        val heard = counts[it.id] ?: 0
+        it.id !in ids && when (kin) {
+            Kin.Similar -> true
+            Kin.Familiar -> heard > 0
+            Kin.Discover -> heard == 0
+            Kin.Deep -> heard < 2 && fold(it.artist) in artists
+        }
+    }
+    return mixFrom(seeds, fitting, playlists, random).drop(1)
 }
 
 private const val SEEDS = 12

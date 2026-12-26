@@ -63,7 +63,7 @@ LRCLIB. Settings can turn this off. Nothing else goes online.
 
 | Folder | Holds |
 | --- | --- |
-| `data` | Scan, library database, playlists, history, mixes, lyrics, settings |
+| `data` | Scan, library database, playlists, favorites, history, mixes, lyrics, settings |
 | `play` | Player, background service, queue order, equalizer, spectrum |
 | `ui` | Screens, themes, record, visualizers |
 

@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
@@ -83,6 +84,18 @@ object Covers {
                 .map { Color(it.rgb) }.distinct().also { palettes.put(key, it) }
         }
     }
+    private val tones = LruCache<String, Color>(200)
+    fun toneReady(track: Track): Color? = tones[key(track, false)]
+    /** The color that fills most of a cover's lower half, or no color without a cover. */
+    suspend fun tone(track: Track): Color {
+        toneReady(track)?.let { return it }
+        val picture = load(track, false) ?: return Color.Unspecified
+        return withContext(Dispatchers.Default) {
+            val swatches = Palette.from(picture.copy(Bitmap.Config.ARGB_8888, false)).setRegion(0, picture.height / 2, picture.width, picture.height).clearFilters().maximumColorCount(12).generate().swatches
+            // A strong color may fill a little less than a grey one.
+            (swatches.maxByOrNull { it.population * (.35f + Color(it.rgb).strength()) }?.let { Color(it.rgb) } ?: Color.Unspecified).also { tones.put(key(track, false), it) }
+        }
+    }
     fun forget() = none.evictAll()
 }
 
@@ -96,6 +109,12 @@ fun Cover(track: Track?, modifier: Modifier = Modifier, shape: Shape = RoundedCo
         if (shown < 1f) Icon(Glyph.Music, skin.faint, maxWidth * .36f)
         picture?.let { Image(remember(it) { it.asImageBitmap() }, null, Modifier.fillMaxSize(), alpha = shown, contentScale = ContentScale.Crop) }
     }
+}
+
+/** Lets a cover run out into [color] at [end], and shades the edge below the status bar. */
+fun melting(color: Color, end: Float): Brush {
+    fun at(place: Float, amount: Float) = place to color.copy(alpha = amount)
+    return Brush.verticalGradient(at(0f, .5f), at(.17f, 0f), at(.44f, 0f), at(.56f, .13f), at(.67f, .4f), at(.78f, .74f), at(.89f, .95f), at(1f, 1f), endY = end)
 }
 
 /** One cover, or four in a square. */

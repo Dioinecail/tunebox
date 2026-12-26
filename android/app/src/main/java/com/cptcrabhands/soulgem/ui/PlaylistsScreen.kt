@@ -23,9 +23,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,15 +62,12 @@ fun PlaylistsScreen() {
     var naming by remember { mutableStateOf(false) }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { file -> if (file != null) importPlaylist(context.applicationContext, file) }
     if (naming) NameDialog("New playlist", "", "Create", { naming = false }) { name -> naming = false; Library.scope.launch { Library.createPlaylist(name, emptyList()) } }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 18.dp, bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
-            Column(Modifier.padding(horizontal = GUTTER).padding(bottom = 14.dp), Arrangement.spacedBy(16.dp)) {
-                Text("Playlists", color = skin.text, style = Type.hero)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Pill("New playlist", Glyph.Add, main = true) { naming = true }
-                    // File managers disagree on what type a playlist is.
-                    Pill("Import M3U", Glyph.Import) { import.launch(arrayOf("*/*")) }
-                }
+            Row(Modifier.padding(horizontal = GUTTER).padding(top = 4.dp, bottom = 14.dp), Arrangement.spacedBy(10.dp)) {
+                Pill("New playlist", Glyph.Add, main = true) { naming = true }
+                // File managers disagree on what type a playlist is.
+                Pill("Import M3U", Glyph.Import) { import.launch(arrayOf("*/*")) }
             }
         }
         if (playlists.isEmpty()) item { Empty(Glyph.Playlists, "No playlists yet", "Make one here, or add songs from their menu. Playlists from the Windows app can be brought over as M3U files.") }
@@ -79,7 +79,7 @@ fun PlaylistsScreen() {
                     Line(list.name, Type.name)
                     Line(songs(tracks.size), Type.small, skin.muted)
                 }
-                if (tracks.isNotEmpty()) IconButton(Glyph.Play, "Play ${list.name}", size = 16.dp) { Playback.play(tracks.filter { !it.missing }, 0, shuffle = false) }
+                if (tracks.isNotEmpty()) IconButton(Glyph.Play, "Play ${list.name}", size = 16.dp) { Playback.play(tracks.filter { !it.missing }, 0, shuffle = false, from = list.name) }
             }
         }
     }
@@ -119,13 +119,16 @@ fun PlaylistScreen(id: Long) {
     val playlist = playlists.find { it.id == id } ?: return Column { TopBar("Playlist") }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
-    var rows by remember(playlist.entries) { mutableStateOf(playlist.entries) }
-    val pairs = rows.mapNotNull { entry -> catalog.byId[entry.track]?.let { entry to it } }
+    // One state for as long as the page is open, since dragging writes to it.
+    var rows by remember { mutableStateOf(playlist.entries) }
+    LaunchedEffect(playlist.entries) { rows = playlist.entries }
+    val pairs by remember(catalog) { derivedStateOf { rows.mapNotNull { entry -> catalog.byId[entry.track]?.let { entry to it } } } }
     val tracks = pairs.map { it.second }
     val list = rememberLazyListState()
     val saved by rememberUpdatedState(playlist.entries)
+    val moving = rememberCoroutineScope()
     val reorder = remember(list) {
-        Reorder(list, { from, to -> rows = rows.toMutableList().apply { val at = indexOfFirst { it.id == to }; add(at, removeAt(indexOfFirst { it.id == from })) } }) {
+        Reorder(list, moving, { from, to -> rows = rows.toMutableList().apply { val at = indexOfFirst { it.id == to }; add(at, removeAt(indexOfFirst { it.id == from })) } }) {
             if (rows != saved) rows.map(Playlist.Entry::id).let { ids -> Library.edit { arrange(ids) } }
         }
     }
@@ -158,7 +161,7 @@ fun PlaylistScreen(id: Long) {
                             Text("${songs(tracks.size)} · ${span(tracks.sumOf { it.durationMs })}", color = skin.muted, style = Type.small)
                         }
                     }
-                    if (tracks.any { !it.missing }) PlayButtons(tracks.filter { !it.missing })
+                    if (tracks.any { !it.missing }) PlayButtons(tracks.filter { !it.missing }, playlist.name)
                 }
             }
             if (tracks.isEmpty()) item("none") { Empty(Glyph.Music, "Nothing in here yet", "Long-press songs in the library to pick several, or use the menu beside a song.") }
@@ -170,7 +173,7 @@ fun PlaylistScreen(id: Long) {
                             menuFor(track, listOf(Triple(Glyph.Trash, "Remove from playlist") { Library.edit { removeEntry(entry.id) } }))
                         }
                         Box(reorder.handle(entry.id).size(44.dp), Alignment.Center) { Icon(Glyph.Grip, skin.muted) }
-                    }) { Playback.play(tracks, i) }
+                    }) { Playback.play(tracks, i, from = playlist.name) }
             }
         }
     }

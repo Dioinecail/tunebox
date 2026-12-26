@@ -1,10 +1,10 @@
 package com.cptcrabhands.soulgem.ui
 
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
@@ -14,6 +14,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+
+private const val THUMB = "M7 10.500V20H4a1 1 0 0 1-1-1v-7.500a1 1 0 0 1 1-1ZM7 10.500 10.800 3c2 0 3.200 1.300 3.200 3.200V9.500h5a2 2 0 0 1 1.900 2.500l-1.600 6.500a2 2 0 0 1-1.900 1.500H7Z"
+private const val THUMB_DOWN = "M17 13.500V4h3a1 1 0 0 1 1 1v7.500a1 1 0 0 1-1 1ZM17 13.500 13.200 21c-2 0-3.200-1.300-3.200-3.200V14.500H5a2 2 0 0 1-1.900-2.500l1.600-6.500A2 2 0 0 1 6.600 4H17Z"
+private const val HEART = "M12 20.5C5.5 15.8 3 12.4 3 9a4.8 4.8 0 0 1 9-2.3A4.8 4.8 0 0 1 21 9c0 3.4-2.5 6.8-9 11.5Z"
 
 /** The line icons of the Windows app, on a 24 by 24 grid. */
 enum class Glyph(data: String, val filled: Boolean = false) {
@@ -27,7 +31,7 @@ enum class Glyph(data: String, val filled: Boolean = false) {
     Grid("M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"),
     List("M3 5h2m4 0h12M3 12h2m4 0h12M3 19h2m4 0h12"),
     Playlists("M3 5h18M3 11h10M3 17h7m9-7v8a3 3 0 1 1-3-3h3m0-5 3 1"),
-    Grip("M8 5h.5M15 5h.5M8 12h.5M15 12h.5M8 19h.5M15 19h.5"),
+    Grip("M4 9.500h16M4 14.500h16"),
     Artist("M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-1a8 6 0 0 1 16 0v1"),
     Album("M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"),
     Genre("M3 4h9l9 9-8 8-10-10ZM8 8h.1"),
@@ -41,6 +45,16 @@ enum class Glyph(data: String, val filled: Boolean = false) {
     Up("M6 15l6-6 6 6"),
     Down("M6 9l6 6 6-6"),
     More("M4 12h1m6 0h1m6 0h1"),
+    Menu("M4 6.5h16M4 12h16M4 17.5h16"),
+    Eye("M2 12c2.6-4.6 6-7 10-7s7.4 2.4 10 7c-2.6 4.6-6 7-10 7s-7.4-2.4-10-7ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"),
+    Like(THUMB),
+    Liked(THUMB, true),
+    Dislike(THUMB_DOWN),
+    Disliked(THUMB_DOWN, true),
+    Quote("M10 7H5a1 1 0 0 0-1 1v5h5c0 2-1 3.2-3 4l.8 1.2C9.700 17.200 11 15 11 12V8a1 1 0 0 0-1-1ZM19.500 7h-5a1 1 0 0 0-1 1v5h5c0 2-1 3.2-3 4l.8 1.2c2.900-1 4.200-3.200 4.200-6.200V8a1 1 0 0 0-1-1Z", true),
+    Save("M3 6h14M3 11.500h9M3 17h7M17 11.500v8M13 15.500h8"),
+    Heart(HEART),
+    Hearted(HEART, true),
     Play("M6 4v16l14-8Z", true),
     Pause("M6 4v16h4V4ZM14 4v16h4V4Z", true),
     Info("M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v5m0-9v.5"),

@@ -1,12 +1,12 @@
 package com.cptcrabhands.soulgem
 
 import com.cptcrabhands.soulgem.data.*
-import org.json.JSONArray
-import org.junit.Assert.*
-import org.junit.Test
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.random.Random
+import org.json.JSONArray
+import org.junit.Assert.*
+import org.junit.Test
 
 private const val DAY = 86_400L
 private const val NOW = 1_800_000_000L
@@ -78,6 +78,34 @@ class DataTest {
         assertEquals(listOf("Record 3", "Record 1"), home.recent.map { it.name })
         assertTrue(home.forgotten.none { it.album.name in setOf("Record 1", "Record 3") })
         assertTrue(home.forgotten.filter { it.idleDays != null }.all { it.album.name == "Record 5" && it.idleDays == 200 })
+    }
+
+    @Test fun recentMusicIsListedByAlbumAndLooseSongsStandAlone() {
+        val catalog = Catalog(listOf(song(1, album = "Old"), song(2, album = "Mixed"), song(3, album = ""), song(4, album = "New"), song(5, album = "mixed"), song(6, album = ""), song(7, album = "Gone", missing = true)))
+        // An album is as recent as its latest song.
+        assertEquals(listOf("song:6", "album:Mixed", "album:New", "song:3", "album:Old"), recentlyAdded(catalog).map { it.key })
+        val plays = listOf(Play(4, NOW - 50), Play(1, NOW - 40), Play(3, NOW - 30), Play(4, NOW - 20), Play(7, NOW), Play(99, NOW))
+        assertEquals(listOf("album:New", "song:3", "album:Old"), recentlyPlayed(catalog, plays).map { it.key })
+        assertTrue(recentlyPlayed(catalog, emptyList()).isEmpty())
+    }
+
+    @Test fun dislikedSongsAreNotSuggested() {
+        val disliked = (1L..100).toSet()
+        val home = suggest(Catalog(many), List(9) { Play(it + 1L, NOW - 60) }, NOW, 1, 0, disliked)!!
+        assertTrue(home.speedDial.none { it.id in disliked } && home.mixes.isNotEmpty() && home.mixes.all { mix -> mix.tracks.none { it.id in disliked } })
+        // They still count as listened to, and a library of nothing else still suggests something.
+        assertEquals(9, home.week)
+        assertEquals(9, suggest(Catalog(many), emptyList(), NOW, 1, 0, many.map { it.id }.toSet())!!.speedDial.size)
+    }
+
+    @Test fun offersFitWhatWasAskedFor() {
+        val seeds = many.take(3)
+        val plays = List(20) { Play(it + 1L, NOW - 60) }
+        fun ids(kin: Kin) = offers(kin, seeds, many, plays, emptyList(), Random(1)).map { it.id }
+        assertTrue(Kin.entries.all { kin -> ids(kin).isNotEmpty() && ids(kin).none { id -> seeds.any { it.id == id } } })
+        assertTrue(ids(Kin.Familiar).all { it <= 20 } && ids(Kin.Discover).all { it > 20 })
+        assertTrue(offers(Kin.Deep, seeds, many, plays, emptyList(), Random(1)).all { song -> seeds.any { it.artist == song.artist } })
+        assertTrue(offers(Kin.Similar, seeds, seeds, plays, emptyList()).isEmpty())
     }
 
     @Test fun mixesBeginWithTheSeedAndSpreadArtists() {

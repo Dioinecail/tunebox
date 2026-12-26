@@ -43,14 +43,15 @@ import com.cptcrabhands.soulgem.data.Home
 import com.cptcrabhands.soulgem.data.Library
 import com.cptcrabhands.soulgem.data.Mix
 import com.cptcrabhands.soulgem.data.Suggestion
+import com.cptcrabhands.soulgem.data.fold
 import com.cptcrabhands.soulgem.data.songs
 import com.cptcrabhands.soulgem.data.suggest
 import com.cptcrabhands.soulgem.play.Playback
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.time.LocalDateTime
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private fun heading(now: LocalDateTime) = now.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH) + when (now.hour) {
     in 5..11 -> " morning"; in 12..16 -> " afternoon"; in 17..21 -> " evening"; else -> " night"
@@ -64,18 +65,20 @@ private fun idle(days: Int?) = when {
     else -> "${days / 365} years ago"
 }
 
-fun Group.shownArtists() = when (artists.size) { 0 -> "Unknown artist"; 1 -> artists[0]; 2 -> artists.joinToString(" & "); else -> "Various artists" }
+/** The album's artist when its songs agree on one, so guests don't crowd it. */
+fun Group.shownArtists() = tracks.map { it.albumArtist }.distinctBy { fold(it) }.singleOrNull()?.ifBlank { null } ?: when (artists.size) { 0 -> "Unknown artist"; 1 -> artists[0]; 2 -> artists.joinToString(" & "); else -> "Various artists" }
 
 @Composable
 fun HomeScreen() {
     val skin = LocalSkin.current
     val catalog by Library.catalog.collectAsStateWithLifecycle()
     val plays by Library.plays.collectAsStateWithLifecycle()
+    val disliked by Library.disliked.collectAsStateWithLifecycle()
     val now by Playback.now.collectAsStateWithLifecycle()
     var spin by rememberSaveable { mutableIntStateOf(0) }
     val time = remember { LocalDateTime.now() }
-    val home by produceState<Home?>(null, catalog, plays, spin) {
-        value = withContext(Dispatchers.Default) { suggest(catalog, plays, Library.now(), time.toLocalDate().toEpochDay(), spin) }
+    val home by produceState<Home?>(null, catalog, plays, disliked, spin) {
+        value = withContext(Dispatchers.Default) { suggest(catalog, plays, Library.now(), time.toLocalDate().toEpochDay(), spin, disliked) }
     }
     val shown = home ?: return Box(Modifier.fillMaxSize())
     val gap = 12.dp
@@ -97,14 +100,14 @@ fun HomeScreen() {
                 .border(1.dp, skin.line, RoundedCornerShape(24.dp)).padding(16.dp), Arrangement.spacedBy(9.dp)) {
                 Row(Modifier.fillMaxWidth().padding(bottom = 3.dp), Arrangement.SpaceBetween, Alignment.Bottom) {
                     Text("Speed dial", color = skin.text, style = Type.head)
-                    Text(if (shown.personal) "Your favourites" else "Learns as you listen", color = skin.muted, style = Type.small)
+                    Text(if (shown.personal) "What you play most" else "Learns as you listen", color = skin.muted, style = Type.small)
                 }
                 shown.speedDial.chunked(3).forEachIndexed { row, keys ->
                     Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                         keys.forEachIndexed { i, track ->
                             val current = now.current?.track == track.id
                             Box(Modifier.weight(1f).aspectRatio(1f).press("Play ${track.title}", onLong = { menuFor(track) }) {
-                                if (current) Playback.toggle() else Playback.play(shown.speedDial, row * 3 + i, shuffle = false)
+                                if (current) Playback.toggle() else Playback.play(shown.speedDial, row * 3 + i, shuffle = false, from = "Speed dial")
                             }.clip(RoundedCornerShape(13.dp)).then(if (current) Modifier.border(2.5.dp, skin.accent, RoundedCornerShape(13.dp)) else Modifier)) {
                                 Cover(track, Modifier.fillMaxSize().then(if (current) Modifier.padding(2.dp) else Modifier), RoundedCornerShape(12.dp))
                                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE005070D)))).padding(8.dp, 20.dp, 8.dp, 7.dp)) {
@@ -118,7 +121,7 @@ fun HomeScreen() {
             }
         }
         item {
-            Row(Modifier.padding(horizontal = GUTTER).fillMaxWidth().press { Playback.play(catalog.tracks, shuffle = true) }.clip(RoundedCornerShape(24.dp)).background(skin.accent).padding(20.dp, 18.dp),
+            Row(Modifier.padding(horizontal = GUTTER).fillMaxWidth().press { Playback.play(catalog.tracks, shuffle = true, from = "All songs") }.clip(RoundedCornerShape(24.dp)).background(skin.accent).padding(20.dp, 18.dp),
                 Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Text("Shuffle everything", color = skin.onAccent, style = Type.head)
                 Icon(Glyph.Shuffle, skin.onAccent, 28.dp)
@@ -168,7 +171,7 @@ private fun Spotlight(album: Group) {
                 Line(album.shownName(), Type.title)
                 Line(album.shownArtists(), Type.text, skin.text.copy(alpha = .82f))
             }
-            IconButton(Glyph.Play, "Play ${album.name}", color = skin.bg, ground = skin.text, area = 54.dp, shape = CircleShape) { Playback.play(album.tracks, 0, shuffle = false) }
+            IconButton(Glyph.Play, "Play ${album.name}", color = skin.bg, ground = skin.text, area = 54.dp, shape = CircleShape) { Playback.play(album.tracks, 0, shuffle = false, from = album.shownName()) }
         }
     }
 }
@@ -176,7 +179,7 @@ private fun Spotlight(album: Group) {
 @Composable
 fun MixCard(mix: Mix, modifier: Modifier = Modifier) {
     val skin = LocalSkin.current
-    Column(modifier.press("Play ${mix.name}", onLong = { Nav.menu = Subject(mix.name, songs(mix.tracks.size), mix.tracks) }) { Playback.play(mix.tracks, 0, shuffle = false) }) {
+    Column(modifier.press("Play ${mix.name}", onLong = { Nav.menu = Subject(mix.name, songs(mix.tracks.size), mix.tracks) }) { Playback.play(mix.tracks, 0, shuffle = false, from = mix.name) }) {
         Box {
             Collage(mix.covers, Modifier.fillMaxWidth().aspectRatio(1.6f))
             Box(Modifier.align(Alignment.BottomEnd).padding(10.dp).size(40.dp).clip(CircleShape).background(skin.accent), Alignment.Center) { Icon(Glyph.Play, skin.onAccent, 16.dp) }

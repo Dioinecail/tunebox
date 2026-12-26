@@ -6,8 +6,11 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
+private const val FAVORITES = "CREATE TABLE favorites (id INTEGER PRIMARY KEY, track_id INTEGER NOT NULL UNIQUE REFERENCES tracks(id) ON DELETE CASCADE, added_at INTEGER NOT NULL)"
+private const val DISLIKES = "CREATE TABLE dislikes (track_id INTEGER PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE)"
+
 /** The library on disk. Call it from a background thread. */
-class Store(context: Context) : SQLiteOpenHelper(context, "soulgem.sqlite3", null, 1) {
+class Store(context: Context) : SQLiteOpenHelper(context, "soulgem.sqlite3", null, 3) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
         db.enableWriteAheadLogging()
@@ -30,10 +33,14 @@ class Store(context: Context) : SQLiteOpenHelper(context, "soulgem.sqlite3", nul
             """CREATE TABLE lyrics (track_id INTEGER PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE, kind TEXT NOT NULL,
                 text TEXT NOT NULL DEFAULT '', chosen INTEGER NOT NULL DEFAULT 0, checked_at INTEGER NOT NULL)""",
             "CREATE TABLE eq_profiles (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, curve TEXT NOT NULL)",
+            FAVORITES, DISLIKES,
         )) db.execSQL(statement)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) {
+        if (from < 2) db.execSQL(FAVORITES)
+        if (from < 3) db.execSQL(DISLIKES)
+    }
 
     private fun <T> list(sql: String, vararg args: String, map: (Cursor) -> T): List<T> =
         readableDatabase.rawQuery(sql, args).use { c -> buildList(c.count) { while (c.moveToNext()) add(map(c)) } }
@@ -72,6 +79,17 @@ class Store(context: Context) : SQLiteOpenHelper(context, "soulgem.sqlite3", nul
     fun addPlay(play: Play) = writableDatabase.execSQL(
         "INSERT INTO plays(track_id,played_at) SELECT id,? FROM tracks WHERE id=?", arrayOf(play.at, play.track))
     fun clearPlays() = writableDatabase.execSQL("DELETE FROM plays")
+
+    /** The newest first. */
+    fun favorites(): Set<Long> = list("SELECT track_id FROM favorites ORDER BY id DESC") { it.getLong(0) }.toSet()
+    fun dislikes(): Set<Long> = list("SELECT track_id FROM dislikes") { it.getLong(0) }.toSet()
+    /** A song is liked, disliked or, for null, neither. */
+    fun rate(track: Long, liked: Boolean?, now: Long) = change {
+        execSQL("DELETE FROM favorites WHERE track_id=?", arrayOf(track))
+        execSQL("DELETE FROM dislikes WHERE track_id=?", arrayOf(track))
+        if (liked == true) execSQL("INSERT INTO favorites(track_id,added_at) SELECT id,? FROM tracks WHERE id=?", arrayOf(now, track))
+        if (liked == false) execSQL("INSERT INTO dislikes(track_id) SELECT id FROM tracks WHERE id=?", arrayOf(track))
+    }
 
     fun playlists(): List<Playlist> {
         val entries = list("SELECT playlist_id,id,track_id FROM entries ORDER BY playlist_id,position") {

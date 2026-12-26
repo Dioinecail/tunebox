@@ -13,6 +13,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -21,10 +22,11 @@ import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.ColorUtils
 import com.cptcrabhands.soulgem.R
 
 /** The colors of a theme. Most are mixed from the first five. */
-class Skin(
+data class Skin(
     val id: String, val name: String, val light: Boolean,
     val bg: Color, val primary: Color, val secondary: Color, val accent: Color, val text: Color,
     val onPrimary: Color, val onAccent: Color,
@@ -76,6 +78,27 @@ val skins = listOf(
     skin("SoundCloud", "SoundCloud", 0xFF5A0A, 0xFFA726, 0xFF5A0A, 0x111111, 0xFFFFFF, link = 0xFF7A38, live = 0xFF7A38, tone = 0xFFFFFF, glow = listOf(0xFFC247, 0xFF5500, 0xD61447), inks = listOf(0xFF5500, 0xD61447, 0xFFB02E)),
     skin("Winamp", "Winamp", 0x2FE04A, 0xF0492E, 0xF2C53D, 0x13131F, 0xF0FAF0, tone = 0x8F8FD6, glow = listOf(0x2FE04A, 0xF2C53D, 0xF0492E), inks = listOf(0x2FE04A, 0xF0492E, 0xF2C53D)),
 )
+/** How much of a color is not grey. HSL calls an almost white one strong. */
+fun Color.strength() = maxOf(red, green, blue).let { if (it == 0f) 0f else (it - minOf(red, green, blue)) / it }
+
+/** This theme on the color of a cover, made deep or pale enough to read on. */
+fun Skin.on(cover: Color): Skin {
+    val tone = FloatArray(3).also { ColorUtils.colorToHSL(cover.toArgb(), it) }
+    tone[1] = if (vivid == 0f) 0f else minOf(tone[1], cover.strength() * 1.2f, if (light) .5f else .62f)
+    // A dark theme stays dark, however bright the cover is.
+    tone[2] = if (light) tone[2].coerceIn(.88f, .93f) else tone[2].coerceIn(.055f, .13f)
+    fun ground() = Color(ColorUtils.HSLToColor(tone))
+    fun reads(color: Color, least: Double) = ColorUtils.calculateContrast(color.toArgb(), ground().toArgb()) >= least
+    while (!reads(text, 10.0) && tone[2] in .01f.. .99f) tone[2] += if (light) .01f else -.01f
+    val bg = ground()
+    fun mix(amount: Float) = lerp(bg, text, amount)
+    return Skin(id, name, light, bg, primary, secondary, accent, text, onPrimary, onAccent, text, if (reads(live, 4.5)) live else text,
+        mix(.72f), mix(.55f), mix(.07f), mix(.13f), mix(.1f), mix(.16f), glow, inks, vivid)
+}
+
+/** A dark version of a light theme for the visualizers, which are made of light. */
+fun Skin.night(): Skin = if (!light) this else skins[0].on(bg).copy(inks = inks, vivid = vivid)
+
 fun skinOf(id: String) = skins.find { it.id == id } ?: skins[0]
 
 val LocalSkin = staticCompositionLocalOf { skins[0] }

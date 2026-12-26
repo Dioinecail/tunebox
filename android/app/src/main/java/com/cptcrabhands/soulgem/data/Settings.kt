@@ -29,8 +29,10 @@ object Settings {
     val visual = text("visual", "riff")
     /** Where the visualizer gets its colors: theme, original or cover. */
     val inks = text("visual-colors", "theme")
-    /** What the player shows in the middle: record, cover, visual or lyrics. */
-    val stage = text("stage", "record")
+    /** Whether the bar shows the cover as a big record or as a square. */
+    val disc = switch("bar-disc", true)
+    /** What the player shows above its buttons: cover, record or visual. */
+    val view = text("player-view", "cover")
     val lyricsOnline = switch("lyrics-online", true)
     val awake = switch("awake", true)
     val sort = text("sort", Sort.Title.name)
@@ -41,6 +43,6 @@ object Settings {
 
     fun load(context: Context) {
         prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-        listOf(theme, visual, inks, stage, lyricsOnline, awake, sort, reverse, leastSeconds, ignored).forEach { it.load() }
+        listOf(theme, visual, inks, disc, view, lyricsOnline, awake, sort, reverse, leastSeconds, ignored).forEach { it.load() }
     }
 }

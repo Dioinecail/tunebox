@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -15,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,7 +35,7 @@ import com.cptcrabhands.soulgem.data.songs
 import com.cptcrabhands.soulgem.data.span
 import com.cptcrabhands.soulgem.play.Playback
 
-/** An album, artist, genre or folder. */
+/** An artist, genre or folder. */
 @Composable
 fun GroupScreen(page: Page.Songs) {
     val skin = LocalSkin.current
@@ -49,7 +47,6 @@ fun GroupScreen(page: Page.Songs) {
         TopBar(page.name.substringAfterLast('/'))
         Empty(Glyph.Folder, "Nothing here any more", "These songs are no longer on this phone.")
     }
-    val album = page.kind == Kind.Album
     val artist = page.kind == Kind.Artist
     // An artist's page begins with what the listener plays most.
     val favourites = remember(group, plays) {
@@ -64,24 +61,23 @@ fun GroupScreen(page: Page.Songs) {
             item("head") {
                 Column(Modifier.background(Brush.verticalGradient(listOf(Color.Transparent, ground, skin.bg))).padding(GUTTER, 4.dp, GUTTER, 14.dp), Arrangement.spacedBy(16.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (album || artist) Cover(group.cover, Modifier.size(132.dp), if (artist) CircleShape else RoundedCornerShape(14.dp), large = true)
+                        if (artist) Cover(group.cover, Modifier.size(132.dp), CircleShape, large = true)
                         else Collage(group.covers, Modifier.size(112.dp))
                         Column(Modifier.weight(1f), Arrangement.spacedBy(5.dp)) {
                             Text(group.shownName(), color = skin.text, style = Type.title, maxLines = 4, overflow = TextOverflow.Ellipsis)
-                            if (album) Text(group.artists.take(4).joinToString(", ").ifEmpty { "Unknown artist" }, (if (group.artists.isEmpty()) Modifier else Modifier.press("Go to artist") { Nav.open(Page.Songs(Kind.Artist, group.artists[0])) }).padding(vertical = 3.dp), skin.link, style = Type.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(listOfNotNull(if (album) group.tracks.firstNotNullOfOrNull { it.year }?.toString() else null, songs(group.tracks.size), span(group.tracks.sumOf { it.durationMs })).joinToString(" · "),
+                            Text("${songs(group.tracks.size)} · ${span(group.tracks.sumOf { it.durationMs })}",
                                 color = skin.muted, style = Type.small)
                             if (page.kind == Kind.Folder) Text(shortPath(group.name), color = skin.muted, style = Type.small, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    PlayButtons(group.tracks)
+                    PlayButtons(group.tracks, group.shownName())
                 }
             }
             if (favourites.isNotEmpty()) {
                 item("most") { Heading("You play these most", modifier = Modifier.padding(vertical = 6.dp)) }
                 items(favourites, { "top${it.id}" }) { track ->
                     SongRow(track, current = now.current?.track == track.id, playing = now.playing, detail = track.shownAlbum(),
-                        tail = { IconButton(Glyph.More, "More for ${track.title}", color = skin.muted) { menuFor(track) } }) { Playback.play(favourites, favourites.indexOf(track)) }
+                        tail = { IconButton(Glyph.More, "More for ${track.title}", color = skin.muted) { menuFor(track) } }) { Playback.play(favourites, favourites.indexOf(track), from = group.shownName()) }
                 }
             }
             if (records.isNotEmpty()) item("albums") {
@@ -93,7 +89,7 @@ fun GroupScreen(page: Page.Songs) {
                 }
             }
             if (artist) item("all") { Box(Modifier.padding(vertical = 6.dp)) { Heading("All songs") } }
-            songRows(group.tracks, now, selection, numbers = album) { if (artist) it.shownAlbum() else it.shownArtist() }
+            songRows(group.tracks, group.shownName(), now, selection) { if (artist) it.shownAlbum() else it.shownArtist() }
         }
     }
 }

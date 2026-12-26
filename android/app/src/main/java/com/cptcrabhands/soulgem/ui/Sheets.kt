@@ -41,9 +41,9 @@ import com.cptcrabhands.soulgem.data.Track
 import com.cptcrabhands.soulgem.data.clock
 import com.cptcrabhands.soulgem.data.songs
 import com.cptcrabhands.soulgem.play.Playback
-import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.launch
 
 @Composable
 private fun Sheet(close: () -> Unit, content: @Composable () -> Unit) {
@@ -80,13 +80,21 @@ fun Sheets() {
             val present = subject.tracks.filter { !it.missing }
             if (present.isNotEmpty()) {
                 if (subject.song == null) {
-                    Action(Glyph.Play, "Play") { close(); Playback.play(present, 0, shuffle = false) }
-                    Action(Glyph.Shuffle, "Shuffle") { close(); Playback.play(present, shuffle = true) }
+                    Action(Glyph.Play, "Play") { close(); Playback.play(present, 0, shuffle = false, from = subject.title) }
+                    Action(Glyph.Shuffle, "Shuffle") { close(); Playback.play(present, shuffle = true, from = subject.title) }
                 }
                 Action(Glyph.Next, "Play next") { close(); Playback.add(present, next = true) }
                 Action(Glyph.Queue, "Add to queue") { close(); Playback.add(present, next = false) }
                 Action(Glyph.Mix, "Start mix") { close(); startMix(present) }
                 Action(Glyph.Playlists, "Add to playlist") { close(); Nav.collecting = present }
+            }
+            subject.song?.let { song ->
+                val favorite = song.id in Library.favorites.collectAsStateWithLifecycle().value
+                Action(if (favorite) Glyph.Hearted else Glyph.Heart, if (favorite) "Remove from favorites" else "Add to favorites") {
+                    close()
+                    Library.rate(song.id, if (favorite) null else true)
+                    Playback.notice(if (favorite) "Removed from favorites" else "Added to favorites")
+                }
             }
             subject.extra.forEach { (glyph, text, run) -> Action(glyph, text) { close(); run() } }
             subject.song?.let { song ->

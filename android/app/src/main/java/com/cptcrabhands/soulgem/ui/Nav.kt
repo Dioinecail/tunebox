@@ -12,10 +12,18 @@ import com.cptcrabhands.soulgem.data.mixFrom
 import com.cptcrabhands.soulgem.play.Playback
 
 enum class Tab(val label: String, val glyph: Glyph) {
-    Home("Home", Glyph.Home), Library("Library", Glyph.Library), Playlists("Playlists", Glyph.Playlists), Profile("Profile", Glyph.Person)
+    Home("Home", Glyph.Home), Search("Search", Glyph.Search), Library("Library", Glyph.Library), Profile("Profile", Glyph.Person)
+}
+
+/** The lists inside the library. */
+enum class Section(val label: String, val glyph: Glyph) {
+    Songs("Songs", Glyph.Music), Albums("Albums", Glyph.Album), Playlists("Playlists", Glyph.Playlists), Favorites("Favorites", Glyph.Heart),
+    Artists("Artists", Glyph.Artist), Genres("Genres", Glyph.Genre), Folders("Folders", Glyph.Folder),
+    Added("Recently added", Glyph.Add), Played("Recently played", Glyph.Clock)
 }
 
 sealed interface Page {
+    data class Browse(val section: Section) : Page
     data class Songs(val kind: Kind, val name: String) : Page
     data class List(val id: Long) : Page
     data object Equalizer : Page
@@ -46,15 +54,18 @@ object Nav {
     var collecting by mutableStateOf<List<Track>?>(null)
 
     fun go(to: Tab) {
-        if (tab == to) stack.clear() else tab = to
+        if (tab == to) while (stack.isNotEmpty()) back() else tab = to
     }
     fun open(page: Page) {
         player = false
         menu = null
         if (this.page != page) stack.add(page)
     }
+    fun open(section: Section) = open(Page.Browse(section))
     fun open(group: Group) = open(Page.Songs(group.kind, group.name))
-    fun back() { stack.removeLastOrNull() }
+    fun back() { stack.removeLastOrNull()?.let { if (it !in stack) left(tab, it) } }
+    /** Called for a page that was closed, whose place in its list no longer matters. */
+    var left: (Tab, Page) -> Unit = { _, _ -> }
 }
 
 fun menuFor(track: Track, extra: List<Triple<Glyph, String, () -> Unit>> = emptyList()) {
@@ -71,7 +82,7 @@ fun Group.shownName() = when {
 }
 
 fun startMix(seeds: List<Track>) {
-    val mix = mixFrom(seeds.filter { !it.missing }, Library.catalog.value.tracks, Library.playlists.value)
+    val mix = mixFrom(seeds.filter { !it.missing }, Library.catalog.value.tracks.filter { it.id !in Library.disliked.value }, Library.playlists.value)
     if (mix.size < 2) return Playback.notice("There aren’t enough songs for a mix yet.")
-    Playback.play(mix, 0, shuffle = false)
+    Playback.play(mix, 0, shuffle = false, from = if (seeds.size == 1) "${mix[0].title} mix" else "Your mix")
 }

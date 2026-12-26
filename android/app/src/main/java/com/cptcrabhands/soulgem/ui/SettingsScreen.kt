@@ -52,15 +52,19 @@ fun SettingsScreen() {
     val ignored by Settings.ignored.flow.collectAsStateWithLifecycle()
     val visual by Settings.visual.flow.collectAsStateWithLifecycle()
     val inks by Settings.inks.flow.collectAsStateWithLifecycle()
+    val disc by Settings.disc.flow.collectAsStateWithLifecycle()
     var folders by remember { mutableStateOf(false) }
     var forgetting by remember { mutableStateOf(false) }
     if (folders) Folders(ignored) { folders = false }
-    if (forgetting) ConfirmDialog("Forget your listening history?", "Plays, streaks and favourites start again from nothing. This can’t be undone.", "Forget", { forgetting = false }) { Library.forgetPlays() }
+    if (forgetting) ConfirmDialog("Forget your listening history?", "Plays, streaks and suggestions start again from nothing. Playlists and favorites stay. This can’t be undone.", "Forget", { forgetting = false }) { Library.forgetPlays() }
     Column(Modifier.fillMaxSize()) {
         TopBar("Settings")
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 30.dp)) {
             Title("Theme")
             for (row in skins.chunked(4)) Row(Modifier.padding(horizontal = GUTTER - 4.dp)) { for (option in row) ThemeCard(option, option.id == skin.id, Modifier.weight(1f)) }
+
+            Title("Play header")
+            Choices(listOf(true to "Big disc", false to "Square cover"), disc) { Settings.disc.set(it) }
 
             Title("Music")
             val state = when (val s = scan) {

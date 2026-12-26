@@ -50,6 +50,12 @@ object Library {
     val plays: StateFlow<List<Play>> = _plays
     private val _playlists = MutableStateFlow<List<Playlist>>(emptyList())
     val playlists: StateFlow<List<Playlist>> = _playlists
+    private val _favorites = MutableStateFlow<Set<Long>>(emptySet())
+    /** Liked songs, the newest first. */
+    val favorites: StateFlow<Set<Long>> = _favorites
+    private val _disliked = MutableStateFlow<Set<Long>>(emptySet())
+    /** Songs that mixes and suggestions leave out. */
+    val disliked: StateFlow<Set<Long>> = _disliked
     private val _scan = MutableStateFlow<ScanState>(ScanState.Idle)
     val scan: StateFlow<ScanState> = _scan
     private val _allowed = MutableStateFlow(false)
@@ -70,6 +76,8 @@ object Library {
                 _catalog.value = Catalog(store.tracks())
                 _plays.value = store.plays()
                 _playlists.value = store.playlists()
+                _favorites.value = store.favorites()
+                _disliked.value = store.dislikes()
             } finally {
                 ready.complete(Unit)
             }
@@ -139,6 +147,11 @@ object Library {
     /** Changes playlists one after the other and shows the result. */
     fun edit(work: Store.() -> Unit) {
         scope.launch(Dispatchers.IO) { editing.withLock { store.work(); _playlists.value = store.playlists() } }
+    }
+
+    /** Likes a song, dislikes it or, with null, takes either back. */
+    fun rate(track: Long, liked: Boolean?) {
+        scope.launch(Dispatchers.IO) { editing.withLock { store.rate(track, liked, now()); _favorites.value = store.favorites(); _disliked.value = store.dislikes() } }
     }
 
     suspend fun createPlaylist(name: String, tracks: List<Long>): Long = withContext(Dispatchers.IO) {

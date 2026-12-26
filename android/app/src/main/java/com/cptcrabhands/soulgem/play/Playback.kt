@@ -19,6 +19,7 @@ import com.cptcrabhands.soulgem.data.Library
 import com.cptcrabhands.soulgem.data.Settings
 import com.cptcrabhands.soulgem.data.Track
 import com.cptcrabhands.soulgem.data.uri
+import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -32,7 +33,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 
 /** One occurrence of a song in the queue. */
 data class QueueEntry(val key: String, val track: Long)
@@ -44,6 +44,8 @@ data class Now(
     val playing: Boolean = false,
     val shuffle: Boolean = false,
     val repeat: Int = Player.REPEAT_MODE_OFF,
+    /** The album, playlist or mix it was started from, or empty. */
+    val name: String = "",
 ) {
     val current get() = entries.getOrNull(cursor)
 }
@@ -64,6 +66,7 @@ object Playback {
     /** Completes once the last queue is back. */
     val restored = CompletableDeferred<Unit>()
     private var nextKey = 0L
+    private var name = ""
     private var failures = 0
     private var ticker: Job? = null
     private val listen = Listen()
@@ -166,16 +169,17 @@ object Playback {
     private fun publish() {
         val order = order()
         val entries = order.map { index -> player.getMediaItemAt(index).mediaId.let { QueueEntry(it, it.substringAfter(':').toLong()) } }
-        _now.value = Now(entries, order.indexOf(player.currentMediaItemIndex).coerceAtLeast(0), player.isPlaying, player.shuffleModeEnabled, player.repeatMode)
+        _now.value = Now(entries, order.indexOf(player.currentMediaItemIndex).coerceAtLeast(0), player.isPlaying, player.shuffleModeEnabled, player.repeatMode, name)
     }
 
-    /** Replaces the queue. Without [start] a shuffled queue begins anywhere. */
-    fun play(tracks: List<Track>, start: Int? = null, shuffle: Boolean = player.shuffleModeEnabled) {
+    /** Replaces the queue. Without [start] a shuffled queue begins anywhere. [from] is what the songs belong to. */
+    fun play(tracks: List<Track>, start: Int? = null, shuffle: Boolean = player.shuffleModeEnabled, from: String = "") {
         val wanted = start?.let { tracks.getOrNull(it) }
         val present = tracks.withIndex().filter { !it.value.missing }
         if (present.isEmpty() || wanted?.missing == true) return notice("The file is no longer on this phone.")
         val at = if (start != null) present.indexOfFirst { it.index == start } else if (shuffle) present.indices.random() else 0
         failures = 0
+        name = from
         player.setMediaItems(present.map { item(it.value) }, at, 0)
         if (player.shuffleModeEnabled != shuffle) player.shuffleModeEnabled = shuffle
         if (shuffle) arrange(Order.shuffled(present.size, at))
@@ -186,13 +190,26 @@ object Playback {
         val present = tracks.filter { !it.missing }
         if (present.isEmpty()) return notice("The file is no longer on this phone.")
         if (player.mediaItemCount == 0) return play(present, 0)
+        insert(present, next)
+        val what = if (present.size == 1) "“${present[0].title}”" else "${present.size} songs"
+        notice(if (next) "$what will play next" else "$what added to the queue")
+    }
+
+    /** Returns the place of the first one in the player's list. */
+    private fun insert(tracks: List<Track>, next: Boolean): Int {
         val order = order()
         val current = player.currentMediaItemIndex
         val at = if (next) current + 1 else player.mediaItemCount
-        player.addMediaItems(at, present.map(::item))
-        if (player.shuffleModeEnabled) arrange(Order.inserted(order, at, present.size, if (next) current else null))
-        val what = if (present.size == 1) "“${present[0].title}”" else "${present.size} songs"
-        notice(if (next) "$what will play next" else "$what added to the queue")
+        player.addMediaItems(at, tracks.map(::item))
+        if (player.shuffleModeEnabled) arrange(Order.inserted(order, at, tracks.size, if (next) current else null))
+        return at
+    }
+
+    /** Plays a song at once and goes on with the queue after it. */
+    fun playNow(track: Track) {
+        if (track.missing || player.mediaItemCount == 0) return play(listOf(track), 0)
+        player.seekTo(insert(listOf(track), next = true), 0)
+        resume()
     }
 
     /** Places are positions in [Now.entries]. */
@@ -238,7 +255,7 @@ object Playback {
             val order = if (player.shuffleModeEnabled) order() else null
             savePosition()
             launch(Dispatchers.IO) {
-                val json = JSONObject().put("tracks", JSONArray(ids)).apply { if (order != null) put("order", JSONArray(order)) }
+                val json = JSONObject().put("tracks", JSONArray(ids)).put("name", name).apply { if (order != null) put("order", JSONArray(order)) }
                 val fresh = File(app.filesDir, "queue.new")
                 fresh.writeText(json.toString())
                 fresh.renameTo(file)
@@ -265,6 +282,7 @@ object Playback {
         val same = places[index]
         player.repeatMode = Settings.prefs.getInt("queue-repeat", Player.REPEAT_MODE_OFF)
         player.setMediaItems(kept.map { item(songs[ids[it]]!!) }, same ?: 0, if (same != null) Settings.prefs.getLong("queue-position", 0) else 0)
+        name = saved.optString("name")
         val order = saved.optJSONArray("order")?.let { list -> List(list.length()) { list.getInt(it) }.mapNotNull(places::get) }
         if (order != null) {
             player.shuffleModeEnabled = true
