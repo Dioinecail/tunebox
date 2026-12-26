@@ -27,6 +27,8 @@
   import QueuePanel from "./lib/components/QueuePanel.svelte";
   import Stage from "./lib/components/Stage.svelte";
   import StartupVolume from "./lib/components/StartupVolume.svelte";
+  import UpdateCard from "./lib/components/UpdateCard.svelte";
+  import Updating from "./lib/components/Updating.svelte";
 
   let editing = $state(false);
   let panel = $state<"queue" | "lyrics">();
@@ -75,7 +77,7 @@
     {/key}
   {/if}
   <!-- Nothing outside the visualizer can be used while it is open, so it brings its own. -->
-  {#if !stageOpen && whole}<Notice />{/if}
+  {#if !stageOpen && whole}<UpdateCard /><Notice />{/if}
 </div>
 {#if $frame.shape === "Compact"}<CompactPlayer />{:else if $frame.shape === "Mini"}<MiniPlayer />{/if}
 {#if !stageOpen && !whole}<Notice />{/if}
@@ -119,6 +121,7 @@
       <div><button onclick={() => { settings.close(); dialog.set({ at: "musicbee" }); }}><Icon name="import" />Import from MusicBee…</button></div>
     </section>
     <StartupVolume />
+    <Updating show={() => settings.close()} />
     <Preferences add={() => { settings.close(); library.addFolder(); }} />
   {/if}
 </dialog>

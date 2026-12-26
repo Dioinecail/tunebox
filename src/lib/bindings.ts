@@ -29,6 +29,55 @@ export const commands = {
 	getBadges: (options?: InvokeOptions) => __TAURI_INVOKE<Badges>("get_badges", undefined, options),
 	/** What was heard from one day to another, both included. */
 	getRecap: (from: number, to: number, options?: InvokeOptions) => __TAURI_INVOKE<Recap_Serialize>("get_recap", { from, to }, options),
+	getDownloadFolder: (video: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string>("get_download_folder", { video }, options),
+	pickDownloadFolder: (video: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("pick_download_folder", { video }, options),
+	getSoulseek: (options?: InvokeOptions) => __TAURI_INVOKE<SoulseekState_Serialize>("get_soulseek", undefined, options),
+	soulseekOpen: (options?: InvokeOptions) => __TAURI_INVOKE<void>("soulseek_open", undefined, options),
+	/** False when the name or password can't be right. */
+	soulseekSignIn: (name: string, password: string, remember: boolean, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("soulseek_sign_in", { name, password, remember }, options),
+	soulseekSignOut: (options?: InvokeOptions) => __TAURI_INVOKE<void>("soulseek_sign_out", undefined, options),
+	soulseekAtStart: (enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("soulseek_at_start", { enabled }, options),
+	soulseekSearch: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("soulseek_search", { text }, options),
+	soulseekStopSearch: (options?: InvokeOptions) => __TAURI_INVOKE<void>("soulseek_stop_search", undefined, options),
+	soulseekResults: (options?: InvokeOptions) => __TAURI_INVOKE<FoundFolder_Serialize[]>("soulseek_results", undefined, options),
+	soulseekWholeFolder: (user: string, folder: string, options?: InvokeOptions) => __TAURI_INVOKE<FoundFile_Serialize[]>("soulseek_whole_folder", { user, folder }, options),
+	soulseekDownload: (user: string, folder: string, files: FoundFile_Deserialize[], options?: InvokeOptions) => __TAURI_INVOKE<void>("soulseek_download", { user, folder, files }, options),
+	soulseekCancel: (ids: number[], options?: InvokeOptions) => __TAURI_INVOKE<void>("soulseek_cancel", { ids }, options),
+	soulseekRetry: (ids: number[], options?: InvokeOptions) => __TAURI_INVOKE<void>("soulseek_retry", { ids }, options),
+	soulseekClearFinished: (options?: InvokeOptions) => __TAURI_INVOKE<void>("soulseek_clear_finished", undefined, options),
+	/** Pick one more folder that other people may download from. */
+	soulseekShareFolder: (options?: InvokeOptions) => __TAURI_INVOKE<null>("soulseek_share_folder", undefined, options),
+	soulseekUnshareFolder: (folder: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("soulseek_unshare_folder", { folder }, options),
+	getUpdates: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateState_Serialize>("get_updates", undefined, options),
+	/** The version before this one, once after an update. */
+	updateArrived: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("update_arrived", undefined, options),
+	setUpdateWay: (way: UpdateWay, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_update_way", { way }, options),
+	lookForUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<null>("look_for_update", undefined, options),
+	fetchUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<void>("fetch_update", undefined, options),
+	stopUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<void>("stop_update", undefined, options),
+	/** Start the new version instead of this one. The state says why if it can't. */
+	restartToUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<null>("restart_to_update", undefined, options),
+	openUpdatePage: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("open_update_page", undefined, options),
+	youtubeState: (options?: InvokeOptions) => __TAURI_INVOKE<YouTubeState_Serialize>("youtube_state", undefined, options),
+	/** See which programs are installed. Doesn't use the internet. */
+	youtubeCheck: (options?: InvokeOptions) => __TAURI_INVOKE<YouTubeState_Serialize>("youtube_check", undefined, options),
+	/**
+	 * Get what is missing, or with `update` the newest yt-dlp. Answers once it's
+	 * over, with whether it worked.
+	 */
+	youtubeSetUp: (update: boolean, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("youtube_set_up", { update }, options),
+	youtubeStopSetup: (options?: InvokeOptions) => __TAURI_INVOKE<void>("youtube_stop_setup", undefined, options),
+	/** Words to search for, or a link to a video, playlist, album or channel. */
+	youtubeFind: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<YouTubeFound_Serialize>("youtube_find", { text }, options),
+	youtubePicture: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<CoverPreview>("youtube_picture", { id }, options),
+	youtubeDownload: (videos: YouTubeVideo_Deserialize[], formats: YouTubeFormat[], options?: InvokeOptions) => __TAURI_INVOKE<void>("youtube_download", { videos, formats }, options),
+	youtubeRetry: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<void>("youtube_retry", { id }, options),
+	/** Stop a download, or take a finished one off the list. */
+	youtubeRemove: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<void>("youtube_remove", { id }, options),
+	/** Take all that finished off the list, or stop all that didn't. */
+	youtubeClear: (unfinished: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("youtube_clear", { unfinished }, options),
+	/** Open a finished download, or show it in its folder. False if it's gone. */
+	youtubeOpen: (id: number, folder: boolean, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("youtube_open", { id, folder }, options),
 	getFrame: (options?: InvokeOptions) => __TAURI_INVOKE<Look>("get_frame", undefined, options),
 	setFrame: (shape: Shape, pinned: boolean, options?: InvokeOptions) => __TAURI_INVOKE<Look>("set_frame", { shape, pinned }, options),
 	pinWindow: (pinned: boolean, options?: InvokeOptions) => __TAURI_INVOKE<Look>("pin_window", { pinned }, options),
@@ -474,6 +523,63 @@ export type FolderImport = {
 	invalid: number,
 };
 
+export type FoundFile = FoundFile_Serialize | FoundFile_Deserialize;
+
+export type FoundFile_Deserialize = {
+	name: string,
+	size: number | null,
+	seconds?: number | null,
+	/**  In kbps. Lossless files often don't say. */
+	bitrate?: number | null,
+	rate?: number | null,
+	depth?: number | null,
+	lossless: boolean,
+};
+
+export type FoundFile_Serialize = {
+	name: string,
+	size: number | null,
+	seconds: number | null,
+	/**  In kbps. Lossless files often don't say. */
+	bitrate: number | null,
+	rate: number | null,
+	depth: number | null,
+	lossless: boolean,
+};
+
+/**  Songs that one person keeps in one folder, usually an album. */
+export type FoundFolder = FoundFolder_Serialize | FoundFolder_Deserialize;
+
+/**  Songs that one person keeps in one folder, usually an album. */
+export type FoundFolder_Deserialize = {
+	user: string,
+	/**  Their folder as they wrote it, with the last separator. */
+	path: string,
+	name: string,
+	/**  The folder around it, often the artist. */
+	parent: string,
+	files: FoundFile_Deserialize[],
+	/**  They can send something right away. */
+	free: boolean,
+	/**  Bytes per second they usually send. */
+	speed: number | null,
+};
+
+/**  Songs that one person keeps in one folder, usually an album. */
+export type FoundFolder_Serialize = {
+	user: string,
+	/**  Their folder as they wrote it, with the last separator. */
+	path: string,
+	name: string,
+	/**  The folder around it, often the artist. */
+	parent: string,
+	files: FoundFile_Serialize[],
+	/**  They can send something right away. */
+	free: boolean,
+	/**  Bytes per second they usually send. */
+	speed: number | null,
+};
+
 export type FoundReleases = FoundReleases_Serialize | FoundReleases_Deserialize;
 
 export type FoundReleases_Deserialize = {
@@ -664,6 +770,16 @@ export type MusicBeePlaylist = {
 	automatic: boolean,
 	/**  A playlist with this name exists already. */
 	exists: boolean,
+};
+
+/**  A newer version, as the page shows it. */
+export type NextVersion = {
+	version: string,
+	/**  The release notes, as Markdown. */
+	notes: string,
+	megabytes: number,
+	/**  False if the listener has to get it from the web page. */
+	installs: boolean,
 };
 
 export type OnRepeat = OnRepeat_Serialize | OnRepeat_Deserialize;
@@ -1023,6 +1139,80 @@ export type SongEdit_Serialize = {
 
 export type Sort = "Title" | "Artist" | "Album" | "Genre" | "Year" | "Added" | "Modified" | "Tag";
 
+export type SoulseekConnection = "SignedOut" | "Connecting" | "Online" | "Reconnecting" | 
+/**  Another program signed in with this account, which ends this one. */
+"Elsewhere";
+
+export type SoulseekDownload = SoulseekDownload_Serialize | SoulseekDownload_Deserialize;
+
+export type SoulseekDownload_Deserialize = {
+	id: number,
+	user: string,
+	/**  The whole path at the other person, which tells it apart in the results. */
+	path: string,
+	name: string,
+	album: string,
+	size: number | null,
+	done: number | null,
+	speed: number | null,
+	state: TransferState,
+	place?: number | null,
+	/**  In the words of the other person's program. */
+	reason?: string | null,
+};
+
+export type SoulseekDownload_Serialize = {
+	id: number,
+	user: string,
+	/**  The whole path at the other person, which tells it apart in the results. */
+	path: string,
+	name: string,
+	album: string,
+	size: number | null,
+	done: number | null,
+	speed: number | null,
+	state: TransferState,
+	place: number | null,
+	/**  In the words of the other person's program. */
+	reason: string | null,
+};
+
+export type SoulseekProblem = "Password" | "Name" | "Full" | "Refused" | "NoAnswer";
+
+export type SoulseekSearch = {
+	text: string,
+	done: boolean,
+	answers: number,
+};
+
+export type SoulseekState = SoulseekState_Serialize | SoulseekState_Deserialize;
+
+export type SoulseekState_Deserialize = {
+	connection: SoulseekConnection,
+	name: string,
+	remembered: boolean,
+	at_start: boolean,
+	problem?: SoulseekProblem | null,
+	search?: SoulseekSearch | null,
+	downloads: SoulseekDownload_Deserialize[],
+	shared: string[],
+	shared_files: number,
+	sending: number,
+};
+
+export type SoulseekState_Serialize = {
+	connection: SoulseekConnection,
+	name: string,
+	remembered: boolean,
+	at_start: boolean,
+	problem: SoulseekProblem | null,
+	search: SoulseekSearch | null,
+	downloads: SoulseekDownload_Serialize[],
+	shared: string[],
+	shared_files: number,
+	sending: number,
+};
+
 /**  What is audible right now. */
 export type Sound = {
 	/**  Loudness from bass to treble, 0 to 255. */
@@ -1224,6 +1414,199 @@ export type Track_Serialize = {
 	missing: boolean,
 	tag_error: string | null,
 	custom_tags: string,
+};
+
+export type TransferState = 
+/**  For Soulgem to be signed in. */
+"Waiting" | 
+/**  For the other person to have a free place. */
+"Queued" | "Active" | "Done" | "Failed";
+
+export type UpdateProblem = "Offline" | "Damaged" | "Disk" | 
+/**  It was started, but this is still the old version. */
+"Install";
+
+export type UpdateStage = "Nothing" | "Found" | "Fetching" | "Ready";
+
+export type UpdateState = UpdateState_Serialize | UpdateState_Deserialize;
+
+export type UpdateState_Deserialize = {
+	version: string,
+	way: UpdateWay,
+	stage: UpdateStage,
+	looking: boolean,
+	next?: NextVersion | null,
+	/**  How much of it is here, while it is being fetched. */
+	percent: number,
+	problem?: UpdateProblem | null,
+	/**  When GitHub last answered, in seconds since 1970. */
+	looked?: number | null,
+};
+
+export type UpdateState_Serialize = {
+	version: string,
+	way: UpdateWay,
+	stage: UpdateStage,
+	looking: boolean,
+	next: NextVersion | null,
+	/**  How much of it is here, while it is being fetched. */
+	percent: number,
+	problem: UpdateProblem | null,
+	/**  When GitHub last answered, in seconds since 1970. */
+	looked: number | null,
+};
+
+export type UpdateWay = 
+/**  Look, and ask before anything is downloaded. */
+"Ask" | 
+/**  Look and download, and ask before starting again. */
+"Auto" | 
+/**  Only look when the listener wants to know. */
+"Off";
+
+export type YouTubeFormat = "M4a" | "Mp3" | "Best" | "P1080" | "P720";
+
+export type YouTubeFound = YouTubeFound_Serialize | YouTubeFound_Deserialize;
+
+export type YouTubeFound_Deserialize = {
+	/**  The name of a playlist, album or channel. */
+	list?: string | null,
+	videos: YouTubeVideo_Deserialize[],
+	/**  The list goes on, but this is all Soulgem shows. */
+	cropped: boolean,
+};
+
+export type YouTubeFound_Serialize = {
+	/**  The name of a playlist, album or channel. */
+	list: string | null,
+	videos: YouTubeVideo_Serialize[],
+	/**  The list goes on, but this is all Soulgem shows. */
+	cropped: boolean,
+};
+
+export type YouTubeInstalled = YouTubeInstalled_Serialize | YouTubeInstalled_Deserialize;
+
+export type YouTubeInstalled_Deserialize = {
+	/**  yt-dlp's version, which is the day it was made. */
+	version?: string | null,
+	/**  Soulgem installed this yt-dlp, so it may also replace it. */
+	own: boolean,
+	missing: YouTubeNeed[],
+};
+
+export type YouTubeInstalled_Serialize = {
+	/**  yt-dlp's version, which is the day it was made. */
+	version: string | null,
+	/**  Soulgem installed this yt-dlp, so it may also replace it. */
+	own: boolean,
+	missing: YouTubeNeed[],
+};
+
+export type YouTubeJob = YouTubeJob_Serialize | YouTubeJob_Deserialize;
+
+export type YouTubeJob_Deserialize = {
+	id: number,
+	video: string,
+	title: string,
+	by: string,
+	format: YouTubeFormat,
+	stage: YouTubeStage,
+	percent: number,
+	/**  Bytes per second. */
+	speed?: number | null,
+	seconds_left?: number | null,
+	problem?: YouTubeProblem | null,
+};
+
+export type YouTubeJob_Serialize = {
+	id: number,
+	video: string,
+	title: string,
+	by: string,
+	format: YouTubeFormat,
+	stage: YouTubeStage,
+	percent: number,
+	/**  Bytes per second. */
+	speed: number | null,
+	seconds_left: number | null,
+	problem: YouTubeProblem | null,
+};
+
+export type YouTubeNeed = {
+	part: YouTubePart,
+	megabytes: number,
+};
+
+export type YouTubePart = "YtDlp" | "Ffmpeg" | "Deno";
+
+export type YouTubeProblem = 
+/**  yt-dlp or something it needs isn't there. */
+"Setup" | "Private" | "Removed" | "Age" | "Members" | "Paid" | "Live" | "Region" | 
+/**  YouTube wants fewer requests, or proof of a person. */
+"Busy" | "Offline" | 
+/**  Usually an old yt-dlp. */
+"Changed" | "Disk" | "Folder" | 
+/**  A checksum or an archive was wrong. */
+"Damaged" | "Slow" | "Failed";
+
+export type YouTubeSetup = {
+	part: YouTubePart,
+	unpacking: boolean,
+	megabytes: number,
+	of: number,
+};
+
+export type YouTubeStage = "Waiting" | "Preparing" | "Downloading" | "Finishing" | "Done" | "Failed";
+
+/**  Everything the page shows. */
+export type YouTubeState = YouTubeState_Serialize | YouTubeState_Deserialize;
+
+/**  Everything the page shows. */
+export type YouTubeState_Deserialize = {
+	/**  Missing until somebody opened the page. */
+	installed?: YouTubeInstalled_Deserialize | null,
+	/**  Soulgem can get what is missing. */
+	automatic: boolean,
+	setup?: YouTubeSetup | null,
+	setup_problem?: YouTubeProblem | null,
+	jobs: YouTubeJob_Deserialize[],
+};
+
+/**  Everything the page shows. */
+export type YouTubeState_Serialize = {
+	/**  Missing until somebody opened the page. */
+	installed: YouTubeInstalled_Serialize | null,
+	/**  Soulgem can get what is missing. */
+	automatic: boolean,
+	setup: YouTubeSetup | null,
+	setup_problem: YouTubeProblem | null,
+	jobs: YouTubeJob_Serialize[],
+};
+
+export type YouTubeVideo = YouTubeVideo_Serialize | YouTubeVideo_Deserialize;
+
+export type YouTubeVideo_Deserialize = {
+	id: string,
+	title: string,
+	/**  The channel, without the notes YouTube adds to its name. */
+	by: string,
+	seconds?: number | null,
+	/**  Still being broadcast, or yet to start. */
+	live: boolean,
+	/**  Its place on an album. */
+	track?: number | null,
+};
+
+export type YouTubeVideo_Serialize = {
+	id: string,
+	title: string,
+	/**  The channel, without the notes YouTube adds to its name. */
+	by: string,
+	seconds: number | null,
+	/**  Still being broadcast, or yet to start. */
+	live: boolean,
+	/**  Its place on an album. */
+	track: number | null,
 };
 
 /* Tauri Specta runtime */

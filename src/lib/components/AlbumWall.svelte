@@ -8,6 +8,7 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
   import { commands, type AlbumRow_Serialize as AlbumRow, type Group_Serialize as Group } from "../bindings";
+  import { places } from "../desk";
   import { halo, still } from "../motion";
   import { openMenu } from "../menu";
   import { album, playGroup } from "../play";
@@ -171,7 +172,7 @@
     {#if failed}
       <p>Couldn’t load your albums. <button onclick={() => retry++}>Retry</button></p>
     {:else if albums && !sorted.length}
-      <p>{query ? "No albums match this search." : scanning ? "Looking for music…" : "No albums yet. Add music to your folders and rescan."}</p>
+      <p>{#if query}No albums match this search. <button onclick={() => places.find(query)}>Look on Soulseek</button>{:else}{scanning ? "Looking for music…" : "No albums yet. Add music to your folders and rescan."}{/if}</p>
     {:else if width}
       <div class="space" class:settling style:height="{total}px" style:--move="{MOVE}ms">
         {#each range as row (row)}

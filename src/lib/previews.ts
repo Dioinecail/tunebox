@@ -17,16 +17,20 @@ async function turn<T>(task: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Download a cover from one of the catalogs. */
-export function preview(url: string) {
-  let picture = found.get(url);
+function once(key: string, load: () => Promise<CoverPreview>) {
+  let picture = found.get(key);
   if (!picture) {
-    picture = turn(() => commands.fetchCover(url));
-    found.set(url, picture);
-    picture.catch(() => found.delete(url));
+    picture = turn(load);
+    found.set(key, picture);
+    picture.catch(() => found.delete(key));
   }
   return picture;
 }
+
+/** Download a cover from one of the catalogs. */
+export const preview = (url: string) => once(url, () => commands.fetchCover(url));
+/** The small picture of a video on YouTube. */
+export const videoPicture = (id: string) => once(`youtube ${id}`, () => commands.youtubePicture(id));
 
 export const source = (picture: CoverPreview) => convertFileSrc(picture.path);
 export const measure = ({ width, height, size }: CoverPreview) => `${width} × ${height} · ${size > 1048576 ? `${(size / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(size / 1024))} KB`}`;

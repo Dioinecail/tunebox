@@ -7,6 +7,7 @@ pub use browse::{AlbumRow, Browse, Category, GroupRow};
 pub mod home;
 pub mod lyrics;
 mod metadata;
+pub use metadata::supported as is_audio;
 pub mod playlists;
 pub mod profile;
 pub mod recap;

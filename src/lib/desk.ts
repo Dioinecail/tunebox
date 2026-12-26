@@ -28,6 +28,8 @@ export const changed = () => changes.update(n => n + 1);
 export const places = {
   group: (_: Group) => {},
   playlist: (_: number) => {},
+  /** Look for music that isn’t in the library. */
+  find: (_: string) => {},
   /** Every song of a group moved to another name. */
   renamed: (_kind: Group["kind"], _from: string, _to: string) => {}
 };

@@ -1,5 +1,5 @@
 use crate::error::AppError;
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use std::sync::{Arc, Mutex};
 
 pub struct Settings(pub Arc<Mutex<Connection>>);
@@ -15,6 +15,15 @@ impl Settings {
                 [],
                 |r| r.get(0),
             )?)
+    }
+
+    pub fn get(&self, key: &str) -> Result<Option<String>, AppError> {
+        let db = self.0.lock().map_err(|_| AppError::Unavailable)?;
+        Ok(db
+            .query_row("SELECT value FROM settings WHERE key=?", [key], |r| {
+                r.get(0)
+            })
+            .optional()?)
     }
 
     pub fn set(&self, key: &str, value: Option<&str>) -> Result<(), AppError> {

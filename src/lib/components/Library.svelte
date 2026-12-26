@@ -9,10 +9,14 @@
   import { loadProfile, profile } from "../profile";
   import { view } from "../play";
   import { player, send } from "../stores/player";
+  import { followSoulseek, running, soulseek, wish } from "../soulseek";
+  import { askAgain, asking, followUpdates, updates } from "../updates";
+  import { followYouTube, going, youtube } from "../youtube";
   import { loadPlaylists, openPlaylist, playlists } from "../stores/playlists";
   import AlbumHeader from "./AlbumHeader.svelte";
   import AlbumWall from "./AlbumWall.svelte";
   import ArtistPage from "./ArtistPage.svelte";
+  import FindMusic from "./FindMusic.svelte";
   import FolderBranch from "./FolderBranch.svelte";
   import Gem from "./Gem.svelte";
   import GroupList from "./GroupList.svelte";
@@ -32,7 +36,7 @@
   const tabs = [["albums", "Albums"], ["artists", "Artists"], ["genres", "Genres"], ["songs", "Songs"]] as const;
   type Tab = (typeof tabs)[number][0];
   type Screen =
-    | { at: "home" } | { at: "playlists" } | { at: "tags" } | { at: "profile" }
+    | { at: "home" } | { at: "playlists" } | { at: "tags" } | { at: "profile" } | { at: "find" }
     | { at: "library"; tab: Tab; tag?: number }
     | { at: "group"; group: Group; songs?: boolean }
     | { at: "folder"; folder: number; path: string };
@@ -81,6 +85,7 @@
   Object.assign(places, {
     async group(target: Group) { await leave(); openGroup(target); },
     async playlist(id: number) { await leave(); showPlaylist(id); },
+    async find(text: string) { await leave(); wish.set(text); go({ at: "find" }); },
     renamed(kind: Group["kind"], from: string, to: string) {
       if (screen.at === "group" && screen.group.kind === kind && screen.group.name === from) openGroup({ kind, name: to, artists: [] });
     }
@@ -103,6 +108,7 @@
     else void run("add", dropId);
   }
 
+  let loading = $derived(running($soulseek) + going($youtube));
   let active = $derived(screen.at === "folder" ? folders.find(f => f.id === (screen as { folder: number }).folder) : undefined);
   let progress = $state<Progress>();
   let pending = $state(false);
@@ -213,19 +219,24 @@
       const saved = JSON.parse(sessionStorage.getItem("screen") ?? "null");
       if (saved?.at) go(saved, true);
     } catch { sessionStorage.removeItem("screen"); }
+    const quiet = [followSoulseek(), followYouTube(), followUpdates()];
     loadProfile().catch(() => { /* The page works without a name. */ });
     const listener = listen<Progress>("library://scan_progress", event => { heard++; update(event.payload); });
     let timer = 0;
     const bump = () => { clearTimeout(timer); timer = window.setTimeout(() => revision++, 80); };
     const edits = listen("library://changed", bump);
+    // Downloads put their folder into the library.
+    const added = listen("library://folders_changed", () => void refresh().catch(() => {}));
     const stop = changes.subscribe(count => { if (count) bump(); });
     const drag = listen<FolderDrag>("library://folder_drag", event => folderDrag(event.payload));
     drag.catch(() => folderNotice = "Folder drop unavailable. Use + to add a folder.");
     listener.then(() => run("load")).catch(() => { error = "Couldn’t connect to the library."; });
     return () => {
       stop();
+      quiet.forEach(stop => stop());
       clearTimeout(timer);
       void edits.then(stop => stop());
+      void added.then(stop => stop());
       void listener.then(stop => stop());
       void drag.then(stop => stop(), () => {});
     };
@@ -252,6 +263,7 @@
     <NavButton icon="library" label="Library" active={screen.at === "library" || screen.at === "group"} onclick={() => { reveal = undefined; go({ at: "library", tab: screen.at === "library" ? "albums" : tab }); }} />
     <NavButton icon="playlists" label="Playlists" active={screen.at === "playlists" && !$playlists.some(p => p.id === $openPlaylist)} onclick={() => showPlaylist(0)} />
     <NavButton icon="tags" label="Tags" active={screen.at === "tags"} onclick={() => go({ at: "tags" })} />
+    <NavButton icon="import" label="Find music" active={screen.at === "find"} onclick={() => go({ at: "find" })}>{#if loading}<b title="Downloading">{loading}</b>{/if}</NavButton>
     <NavButton icon="person" label="Profile" picture={$profile.picture} crop={$profile.crop} active={screen.at === "profile"} onclick={() => go({ at: "profile" })} />
   </nav>
   <div class="section playlists">
@@ -281,6 +293,9 @@
       <button aria-label="Dismiss folder message" onclick={() => folderNotice = ""}><Icon name="close" /></button>
     </div>
   {/if}
+  {#if $updates?.next && $updates.stage !== "Nothing" && !$asking}
+    <button class="foot new" onclick={askAgain}><Icon name="up" />{$updates.stage === "Ready" ? "Restart to update" : $updates.stage === "Fetching" ? `Updating, ${$updates.percent}%` : `Update to ${$updates.next.version}`}</button>
+  {/if}
   {#if progress?.warnings}
     <button class="foot warn" onclick={() => issuesDialog.showModal()}><Icon name="info" />{progress.warnings.toLocaleString()} {progress.warnings === 1 ? "warning" : "warnings"}</button>
   {/if}
@@ -309,6 +324,8 @@
     <div class="page"><Playlists {revision} scanning={progress.running} /></div>
   {:else if screen.at === "tags"}
     <div class="page"><TagManager browse={tag => go({ at: "library", tab: "songs", tag })} /></div>
+  {:else if screen.at === "find"}
+    <div class="page"><FindMusic /></div>
   {:else if screen.at === "profile"}
     <Profile {revision} open={openGroup} />
   {:else if !folders.length}
@@ -396,6 +413,9 @@
   .brand span { overflow: hidden; }
   @media(max-width: 760px) { .brand { gap: 8px; padding-inline: 2px 0; font-size: 16px; } }
   .main { display: grid; gap: 7px; flex: none; }
+  .main b { margin: -3px 0 -3px auto; min-width: 12px; padding: 2px 7px; border-radius: 99px; text-align: center; font-size: 12px; font-weight: 700; color: var(--on-accent); background: var(--accent); }
+  @media(max-height: 800px) { .main { gap: 3px; } }
+  @media(max-width: 760px) { .main b { position: absolute; left: 21px; top: 3px; min-width: 9px; margin: 0; padding: 1px 4px; font-size: 10px; } }
   /* The two lists split the space, each leaving what it doesn't need to the other. */
   .section { display: flex; flex-direction: column; flex: 1; min-height: 96px; max-height: max-content; margin-top: 20px; }
   .folders { margin-bottom: auto; }
@@ -411,6 +431,7 @@
   .folder-menu button { width: 100%; justify-content: start; gap: 11px; }
   .foot { justify-content: start; gap: 13px; padding: 10px 14px; font-weight: 540; flex: none; }
   .warn { color: var(--warn); }
+  .new { color: var(--live); font-variant-numeric: tabular-nums; }
   .scan { display: flex; align-items: center; flex: none; }
   .ring { flex: 1; min-width: 0; justify-content: start; gap: 12px; padding: 10px 13px; color: var(--text); }
   .ring:disabled { opacity: 1; }

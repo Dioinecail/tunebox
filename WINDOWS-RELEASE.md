@@ -13,6 +13,13 @@ playlists, settings and shortcuts. If the same version is installed, the button
 says **Reinstall**. An installer older than the installed version warns and asks
 what to do.
 
+Later versions than 1.1.2 [update themselves](README.md#updates) this way, with the
+installer or, for the portable copy, with the ZIP. They read the newest release on
+GitHub that isn't a draft or prerelease. It needs a tag like `v1.2.0` and the files
+`Soulgem_1.2.0_x64-setup.exe` and `Soulgem_1.2.0_x64-portable.zip`, named by the build.
+What's under **What's new**, **New**, **Fixed**, **Changed** or **Improved** in the
+release text shows up in the app.
+
 Every release needs a higher `version` in `src-tauri/tauri.conf.json`, or the
 installer calls it a reinstallation. `src-tauri/installer.nsh` holds these additions
 to Tauri's installer. For scripts, `/S` updates silently and `/P` shows only the

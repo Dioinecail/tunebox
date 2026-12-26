@@ -2,7 +2,7 @@
   import { untrack, tick } from "svelte";
   import ViewToggle, { gridPreference } from "./ViewToggle.svelte";
   import { commands, type Group, type Sort, type Tag_Serialize as Tag, type Track_Serialize as Track } from "../bindings";
-  import { dialog } from "../desk";
+  import { dialog, places } from "../desk";
   import { openMenu } from "../menu";
   import TagFilter from "./TagFilter.svelte";
   import Icon from "./Icon.svelte";
@@ -218,7 +218,7 @@
   {:else if total === undefined}
     <p class="wait">Loading songs…</p>
   {:else if !total}
-    <p>{query || tagIds.length ? "No songs match this filter." : scanning ? "Looking for music…" : "No audio files found. Add music to the folder and rescan."}</p>
+    <p>{#if query || tagIds.length}No songs match this filter. {#if query}<button onclick={() => places.find(query)}>Look on Soulseek</button>{/if}{:else}{scanning ? "Looking for music…" : "No audio files found. Add music to the folder and rescan."}{/if}</p>
   {:else}
     <div class="space" style:height="{Math.ceil(total / columns) * rowHeight}px">
       <div class="window" class:tiles={$tiles} style:top="{Math.floor(offset / columns) * rowHeight}px"

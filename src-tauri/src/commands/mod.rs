@@ -1,10 +1,14 @@
 mod artists;
+pub mod downloads;
 mod eq;
 mod frame;
 mod playlists;
 mod profile;
 mod songs;
+pub mod soulseek;
 mod tags;
+pub mod updates;
+pub mod youtube;
 use crate::services::library::{AlbumRow, Browse, Category, GroupRow, QueueRow, home::Home};
 use crate::services::library::{Folder, Library as LibraryService, Progress, Track, TrackDetail};
 use crate::services::library::{artwork::Artwork, watch::LiveUpdates};
@@ -394,6 +398,42 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
         profile::get_stats,
         profile::get_badges,
         profile::get_recap,
+        downloads::get_download_folder,
+        downloads::pick_download_folder,
+        soulseek::get_soulseek,
+        soulseek::soulseek_open,
+        soulseek::soulseek_sign_in,
+        soulseek::soulseek_sign_out,
+        soulseek::soulseek_at_start,
+        soulseek::soulseek_search,
+        soulseek::soulseek_stop_search,
+        soulseek::soulseek_results,
+        soulseek::soulseek_whole_folder,
+        soulseek::soulseek_download,
+        soulseek::soulseek_cancel,
+        soulseek::soulseek_retry,
+        soulseek::soulseek_clear_finished,
+        soulseek::soulseek_share_folder,
+        soulseek::soulseek_unshare_folder,
+        updates::get_updates,
+        updates::update_arrived,
+        updates::set_update_way,
+        updates::look_for_update,
+        updates::fetch_update,
+        updates::stop_update,
+        updates::restart_to_update,
+        updates::open_update_page,
+        youtube::youtube_state,
+        youtube::youtube_check,
+        youtube::youtube_set_up,
+        youtube::youtube_stop_setup,
+        youtube::youtube_find,
+        youtube::youtube_picture,
+        youtube::youtube_download,
+        youtube::youtube_retry,
+        youtube::youtube_remove,
+        youtube::youtube_clear,
+        youtube::youtube_open,
         frame::get_frame,
         frame::set_frame,
         frame::pin_window,

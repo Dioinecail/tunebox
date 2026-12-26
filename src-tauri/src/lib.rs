@@ -115,7 +115,12 @@ pub fn run() {
             {
                 tracing::warn!(%e,"Tray unavailable");
             }
+            let soulseek = services::settings::Settings(settings.0.clone());
+            app.manage(commands::soulseek::start(app.handle(), soulseek)?);
+            let updates = services::settings::Settings(settings.0.clone());
+            app.manage(commands::updates::start(app.handle(), updates)?);
             app.manage(settings);
+            app.manage(commands::youtube::start(app.handle())?);
             desktop::open(
                 app.handle(),
                 std::env::args_os()
@@ -140,6 +145,11 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("Failed to run Soulgem");
     app.run(|_app, _event| {
+        if let tauri::RunEvent::Exit = _event
+            && let Some(updates) = _app.try_state::<services::updates::Updates>()
+        {
+            updates.closing();
+        }
         #[cfg(windows)]
         if let tauri::RunEvent::ExitRequested {
             code: None, api, ..

@@ -259,6 +259,11 @@ pub fn browse(page: &str, words: &str) -> bool {
             address.push_str(&format!("%{byte:02X}"));
         }
     }
+    visit(&address)
+}
+
+/// Open one of Soulgem's own addresses in the default browser.
+pub fn visit(address: &str) -> bool {
     #[cfg(windows)]
     {
         use windows::{

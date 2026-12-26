@@ -39,8 +39,8 @@ its own `Data` folder beside the executable and can run alongside an installed
 copy. The ZIP contains no personal data or music. Music paths are absolute,
 so moving between computers may require relinking files.
 
-To upgrade, quit the portable app, back up `Data`, then replace the executable
-with the new portable version. Keep `Data` in place.
+The portable app [updates itself](#updates) too. To do it by hand, quit it, back up
+`Data`, then replace the executable with the new portable version. Keep `Data` in place.
 
 ## Home
 
@@ -213,6 +213,33 @@ together with genre, year, artist, similar artists and the playlists that alread
 hold the song. Songs it hasn’t heard yet are chosen by the rest. Each mix is a
 little different; **Save as playlist** keeps one. The notes stay on this computer.
 
+## Find music
+
+**Find music** in the side panel searches Soulseek and YouTube and downloads from
+them. Downloads go on while you do something else; the number in the side panel shows
+how many are left. Songs go to `Music\Soulgem`, videos to `Videos\Soulgem`, and the
+music folder joins your library with the first song. The settings button on each page
+changes the folders. Only download what you’re allowed to.
+
+**Soulseek.** Sign in with the name and password you use in SoulseekQt; a name nobody
+has becomes a new account. Results come in albums: first what you can have right
+away, then the best quality. Open one to see its files, or get the whole folder. If
+somebody goes offline, the download waits for them, also after a restart. An empty search in your library offers
+**Look on Soulseek**. The same account can only be signed in at one place, so Soulgem
+and SoulseekQt sign each other out.
+
+You share nothing unless you add a folder under **Soulseek settings → Share with
+others**. Some people only send songs to those who share. Soulgem listens on port 2234,
+so Windows may ask once whether it may use the network.
+
+**YouTube.** Search, or paste the link of a video, playlist, album or channel, and
+download the sound (M4A or MP3), the video, or both. Songs get their title, artist and
+cover. Soulgem uses [yt-dlp](https://github.com/yt-dlp/yt-dlp), FFmpeg and Deno or
+Node.js for this. If something is missing, it offers to download it (276 MB for all
+three) from the projects’ own GitHub pages, checks it against the published checksums
+and keeps it in its own folder. **YouTube settings** gets a newer yt-dlp, which helps
+when YouTube has changed something.
+
 ## Lyrics
 
 **L** or the speech bubble in the player opens the lyrics of the current song.
@@ -237,10 +264,31 @@ the search:
 | **Find a cover…**, **Auto tag…** | Album, artist, title | MusicBrainz, Cover Art Archive, iTunes, Deezer |
 | Opening an artist, starting a mix | Artist’s name | Deezer; MusicBrainz for names Deezer doesn’t know |
 | **Search the web** | Title and artist | Google, in your browser |
+| Being signed in to Soulseek | Name and password, your searches, the files you ask for, the names of files you share | Soulseek’s server and the people on it |
+| Searching, opening a link or downloading from YouTube | Your words or the link, as from a visitor who isn’t signed in | YouTube |
+| **Download and install** and **Update yt-dlp** on the YouTube page | Nothing but the request for the files | GitHub |
+| Looking for a new version, at launch and once a day | Nothing but the request | GitHub |
 
 **Settings → Lyrics → Look online** turns the first one off, **Settings → Artists**
-the look at Deezer. Requests carry a
-generic program name and nothing about you or your library.
+the look at Deezer and **Settings → Updates → Off** the look for new versions. Other
+than your Soulseek name, requests carry a generic program name and nothing about you
+or your library. Soulseek itself isn’t encrypted, so give it a password of its own.
+Windows keeps that password if you tick **Stay signed in**.
+
+## Updates
+
+Soulgem looks for a new version when it starts and once a day. **Settings → Updates**
+decides what happens then:
+
+- **Ask me first** shows a card with what’s new. **Update** downloads it while you go on
+  listening, then Soulgem asks whether to restart now.
+- **Download by itself** does the first part quietly and only asks about the restart.
+- **Off** looks only when you press **Look now**.
+
+After **Later**, the update is installed when you close Soulgem. Before it starts
+anything, Soulgem compares the download with the checksum GitHub has for it. Versions up
+to 1.1.2 can’t do this yet, so get the next one from the
+[releases page](https://github.com/Dioinecail/tunebox/releases/latest).
 
 ## Custom tags
 

@@ -1,6 +1,11 @@
+pub mod downloads;
 pub mod eq;
 pub mod library;
 pub mod online;
 pub mod player;
 pub mod queue;
 pub mod settings;
+pub mod soulseek;
+pub mod updates;
+pub mod web;
+pub mod youtube;

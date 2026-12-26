@@ -19,6 +19,9 @@
     display: flex; align-items: center; gap: 13px; padding: 12px 14px; border-radius: inherit;
     transition: background-color .3s, color .2s;
   }
+  .text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @media(max-height: 800px) { .face { padding-block: 10px; } }
+  @media(max-width: 760px) { .face { gap: 9px; padding-inline: 11px; } }
   .face :global(svg), .who { transition: transform .4s var(--spring); }
   .who { position: relative; width: 22px; height: 22px; margin: -2px; flex: none; }
   button:hover .face { color: var(--text); background: color-mix(in oklab, var(--raised) 60%, transparent); }
